@@ -35,7 +35,7 @@ export class TrekUI {
     this.trek.onPick = (id) => {
       const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
       $('pick').className = 'on';
-      $('pk-title').textContent = `${EMOJI[id]} ${sp.name} · ${PICK_TEXT[kind].title}`;
+      $('pk-title').innerHTML = `${esc(sp.name)}<small>${PICK_TEXT[kind].title}</small>`;
       $('pk-hint').textContent = PICK_TEXT[kind].hint;
       play('tap');
       this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(score); }, this.trek.ease);

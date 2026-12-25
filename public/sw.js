@@ -1,6 +1,6 @@
 // Jeu hors ligne : la page vient du réseau quand il y en a, sinon de la dernière visite.
 // Les fichiers d'assets/ portent leur empreinte dans leur nom : une fois en cache, ils ne changent plus.
-const CACHE = 'grainier-3';
+const CACHE = 'grainier-3-1';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -9,7 +9,13 @@ self.addEventListener('install', (e) => {
     await cache.addAll(SHELL);
     // On lit la page pour trouver ses fichiers, et on les garde dès la première visite.
     const html = await (await cache.match('/')).text();
-    await cache.addAll([...new Set(html.match(/\/assets\/[^"']+/g) ?? [])]);
+    const files = [...new Set(html.match(/\/assets\/[^"']+/g) ?? [])];
+    await cache.addAll(files);
+    // Les polices ne sont citées que dans la feuille de style.
+    for (const f of files.filter((x) => x.endsWith('.css'))) {
+      const css = await (await cache.match(f)).text();
+      await cache.addAll([...new Set(css.match(/\/assets\/[^"')]+/g) ?? [])]);
+    }
     await self.skipWaiting();
   })());
 });
@@ -40,7 +46,7 @@ self.addEventListener('fetch', (e) => {
     if (res.ok) {
       await cache.put(e.request, res.clone());
       // Une nouvelle version arrive avec de nouveaux noms : on jette les anciens fichiers du même genre.
-      if (url.pathname.startsWith('/assets/')) {
+      if (/^\/assets\/.+\.(js|css)$/.test(url.pathname)) {
         const ext = url.pathname.split('.').pop(), page = await (await cache.match('/'))?.text() ?? '';
         for (const k of await cache.keys()) { const p = new URL(k.url).pathname; if (p.startsWith('/assets/') && p.endsWith('.' + ext) && p !== url.pathname && !page.includes(p)) await cache.delete(k); }
       }

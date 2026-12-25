@@ -383,6 +383,16 @@ export function toggleValve(s: State, z: number): void {
   (s.dry ??= [])[z] = !s.dry[z];
 }
 
+const firstBoost = (s: State) => (Object.values(s.disc).some((d) => d.bloomed) ? 1 : FIRST_SPEED);
+/** Vitesse de pousse d'un pot, tout compris : 1 dans un coin idéal, un jour ordinaire. */
+export function growSpeed(s: State, i: number): number {
+  const slot = s.slots[i], p = slot.plant;
+  if (!p) return 0;
+  const sp = SPECIES_BY_ID[p.sp];
+  return firstBoost(s) * (1 + 0.08 * root(s, 'seve')) * fitOf(sp, zoneClimate(s, zoneOfSlot(i))) * soilFit(sp, soilOf(slot)) * (p.water > 0 ? 1 : 0.25) * (p.pests > 0 ? 0.5 : 1) * (harmony(slot) ? HARMONY_SPEED : 1)
+    * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (isNight(s) ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+}
+
 function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
   s.bugAcc += dt;
   const bugKill = s.upgrades.bugs && s.bugAcc >= 8;
@@ -400,8 +410,7 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
     if (p.prog < 1) {
       // Jamais de plante morte : sans eau ou infestée, elle tourne au ralenti.
       // La toute première plante se dépêche : on doit voir une fleur avant de comprendre l'attente.
-      const first = Object.values(s.disc).some((d) => d.bloomed) ? 1 : FIRST_SPEED;
-      const speed = first * (1 + 0.08 * root(s, 'seve')) * fit * (wet ? 1 : 0.25) * (p.pests > 0 ? 0.5 : 1) * (harmony(slot) ? HARMONY_SPEED : 1) * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (night ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+      const first = firstBoost(s), speed = growSpeed(s, i);
       p.prog = Math.min(1, p.prog + (dt / sp.grow) * speed);
       // À mi-croissance, la plante fait des pousses folles : une taille la relance.
       if (!p.cut && p.prog >= 0.45 && p.prog < 1) p.cut = 1;
@@ -409,12 +418,12 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
       p.q += (target - p.q) * Math.min(1, (dt / sp.grow) * 2.2 * first);
       if (p.prog >= 1) {
         const d = discOf(s, p.sp);
-        const before = starsOf(d);
+        const before = starsOf(d), first = !d.bloomed;
         d.bloomed = true;
         d.bestQ = Math.max(d.bestQ, p.q);
         const newVar = !d.vars[p.vr];
         d.vars[p.vr] = true;
-        if (starsOf(d) > before || newVar) s.fresh.push(`${p.sp}:${p.vr}`);
+        if (starsOf(d) > before || newVar) s.fresh.push(`${p.sp}:${p.vr}${first ? ':n' : ''}`);
         gainXp(s, XP_BLOOM[sp.rarity] * (p.vr > 0 ? 2 : 1));
         if (inSeason(s, sp)) contestOf(s).blooms++;
       }
@@ -1084,7 +1093,11 @@ export function openFreePacket(s: State, rng: Rng = Math.random) {
   s.packets--;
   s.stats.opened++;
   // Le tout premier sachet garantit de quoi démarrer dans de bonnes conditions.
+  // Et tant qu'on n'a que des petits pots, les premiers sachets ne contiennent rien qu'on ne puisse semer tout de suite.
   const ids = s.stats.opened === 1 ? ['basilic', 'menthe', 'pensee'] : rollSeeds(s, rng);
+  if (s.stats.opened > 1 && s.stats.opened <= 8 && !s.slots.some((sl) => potSize(sl) > 1) && !s.shelf.some((p) => p.size > 1)) {
+    ids.forEach((id, k) => { for (let n = 0; n < 40 && sizeOf(SPECIES_BY_ID[ids[k]]) > 1; n++) ids[k] = rollSeeds(s, rng)[0]; });
+  }
   return grant(s, ids);
 }
 
@@ -1122,6 +1135,35 @@ export function water(s: State, i: number): boolean {
   // Une plante qui craint l'eau souffre d'être arrosée alors que sa terre est encore humide.
   if (drowns(s, i)) { p.q = Math.max(10, p.q - 8); p.soggy = (p.soggy ?? 0) + 1; }
   p.water = 1;
+  return true;
+}
+/** Zone verte de l'arrosage à la main : verser jusque-là, pas au-delà. */
+export const POUR_GOOD = 0.8, POUR_MAX = 1;
+export type Pour = 'rien' | 'court' | 'parfait' | 'trop';
+/** Verser à la main jusqu'au niveau `level`. Bien dosé sur une plante qui a soif, l'eau la rend plus belle et la fait avancer. */
+export function pour(s: State, i: number, level: number): Pour {
+  const p = s.slots[i].plant;
+  if (!p || level <= p.water + 0.02) return 'rien';
+  const thirsty = p.water < 0.6;
+  if (level > POUR_MAX) {
+    p.water = 1;
+    p.q = Math.max(10, p.q - (SPECIES_BY_ID[p.sp].thirst === 1 ? 8 : 3));
+    p.soggy = (p.soggy ?? 0) + 1;
+    return 'trop';
+  }
+  p.water = level;
+  if (level < POUR_GOOD || !thirsty) return 'court';
+  p.q = Math.min(100, p.q + 4);
+  if (p.prog < 1) p.prog = Math.min(0.999, p.prog + 0.04);
+  gainXp(s, 1);
+  return 'parfait';
+}
+/** Une goutte de rosée cueillie du doigt : elle fait gagner quelques secondes de croissance. */
+export function dew(s: State, i: number): boolean {
+  const p = s.slots[i]?.plant;
+  if (!p || p.prog >= 1) return false;
+  p.prog = Math.min(0.999, p.prog + Math.min(0.03, 10 / SPECIES_BY_ID[p.sp].grow));
+  p.water = Math.min(1, p.water + 0.04);
   return true;
 }
 /** Vrai si arroser maintenant ferait trop d'eau (plantes de soif 1, terre encore à moitié humide). */
@@ -1399,34 +1441,34 @@ export const QUESTS: Quest[] = [
   { id: 'open', text: 'Ouvre ton premier sachet de graines', reward: 10, done: (s) => s.stats.opened >= 1 },
   { id: 'plant', text: 'Sème une graine dans un pot', reward: 10, done: (s) => s.stats.planted >= 1 },
   { id: 'bloom1', text: 'Fais fleurir ta première plante', reward: 20, done: (s) => collection(s).bloomed >= 1 },
-  { id: 'store', text: 'Range une plante en fleur dans ta réserve', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
-  { id: 'move', text: 'Déplace un pot vers un meilleur emplacement', reward: 20, done: (s) => s.moved >= 1 },
-  { id: 'trek1', text: 'Pars en expédition derrière la porte de la serre', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
-  { id: 'compost', text: 'Composte une graine en trop pour obtenir de l\'engrais', reward: 20, done: (s) => s.composted >= 1 },
-  { id: 'craft', text: 'Tourne un pot au tour de l\'atelier, puis défourne-le', reward: 30, done: (s) => s.stats.crafted >= 1 },
+  { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
+  { id: 'move', text: 'Déplace un pot en le glissant', reward: 20, done: (s) => s.moved >= 1 },
+  { id: 'trek1', text: 'Pars en expédition', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
+  { id: 'compost', text: 'Composte une graine en trop', reward: 20, done: (s) => s.composted >= 1 },
+  { id: 'craft', text: 'Façonne un pot à l\'atelier', reward: 30, done: (s) => s.stats.crafted >= 1 },
   { id: 'bloom3', text: 'Ajoute 3 espèces à l\'almanach', reward: 50, done: (s) => collection(s).bloomed >= 3 },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
   { id: 'zone1', text: 'Aménage une nouvelle zone de la serre', reward: 60, done: (s) => s.zonesOpen.filter(Boolean).length >= 3 },
   { id: 'show', text: 'Expose une plante en fleur dans la vitrine', reward: 60, done: (s) => s.showcase.some(Boolean) },
-  { id: 'paint', text: 'Peins un pot au pinceau (touche un pot, puis Peindre)', reward: 40, done: (s) => s.stats.painted >= 1 },
+  { id: 'paint', text: 'Peins un pot au pinceau', reward: 40, done: (s) => s.stats.painted >= 1 },
   { id: 'order', text: 'Livre la commande d\'un client', reward: 80, done: (s) => s.stats.orders >= 1 },
   { id: 'star3', text: 'Obtiens un spécimen d\'exposition ⭐⭐⭐', reward: 80, done: (s) => Object.values(s.disc).some((d) => starsOf(d) >= 3) },
   { id: 'bloom6', text: 'Ajoute 6 espèces à l\'almanach', reward: 100, done: (s) => collection(s).bloomed >= 6 },
   { id: 'rare', text: 'Fais fleurir une plante rare', reward: 120,
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].rarity !== 'commun') },
-  { id: 'cutting', text: 'Prélève des boutures sur une plante en fleur', reward: 60, done: (s) => s.stats.cuttings >= 1 },
-  { id: 'shrub', text: 'Fais fleurir un arbuste dans un pot moyen ou grand', reward: 200,
+  { id: 'cutting', text: 'Bouture une plante en fleur', reward: 60, done: (s) => s.stats.cuttings >= 1 },
+  { id: 'shrub', text: 'Fais fleurir un arbuste', reward: 200,
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].family === 'arbustes') },
   { id: 'clear2', text: 'Ravive l\'île du phare, dans le marais', reward: 250, done: (s) => !!s.journey?.read.w1 },
-  { id: 'cross', text: 'Croise deux plantes en fleur de même famille et de même rareté', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
+  { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
   { id: 'gear', text: 'Installe un équipement dans la serre', reward: 100, done: (s) => Object.values(s.upgrades).some(Boolean) },
-  { id: 'variant', text: 'Fais fleurir une variante panachée ou dorée', reward: 150, done: (s) => collection(s).variants >= 1 },
+  { id: 'variant', text: 'Fais fleurir une variante rare', reward: 150, done: (s) => collection(s).variants >= 1 },
   { id: 'zone2', text: 'Aménage toute la serre', reward: 150, done: (s) => s.zonesOpen.slice(0, ZONES.length).every(Boolean) },
   { id: 'stars20', text: 'Cumule 20 étoiles dans l\'almanach', reward: 250, done: (s) => collection(s).stars >= 20 },
   { id: 'bloom10', text: 'Ajoute 10 espèces à l\'almanach', reward: 300, done: (s) => collection(s).bloomed >= 10 },
   { id: 'show4', text: 'Remplis la vitrine', reward: 300, done: (s) => s.showcase.every(Boolean) },
   { id: 'bloom20', text: 'Ajoute 20 espèces à l\'almanach', reward: 600, done: (s) => collection(s).bloomed >= 20 },
-  { id: 'harmony', text: 'Accorde l\'émail d\'un pot à la famille de sa plante', reward: 150, done: (s) => s.slots.some(harmony) },
+  { id: 'harmony', text: 'Accorde un pot à sa plante 💚', reward: 150, done: (s) => s.slots.some(harmony) },
   { id: 'bloom30', text: 'Ajoute 30 espèces à l\'almanach', reward: 700, done: (s) => collection(s).bloomed >= 30 },
   { id: 'clear3', text: 'Ravive le jardin d\'Odile, au bout des dunes', reward: 500, done: (s) => !!s.journey?.read.w2 },
   { id: 'extra', text: 'Installe une suspension pour gagner un emplacement', reward: 150, done: (s) => !!s.extra?.some(Boolean) },

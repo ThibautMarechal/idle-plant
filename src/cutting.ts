@@ -1,6 +1,8 @@
+import { Backdrop, bench, fit, INK, leaf as drawLeaf, word } from './backdrop';
 import type { Species } from './data';
+import { drawIcon, objectPic } from './icons';
+import { EMOJI } from './uikit';
 
-const INK = '#1b1420';
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /**
@@ -13,6 +15,9 @@ export class Cutting {
   private ctx: CanvasRenderingContext2D;
   private w = 320;
   private h = 400;
+  private top = 0;
+  private back: Backdrop | null = null;
+  private pot = objectPic('pot');
   private raf = 0;
   private last = 0;
   private t = 0;
@@ -39,7 +44,7 @@ export class Cutting {
     // Plus la plante est rare, plus la tige bouge et plus la marge est étroite.
     this.sway = 8 + level * 6;
     this.tol = Math.max(4, 9 - level * 1.5);
-    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top - this.top }; };
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
       const p = at(e);
@@ -67,15 +72,11 @@ export class Cutting {
   }
 
   start(): void {
-    const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.w = r.width || 320;
-    this.h = r.height || 400;
-    this.canvas.width = this.w * dpr;
-    this.canvas.height = this.h * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const f = fit(this.canvas, this.ctx);
+    this.w = f.w; this.h = f.h; this.top = f.top;
+    this.back = new Backdrop(f, bench(f.h * 0.94));
     const top = this.h * 0.12, bot = this.h * 0.9;
-    this.nodes = [0.22, 0.42, 0.62, 0.8].map((k) => top + (bot - top) * k);
+    this.nodes = [0.28, 0.43, 0.58, 0.73].map((k) => top + (bot - top) * k);
     this.note('Coupe la tige d\'un geste en biais, juste sous un nœud, là où partent les feuilles.');
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -159,67 +160,56 @@ export class Cutting {
     for (const dir of [-1, 1]) {
       c.save();
       c.translate(x, y);
-      c.rotate(dir * 0.9 - 0.15 * dir);
-      c.beginPath();
-      c.ellipse(dir * 18 * s, -6 * s, 20 * s, 8 * s, dir * 0.2, 0, Math.PI * 2);
-      c.fillStyle = color; c.fill();
-      c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();
+      c.rotate(dir > 0 ? -0.42 : Math.PI + 0.42);
+      drawLeaf(c, 62 * s, 17 * s, color);
       c.restore();
     }
-    c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fillStyle = '#5a8a3a'; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+    c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fillStyle = '#7dba4e'; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
   }
 
   private draw(): void {
     const c = this.ctx, w = this.w, h = this.h, sp = this.sp;
-    c.clearRect(0, 0, w, h);
-    c.fillStyle = '#f6efdf'; c.fillRect(0, 0, w, h);
-    const leaf = hex(sp.leaf ?? 0x5fae5a), flower = hex(sp.flower ?? 0xf2a0c0);
+    this.back?.draw(c);
+    const leaf = hex(sp.leaf ?? 0x5fae5a);
     if (!this.planting) {
       // Le pot de la plante mère et sa tige.
-      c.fillStyle = '#c9714a'; c.strokeStyle = INK; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(w / 2 - 46, h * 0.9); c.lineTo(w / 2 + 46, h * 0.9); c.lineTo(w / 2 + 34, h + 4); c.lineTo(w / 2 - 34, h + 4); c.closePath(); c.fill(); c.stroke();
+      c.drawImage(this.pot, w / 2 - 82, h * 0.94 - 128, 164, 164);
       const cy = this.fall > 0 ? this.cutY : -1;
       const seg = (y0: number, y1: number, off: number, dx: number) => {
         c.beginPath();
         for (let y = y0; y <= y1; y += 6) { const x = this.stemX(y) + dx; if (y === y0) c.moveTo(x, y + off); else c.lineTo(x, y + off); }
-        c.lineWidth = 9; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#6aa04a'; c.stroke();
+        c.lineCap = 'round'; c.lineWidth = 15; c.strokeStyle = INK; c.stroke(); c.lineWidth = 9; c.strokeStyle = '#6aa04a'; c.stroke();
       };
       const fallOff = this.fall * this.fall * h * 0.6, fallDx = this.fall * 60;
-      if (cy > 0) { seg(h * 0.08, cy, fallOff, fallDx); seg(cy, h * 0.9, 0, 0); }
-      else seg(h * 0.08, h * 0.9, 0, 0);
+      if (cy > 0) { seg(h * 0.08, cy, fallOff, fallDx); seg(cy, h * 0.94 - 88, 0, 0); }
+      else seg(h * 0.08, h * 0.94 - 88, 0, 0);
       this.nodes.forEach((n) => {
         const above = cy > 0 && n < cy;
         this.leafPair(this.stemX(n) + (above ? fallDx : 0), n + (above ? fallOff : 0), 1, leaf);
       });
-      // La fleur au sommet.
-      const fy = h * 0.08 + (cy > 0 ? fallOff : 0), fx = this.stemX(h * 0.08) + (cy > 0 ? fallDx : 0);
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2 + this.t * 0.3;
-        c.beginPath(); c.arc(fx + Math.cos(a) * 9, fy + Math.sin(a) * 9, 8, 0, Math.PI * 2); c.fillStyle = flower; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
-      }
-      c.beginPath(); c.arc(fx, fy, 6, 0, Math.PI * 2); c.fillStyle = '#f2c94c'; c.fill(); c.stroke();
+      // Le port de la plante, au sommet.
+      const fy = h * 0.12 + (cy > 0 ? fallOff : 0), fx = this.stemX(h * 0.12) + (cy > 0 ? fallDx : 0);
+      drawIcon(c, EMOJI[sp.id], fx, fy, 170, true);
       if (cy > 0) {
-        c.beginPath(); c.moveTo(this.stemX(cy) - 14, cy + 4); c.lineTo(this.stemX(cy) + 14, cy - (this.cutAng > 14 ? 6 : 0)); c.lineWidth = 2; c.strokeStyle = '#e2342c'; c.stroke();
+        c.beginPath(); c.moveTo(this.stemX(cy) - 14, cy + 4); c.lineTo(this.stemX(cy) + 14, cy - (this.cutAng > 14 ? 6 : 0)); c.lineWidth = 4; c.strokeStyle = '#ff5a48'; c.stroke();
       }
     } else {
       // Le godet, et la bouture qu'on enfonce.
-      const gx = w / 2, gy = h * 0.62;
-      c.fillStyle = '#3a2818'; c.fillRect(gx - 50, gy - 6, 100, 14);
+      const gx = w / 2, gy = h * 0.94 - 140;
+      c.drawImage(this.pot, gx - 110, gy - 48, 220, 220);
       const depth = this.push * 70, tilt = this.phase === 'end' && this.grade === 0 && this.push < 0.55 ? (1 - this.bob) * 1.2 : this.phase === 'end' && this.grade === 0 ? 0.5 : 0;
       c.save();
       c.translate(gx, gy - 90 + depth);
       c.rotate(tilt);
-      c.beginPath(); c.moveTo(0, -60); c.lineTo(0, 90); c.lineWidth = 9; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#6aa04a'; c.stroke();
+      c.beginPath(); c.moveTo(0, -60); c.lineTo(0, 90); c.lineCap = 'round'; c.lineWidth = 15; c.strokeStyle = INK; c.stroke(); c.lineWidth = 9; c.strokeStyle = '#6aa04a'; c.stroke();
       c.restore();
       this.leafPair(gx + Math.sin(tilt) * 60, gy - 150 + depth, 0.9, leaf);
-      c.fillStyle = '#c9714a'; c.strokeStyle = INK; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(gx - 56, gy); c.lineTo(gx + 56, gy); c.lineTo(gx + 42, gy + 96); c.lineTo(gx - 42, gy + 96); c.closePath(); c.fill(); c.stroke();
-      // La jauge : du rouge, du vert, du rouge.
-      const bx = w - 34, by = h * 0.18, bh = h * 0.6;
-      c.fillStyle = '#fff'; c.fillRect(bx, by, 18, bh);
-      c.fillStyle = '#7fd36a'; c.fillRect(bx, by + bh * (1 - 0.85), 18, bh * 0.3);
-      c.fillStyle = '#4aa8d8'; c.fillRect(bx + 4, by + bh * (1 - this.push), 10, bh * this.push);
-      c.lineWidth = 3; c.strokeStyle = INK; c.strokeRect(bx, by, 18, bh);
+      // La jauge : vise le vert.
+      const bx = w - 52, by = h * 0.18, bh = h * 0.6;
+      c.beginPath(); c.roundRect(bx, by, 26, bh, 13); c.fillStyle = '#5a3b26'; c.fill();
+      c.fillStyle = '#6cc644'; c.fillRect(bx + 3, by + bh * (1 - 0.85), 20, bh * 0.3);
+      if (this.push > 0.02) { c.beginPath(); c.roundRect(bx + 7, by + bh * (1 - this.push), 12, bh * this.push - 5, 6); c.fillStyle = '#fff2c9'; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); }
+      c.beginPath(); c.roundRect(bx, by, 26, bh, 13); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
     }
     if (this.trail.length > 1 && this.phase === 'cut') {
       c.beginPath(); c.moveTo(this.trail[0].x, this.trail[0].y);
@@ -227,9 +217,7 @@ export class Cutting {
       c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineCap = 'round'; c.stroke();
     }
     if (this.phase === 'end') {
-      c.font = '800 44px sans-serif'; c.textAlign = 'center';
-      c.fillStyle = this.grade ? '#3f9d6b' : '#e2342c';
-      c.fillText(this.grade === 2 ? '✓✓' : this.grade ? '✓' : '✗', w / 2, h * 0.14);
+      word(c, this.grade === 2 ? 'Parfait !' : this.grade ? 'Réussi !' : 'Raté…', w / 2, h * 0.3, 50, this.grade === 2 ? '#ffd95c' : this.grade ? '#b6f08a' : '#ff8d79');
     }
   }
 }

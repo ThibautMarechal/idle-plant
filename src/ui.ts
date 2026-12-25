@@ -5,7 +5,10 @@ import { buildPlant } from './plants3d';
 import { Studio } from './studio';
 import { buildHero } from './planet';
 import { TrekUI } from './trekui';
-import { photo } from './icons';
+import { bigPic, objectPic, photo } from './icons';
+import { Care, isCare } from './care';
+import { Dew } from './dew';
+import { Guide } from './guide';
 import { Stall } from './stall';
 import { CaveUI } from './caveui';
 import { Cutting } from './cutting';
@@ -18,7 +21,7 @@ import type { Regular } from './story';
 import type { Place } from './music';
 import * as journey from './journey';
 import * as sim from './sim';
-import { play, unlock } from './sound';
+import { chime, play, unlock } from './sound';
 import * as extras from './extras';
 import { prefs, savePrefs } from './prefs';
 import { chooseQuality } from './quality';
@@ -27,11 +30,11 @@ import { DISCOVER } from './discover';
 import type { State } from './sim';
 
 import type { SoilId } from './data';
-import { EMOJI, SheetKind, $, setText, fmt, stars, vname, hex, clock, potLabel, esc, rarTag } from './uikit';
+import { $, clock, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
 import { sheetHtml, paintTarget } from './sheets';
 
 /** Pour chaque objectif : où emmener le joueur quand il le touche, et quoi lui dire. */
-const QUEST_GUIDE: Record<string, { sheet?: SheetKind; overview?: boolean; tip: string }> = {
+const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
   plant: { tip: 'Glisse une graine de la barquette sur un pot vide, ou touche un pot vide.' },
   bloom1: { tip: 'Arrose ta plante et laisse-la pousser : elle fleurit toute seule.' },
@@ -43,8 +46,8 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; overview?: boolean; tip: 
   move: { tip: 'Pose le doigt sur un pot et fais-le glisser vers un autre emplacement.' },
   compost: { sheet: 'packets', tip: 'Dans « Mes graines », transforme une graine en engrais.' },
   craft: { sheet: 'atelier', tip: 'Choisis une taille, modèle le pot au tour, puis défourne-le.' },
-  zone1: { overview: true, tip: 'Touche un cadenas dans la serre pour aménager une zone.' },
-  zone2: { overview: true, tip: 'Touche chaque cadenas de la serre pour tout aménager.' },
+  zone1: { tip: 'Touche un cadenas dans la serre pour aménager une zone.' },
+  zone2: { tip: 'Touche chaque cadenas de la serre pour tout aménager.' },
   show: { tip: 'Touche une plante en fleur, puis « Exposer ».' },
   show4: { tip: 'Expose quatre plantes en fleur dans la vitrine.' },
   paint: { tip: 'Touche un pot dans la serre, puis « Peindre ».' },
@@ -64,12 +67,13 @@ const SEED_SVG = '<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M24 4C38 
 /** Coin du décor → ce qu'il faut avoir découvert pour le voir. */
 const HOT_FEATURE: Record<string, journey.Feature> = { atelier: 'atelier', almanac: 'almanac', shop: 'shop', market: 'market', trek: 'trek', water: 'water', cave: 'cave', door: 'jardin' };
 
+/** Panneaux qui parlent du pot qu'on regarde : on y revient en les fermant. */
+const DETAILS: SheetKind[] = ['soins', 'soil', 'fiche'];
+
 export class UI {
   kind: SheetKind = 'none';
   arg = 0;
   argId = '';
-  /** Filtre de la liste des graines à semer. */
-  seedFilter = 'all';
   /** Onglet choisi dans chaque panneau. */
   tabs: Record<string, string> = {};
   /** Question à laquelle on vient de répondre, et la réponse donnée. */
@@ -80,6 +84,14 @@ export class UI {
   private lastSheet = '';
   private lastHud = '';
   private lastQuest = '';
+  private lastAlerts = '';
+  private shown = -1;
+  /** Les pièces défilent jusqu'au bon compte au lieu de sauter. */
+  private count(): void {
+    const c = this.s.coins;
+    this.shown = this.shown < 0 || Math.abs(c - this.shown) < 2 ? c : this.shown + (c - this.shown) * 0.45;
+    setText('amt', fmt(this.shown));
+  }
   /** Pot en cours de peinture : sur un emplacement ou sur l'étagère. */
   paintAt: { where: 'slot' | 'shelf'; k: number } = { where: 'slot', k: 0 };
   private studio!: Studio;
@@ -95,10 +107,13 @@ export class UI {
   private toolEl: HTMLElement | null = null;
   private toolAt: number[] = [];
   private toolUsed = false;
-  private toolTarget = -1;
+  private toolCount = 0;
+  care!: Care;
+  private dews!: Dew;
+  private guide!: Guide;
+  /** Pot à retrouver de près quand on referme un panneau de détail. */
+  private back = -1;
   private tipAt = 0;
-  private seedsHtml = '';
-  private seedOpen = 0;
   private viewSlot = -1;
   private pointerDown = false;
   private slotEls: HTMLButtonElement[] = [];
@@ -130,7 +145,7 @@ export class UI {
     this.s.slots.forEach((_, i) => {
       const b = document.createElement('button');
       b.className = 'slot';
-      b.innerHTML = '<div class="badge hidden"></div><div class="bar"><i></i></div>';
+      b.innerHTML = '<div class="badge hidden"></div>';
       b.onclick = () => { if (Date.now() - this.swipedAt > 350) this.tapSlot(i); };
       // Glisser un pot : dès que le doigt bouge, le pot se soulève et suit.
       b.addEventListener('pointerdown', (e) => {
@@ -169,6 +184,11 @@ export class UI {
     this.stall.onEnd = () => this.stallEnd();
     this.comic = new Comic(() => this.scene.room);
     this.comic.onStep = () => play('card');
+    // Une nouvelle se referme d'une touche n'importe où, une fois lue.
+    $('modal').addEventListener('click', (e) => {
+      const m = $('modal');
+      if (e.target instanceof Element && !e.target.closest('button') && m.querySelector('[data-act=closemodal]') && !m.querySelector('.seeds, .pump') && Date.now() - this.saidAt > 900) { this.act('closemodal', ''); e.stopPropagation(); }
+    });
     this.cave = new CaveUI({
       state: () => this.s,
       toast: (text) => this.toast(text),
@@ -177,25 +197,22 @@ export class UI {
       openShop: () => this.open('cave'),
       closeSheet: () => this.close(),
     });
-    $('tools').innerHTML = '<button class="tool" data-tool="shears">✂️</button><button class="tool" data-tool="basket">🧺</button><button class="tool" data-tool="can">🚿</button><button class="tool" data-tool="glove">🧤</button>';
-    const grab = (tool: string, label: string, el: HTMLElement, e: PointerEvent) => {
-      this.tool = tool;
+    $('tools').innerHTML = ([['shears', 'scissors'], ['basket', 'basket'], ['can', 'can'], ['glove', 'glove']] as const).map(([t, k]) => `<button class="tool off" data-tool="${t}" data-pic="${k}"></button>`).join('');
+    fillPics($('tools'));
+    $('tools').querySelectorAll<HTMLElement>('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => {
+      this.tool = b.dataset.tool!;
       this.toolUsed = false;
-      this.toolTarget = -1;
+      this.toolCount = 0;
       this.toolEl = document.createElement('div');
-      this.toolEl.className = 'toolghost' + (tool.startsWith('seed:') ? ' seed' : '');
-      this.toolEl.textContent = label;
+      this.toolEl.className = 'toolghost';
+      this.toolEl.append(objectPic(b.dataset.pic!));
       $('fx').appendChild(this.toolEl);
-      el.classList.add('held');
+      b.classList.add('held');
       this.useTool(e.clientX, e.clientY);
-    };
-    $('tools').querySelectorAll<HTMLElement>('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => grab(b.dataset.tool!, b.textContent!, b, e)));
-    // Graines à glisser : on prend une graine dans la barquette et on la lâche sur un pot vide.
-    $('seeds').addEventListener('pointerdown', (e) => {
-      const chip = (e.target as HTMLElement).closest('.seedchip[data-id]') as HTMLElement | null;
-      if (chip) this.seedOpen = Date.now();
-      if (chip) grab('seed:' + chip.dataset.id, EMOJI[chip.dataset.id!], chip, e);
-    });
+    }));
+    this.care = new Care(this);
+    this.dews = new Dew(this);
+    this.guide = new Guide(this);
     const app = $('app');
     let sx = 0, sy = 0, onScene = false;
     // Doigts posés sur la serre : un doigt déplace la vue, deux doigts zooment.
@@ -207,9 +224,11 @@ export class UI {
       unlock();
       this.pointerDown = true;
       sx = e.clientX; sy = e.clientY;
-      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic');
+      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic, #care');
       panning = false;
       if (!onScene || this.tool) return;
+      const from = local(e.clientX, e.clientY);
+      if (this.dews.start(from.x, from.y)) { this.holdAt = null; return; }
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 2) {
         // Un second doigt : on lâche le pot éventuel et on pince.
@@ -220,6 +239,7 @@ export class UI {
     });
     app.addEventListener('pointermove', (e) => {
       if (this.tool) { this.useTool(e.clientX, e.clientY); return; }
+      if (this.dews.gathering) { const p = local(e.clientX, e.clientY); this.dews.gather(p.x, p.y); this.swipedAt = Date.now(); return; }
       const f = fingers.get(e.pointerId);
       if (fingers.size === 2 && f) {
         const before = spread();
@@ -264,6 +284,7 @@ export class UI {
       fingers.delete(e.pointerId);
       pinch = 0;
       if (this.tool) { this.dropTool(); return; }
+      if (this.dews.gathering) { this.dews.end(); this.pointerDown = false; this.swipedAt = Date.now(); return; }
       this.pointerDown = false;
       this.holdAt = null;
       if (this.drag >= 0) {
@@ -288,7 +309,7 @@ export class UI {
       if ((e.target as HTMLElement).closest('#sheet, #modal, #studio, #trek, #stall, #cave')) return;
       this.scene.zoomBy(Math.exp(-e.deltaY * 0.0016));
     }, { passive: true });
-    for (const ev of ['pointercancel', 'pointerleave']) app.addEventListener(ev, (e) => { fingers.delete((e as PointerEvent).pointerId); this.dropTool(); this.pointerDown = false; this.holdAt = null; if (this.drag >= 0) { this.endDrag(); this.refresh(true); } });
+    for (const ev of ['pointercancel', 'pointerleave']) app.addEventListener(ev, (e) => { fingers.delete((e as PointerEvent).pointerId); this.dropTool(); this.dews.end(); this.pointerDown = false; this.holdAt = null; if (this.drag >= 0) { this.endDrag(); this.refresh(true); } });
     app.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
       if (t && !t.hasAttribute('disabled')) this.act(t.dataset.act!, t.dataset.arg ?? '');
@@ -355,18 +376,6 @@ export class UI {
       const d = Math.hypot(r.x - x, r.bottom - r.unit * lift - y);
       return d < r.unit * reach ? d : Infinity;
     };
-    if (this.tool.startsWith('seed:')) {
-      // La graine vise le pot vide le plus proche du doigt ; elle sera semée au lâcher.
-      const id = this.tool.slice(5);
-      let best = -1, bestD = Infinity;
-      s.slots.forEach((slot, i) => {
-        if (!slot.pot || slot.plant || sim.potSize(slot) < sim.sizeOf(SPECIES_BY_ID[id])) return;
-        const d = near(i, 0.45, 0.95);
-        if (d < bestD) { bestD = d; best = i; }
-      });
-      if (best !== this.toolTarget) { this.toolTarget = best; this.refresh(true); }
-      return;
-    }
     s.slots.forEach((slot, i) => {
       if (!slot.plant || near(i, 0.7, 0.8) === Infinity || now - (this.toolAt[i] ?? 0) < 280) return;
       let fx = '';
@@ -382,7 +391,10 @@ export class UI {
       this.toolUsed = true;
       this.scene.pop(i);
       this.float(i, fx);
-      play(this.tool === 'can' ? 'water' : 'tap');
+      // Chaque plante touchée dans le même geste monte d'une note.
+      chime(this.toolCount++);
+      if (this.tool === 'can') play('water');
+      this.burst(i, this.tool === 'can' ? 'eau' : this.tool === 'basket' ? 'petale' : 'feuille');
       this.buzz(10);
       this.refresh(true);
     });
@@ -391,12 +403,7 @@ export class UI {
   private dropTool(): void {
     if (!this.tool) return;
     const s = this.s;
-    if (this.tool.startsWith('seed:')) {
-      const i = this.toolTarget;
-      this.toolTarget = -1;
-      if (i >= 0 && sim.plantSeed(s, i, this.tool.slice(5))) { play('plant'); this.scene.pop(i); this.float(i, '🌱'); this.buzz(12); }
-      else this.toast('Glisse la graine jusqu\'à un pot vide assez grand pour elle.');
-    } else if (!this.toolUsed) {
+    if (!this.toolUsed) {
       this.toast(this.tool === 'can' ? 'Garde le doigt sur l\'arrosoir et promène-le au-dessus des plantes assoiffées.'
         : this.tool === 'shears' ? 'Garde le doigt sur le sécateur et passe sur les plantes qui demandent une taille.'
         : this.tool === 'glove' ? 'Garde le doigt sur le gant et frotte les plantes envahies pour chasser les chenilles.'
@@ -405,8 +412,7 @@ export class UI {
     this.tool = '';
     this.toolEl?.remove();
     this.toolEl = null;
-    document.querySelectorAll('#tools .held, #seeds .held').forEach((b) => b.classList.remove('held'));
-    this.seedsHtml = '';
+    document.querySelectorAll('#tools .held').forEach((b) => b.classList.remove('held'));
     this.refresh(true);
     this.swipedAt = Date.now();
   }
@@ -471,12 +477,13 @@ export class UI {
   face(who: Regular | 'melisse'): string { return face(who); }
 
   /** À chaque image, quand la serre est à l'écran. */
-  tick(dt: number): void { this.visitor.tick(dt); }
+  tick(dt: number): void { if (this.shown !== this.s.coins && document.getElementById('amt')) this.count(); this.visitor.tick(dt); this.care.tick(dt); this.dews.tick(dt); this.guide.tick(dt); }
 
   celebrateLegacy(): void {
     const m = $('modal');
-    m.innerHTML = `<div class="mtitle">Une nouvelle verrière</div><div class="newspot">🌱</div><div class="fact">Ta serre est entre de bonnes mains. Tu as gagné ${this.s.legacy?.left ?? 0} racines : place-les pour bien repartir.</div><button class="btn primary" data-act="rootsgo">Placer mes racines</button>`;
-    m.classList.add('on');
+    m.innerHTML = `<div class="mtitle">Une nouvelle verrière</div><div class="newspot">🌱</div><p class="paper">Ta serre est entre de bonnes mains. Tu as gagné ${this.s.legacy?.left ?? 0} racines : place-les pour bien repartir.</p><button class="btn primary" data-act="rootsgo">Placer mes racines</button>`;
+    this.saidAt = Date.now();
+    m.className = 'on night';
     play('wake');
   }
 
@@ -512,7 +519,8 @@ export class UI {
     const g = got.letter.gift, gifts = [g.coins ? `+${fmt(g.coins)} 🪙` : '', g.clay ? `+${g.clay} argile 🧱` : '', g.fert ? `+${g.fert} engrais 🧪` : '', g.seed ? `une graine ${EMOJI[g.seed]} ${SPECIES_BY_ID[g.seed].name}` : ''].filter(Boolean).join(' · ');
     const m = $('modal');
     m.innerHTML = `<div class="letter"><img src="${face(got.from)}" alt=""><b>${PEOPLE[got.from].name}</b><small>${PEOPLE[got.from].role}</small><p>${esc(got.letter.text)}</p><div class="chip ok">${gifts}</div></div><button class="btn primary" data-act="closemodal">Merci !</button>`;
-    m.classList.add('on');
+    this.saidAt = Date.now();
+    m.className = 'on night';
     play('page');
     sim.save(this.s);
   }
@@ -526,7 +534,8 @@ export class UI {
     m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
       <div class="chips center"><span class="chip">${f.icon} ${f.name}</span><span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
       <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button>`;
-    m.classList.add('on');
+    this.saidAt = Date.now();
+    m.className = 'on night';
     play('page');
   }
 
@@ -541,8 +550,9 @@ export class UI {
       if (!d.text) continue;
       this.tipAt = this.foundAt = Date.now();
       const m = $('modal');
-      m.innerHTML = `<div class="mtitle">${d.title}</div><div class="newspot">${d.icon}</div><div class="fact">${d.text}</div><button class="btn primary" data-act="closemodal">Voir</button>`;
-      m.classList.add('on');
+      m.innerHTML = `<div class="mtitle">${d.title}</div><div class="newspot">${d.icon}</div><p class="paper">${d.text}</p><button class="btn primary" data-act="closemodal">D'accord</button>`;
+      this.saidAt = Date.now();
+    m.className = 'on night place';
       play('rare');
       if (d.deg !== undefined) this.scene.face(d.deg);
       return;
@@ -570,26 +580,10 @@ export class UI {
     }
     if (!slot.pot) return this.open('buypot', i);
     if (!p) return this.open('seed', i);
-    if (p.pests > 0) {
-      sim.squash(s, i);
-      this.scene.pop(i);
-      this.float(i, p.pests > 0 ? '🐛' : '✨ Propre !');
-      this.buzz(15);
-      return;
-    }
-    if (p.prog >= 1) return this.open('harvest', i);
-    if (p.water < 0.5 && !sim.dripOn(s, i) && !sim.drowns(s, i)) {
-      sim.water(s, i);
-      this.scene.pop(i);
-      this.float(i, '💧');
-      play('water');
-      this.buzz(10);
-      return;
-    }
-    this.open('plant', i);
+    this.open(p.prog >= 1 ? 'harvest' : 'plant', i);
   }
 
-  private act(name: string, arg: string): void {
+  act(name: string, arg: string): void {
     if (name.startsWith('cave-') && this.cave.act(name, arg)) return;
     const s = this.s;
     const n = Number(arg);
@@ -598,7 +592,7 @@ export class UI {
       case 'nav': this.open(arg as SheetKind); break;
       case 'view': this.goZone(n); break;
       case 'show':
-        if (sim.harvestShow(s, this.arg)) { this.float(this.arg, '🏛️'); this.buzz(20); this.close(); }
+        if (sim.harvestShow(s, this.arg)) { play('good'); this.reaped('En vitrine !'); }
         else this.toast('La vitrine est pleine.');
         break;
       case 'unshow': {
@@ -627,7 +621,6 @@ export class UI {
         this.refresh(true);
         break;
       case 'cut-cancel': this.cutGame?.stop(); this.endCard(); break;
-      case 'seedfilter': this.seedFilter = arg; this.refresh(true); break;
       case 'valve': sim.toggleValve(s, Number(arg)); play('tap'); break;
       case 'buytank': if (sim.buyTank(s)) { this.toast('Cuve agrandie et remplie !'); this.buzz(25); play('coin'); } break;
       case 'flip': this.flipNext(); break;
@@ -643,7 +636,7 @@ export class UI {
       case 'quality': prefs.quality = arg as typeof prefs.quality; delete prefs.auto; savePrefs(); chooseQuality(prefs.quality); break;
       case 'page': { const k = Number(arg); this.close(); this.comic.open(ALL_PAGES[k], k ? `Carnet, page ${k}` : 'Prologue', () => this.open('almanac')); break; }
       case 'mail': this.showMail(); break;
-      case 'rootsgo': $('modal').classList.remove('on'); this.open('legs'); break;
+      case 'rootsgo': $('modal').className = ''; this.open('legs'); break;
       case 'quiz': {
         this.quizShown = extras.question(s);
         this.quizDone = Number(arg);
@@ -696,9 +689,6 @@ export class UI {
       case 'openzone':
         if (sim.openZone(s, this.arg)) { this.toast(`${this.zname(this.arg)} : zone aménagée !`); this.buzz(30); const z = this.arg; this.close(); if (z === GARDEN_INDEX) this.scene.walk(1, 135); else this.goZone(z); }
         else this.toast('Pas assez de pièces.');
-        break;
-      case 'plant':
-        if (sim.plantSeed(s, this.arg, arg)) { play('plant'); this.scene.pop(this.arg); this.float(this.arg, '🌱'); this.buzz(12); this.close(); }
         break;
       case 'craft':
         if (sim.startPot(s, n)) { play('craft'); this.toast('Au four ! La cuisson continue même en ton absence.'); this.buzz(15); }
@@ -754,7 +744,7 @@ export class UI {
         const who = s.order?.who ?? '';
         const clay = s.order?.clay ?? 0;
         const gain = sim.deliver(s, this.arg);
-        if (gain) { this.coinFx(this.arg, gain); this.toast(`${who} est ravi : +${fmt(gain)} 🪙 et +${clay} argile.`); this.close(); }
+        if (gain) { this.coinFx(this.arg, gain); this.toast(`${who} est aux anges : +${fmt(gain)} 🪙 et +${clay} argile.`); this.reaped(''); }
         break;
       }
       case 'trek-biome':
@@ -794,18 +784,16 @@ export class UI {
       case 'stall-close':
         this.stall.shut();
         break;
-      case 'seedbag':
-        this.seedOpen = this.seedOpen ? 0 : Date.now();
-        this.refresh(true);
-        break;
       case 'orderinfo': this.showOrder(); break;
       case 'buypot':
         if (sim.buyPot(s, this.arg)) { this.scene.pop(this.arg); this.buzz(20); this.open('seed', this.arg); }
         break;
       case 'soil': this.open('soil', this.arg); break;
+      case 'soins': this.open('soins', this.care.slot); break;
+      case 'sowgo': { $('modal').className = ''; const i = this.nextPot(); if (i >= 0) this.open('seed', i); break; }
       case 'setsoil': {
         const k = arg as SoilId;
-        if (sim.setSoil(s, this.arg, k)) { play('plant'); this.buzz(15); this.scene.pop(this.arg); this.toast(`🟫 ${SOILS[k].name} dans ce pot.`); this.open(s.slots[this.arg].plant ? 'plant' : 'seed', this.arg); }
+        if (sim.setSoil(s, this.arg, k)) { play('plant'); this.buzz(15); this.scene.pop(this.arg); this.toast(`🟫 ${SOILS[k].name} dans ce pot.`); this.close(); }
         else this.toast('Pas assez de pièces.');
         break;
       }
@@ -815,11 +803,11 @@ export class UI {
         break;
       case 'sell': {
         const gain = sim.harvestSell(s, this.arg);
-        if (gain) { this.coinFx(this.arg, gain); this.close(); }
+        if (gain) { this.coinFx(this.arg, gain); this.reaped(''); }
         break;
       }
       case 'store':
-        if (sim.harvestStore(s, this.arg)) { this.float(this.arg, '📦'); this.close(); }
+        if (sim.harvestStore(s, this.arg)) { play('good'); this.reaped('En réserve'); }
         else this.toast('La réserve est pleine.');
         break;
       case 'sellstock': {
@@ -843,23 +831,19 @@ export class UI {
         if (sim.buyUpgrade(s, arg as 'water' | 'bugs' | 'mist' | 'stock')) { this.toast('Installé dans la serre !'); this.buzz(25); }
         else this.toast('Pas assez de pièces.');
         break;
-      case 'quest': {
-        const r = sim.claimQuest(s);
-        if (r) { play('coin'); this.toast(`Objectif atteint ! +${fmt(r)} 🪙`); this.bumpCoins(); this.buzz(30); }
-        break;
-      }
+      case 'quest': this.claim(); break;
       case 'questgo': {
         // Toucher l'objectif y emmène, ou dit où aller.
         const q = sim.currentQuest(s);
         const go = q && QUEST_GUIDE[q.id];
         if (!q || q.done(s)) break;
+        if (this.guide.show()) break;
         if (go?.sheet) this.open(go.sheet);
-        if (go?.overview) this.goZone(-1);
         this.toast(go?.tip ?? 'Continue à faire fleurir de nouvelles espèces : chaque sachet peut en cacher une.');
         break;
       }
       case 'fiche': this.argId = arg; this.open('fiche', this.arg); break;
-      case 'closemodal': $('modal').classList.remove('on'); break;
+      case 'closemodal': $('modal').className = ''; break;
       case 'reset':
         // Pas de boîte de dialogue native : deux touches rapprochées valent confirmation.
         if (this.resetAsked) { this.resetAskedAt = 0; this.onReset(); }
@@ -869,14 +853,49 @@ export class UI {
     this.refresh(true);
   }
 
-  private open(kind: SheetKind, arg = 0): void {
+  open(kind: SheetKind, arg = 0): void {
     this.kind = kind;
     this.arg = arg;
     this.lastSheet = '';
-    $('sheet').classList.add('on');
-    $('backdrop').classList.add('on');
+    const near = isCare(kind);
+    if (near) { this.back = -1; this.care.open(kind, arg); this.care.hide(false); }
+    else if (this.care.mode && DETAILS.includes(kind)) { this.back = this.care.slot; this.care.hide(true); }
+    else if (this.back < 0 || !DETAILS.includes(kind)) { this.back = -1; this.care.close(); }
+    $('sheet').classList.toggle('on', !near);
+    $('sheet').dataset.kind = kind;
+    $('backdrop').classList.toggle('on', !near);
     this.refresh(true);
     $('sheet').querySelector('.sh-body')?.scrollTo(0, 0);
+  }
+
+  /** Le premier pot vide où une graine en réserve peut pousser, ou -1. */
+nextPot(): number {
+    const ok = this.s.slots.map((_, i) => i).filter((i) => { const sl = this.s.slots[i]; return sl.pot && !sl.plant && sim.slotOpen(this.s, i) && this.care.sowable(i).length > 0; });
+    return ok.sort((a, b) => Math.abs(this.scene.bearing({ slot: a })) - Math.abs(this.scene.bearing({ slot: b })))[0] ?? -1;
+  }
+
+  /** La fleur est partie : des pétales volent, et l'on propose tout de suite de ressemer. */
+  private reaped(word: string): void {
+    const i = this.arg;
+    if (word) this.float(i, word, 'win');
+    this.burst(i, 'petale');
+    this.buzz(25);
+    if (this.care.slot !== i) { this.close(); return; }
+    if (this.care.sowable(i).length) this.open('seed', i);
+    else { this.care.follow(); this.care.refresh(); }
+  }
+
+  private saidAt = 0;
+  private doneAt = 0;
+  /** Objectif atteint : la récompense vient toute seule, sans bouton. */
+  private claim(): void {
+    const r = sim.claimQuest(this.s);
+    if (!r) return;
+    this.doneAt = 0;
+    play('coin');
+    this.buzz(30);
+    const q = $('quest').getBoundingClientRect(), a = $('app').getBoundingClientRect();
+    this.flyCoins(q.left - a.left + q.width - 50, q.top - a.top + 20, Math.min(9, 3 + r / 20));
   }
 
   private openStudio(mode: 'wheel' | 'paint' | 'view'): void {
@@ -898,6 +917,7 @@ export class UI {
       title = p ? `${EMOJI[p.sp]} ${esc(vname(SPECIES_BY_ID[p.sp], sim.stageOf(p.prog) >= 2 ? p.vr : 0))}` : '🏺 Ton pot';
       hint = 'Glisse pour faire tourner.';
     }
+    this.back = -1;
     this.close();
     $('st-title').innerHTML = title;
     $('st-hint').textContent = hint;
@@ -988,7 +1008,8 @@ export class UI {
     this.stallHtml = '';
     const m = $('modal');
     m.innerHTML = `<div class="mtitle">${served ? 'Recette du jour' : 'Étal fermé'}</div><div class="take"><b>+${fmt(earned)} 🪙</b><span>${served} client${served > 1 ? 's' : ''} servi${served > 1 ? 's' : ''}${missed ? ` · ${missed} reparti${missed > 1 ? 's' : ''} sans rien` : ''}</span>${left ? `<span>${left} plante${left > 1 ? 's' : ''} retourne${left > 1 ? 'nt' : ''} en réserve.</span>` : ''}</div><button class="btn primary" data-act="closemodal">Retour à la serre</button>`;
-    m.classList.add('on');
+    this.saidAt = Date.now();
+    m.className = 'on night';
     if (earned) { play('level'); this.bumpCoins(); }
     this.refresh(true);
   }
@@ -1025,15 +1046,20 @@ export class UI {
     $('st-tools').innerHTML = html;
   }
 
-  private close(): void {
+  close(): void {
+    const near = this.back;
     this.kind = 'none';
     $('sheet').classList.remove('on');
     $('backdrop').classList.remove('on');
+    this.back = -1;
+    // Un panneau de détail se referme sur le pot qu'on regardait.
+    if (near >= 0 && this.s.slots[near].pot) { const p = this.s.slots[near].plant; this.open(!p ? 'seed' : p.prog >= 1 ? 'harvest' : 'plant', near); return; }
+    this.care.close();
   }
 
   // ---------- effets ----------
 
-  private buzz(ms: number): void {
+  buzz(ms: number): void {
     if (!prefs.haptics) return;
     try { navigator.vibrate?.(ms); } catch { /* pas de vibreur */ }
   }
@@ -1050,28 +1076,61 @@ export class UI {
     this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800 + text.length * 28);
   }
 
-  private float(i: number, text: string): void {
+  float(i: number, text: string, cls = ''): void {
     const r = this.scene.slotRect(i);
     const el = document.createElement('div');
-    el.className = 'float';
+    el.className = 'float ' + cls;
     el.textContent = text;
     el.style.left = r.x + 'px';
-    el.style.top = r.top + 20 + 'px';
+    el.style.top = Math.max(140, r.top + r.unit * 0.35) + 'px';
     $('fx').appendChild(el);
-    setTimeout(() => el.remove(), 1000);
+    setTimeout(() => el.remove(), 1300);
+  }
+
+  /** Une gerbe de petits éclats autour d'un pot. */
+  burst(i: number, kind: 'terre' | 'eau' | 'or' | 'feuille' | 'petale'): void {
+    if (prefs.calm) return;
+    const r = this.scene.slotRect(i), n = 12;
+    if (r.x < -500) return;
+    for (let k = 0; k < n; k++) {
+      const el = document.createElement('i'), a = (k / n) * Math.PI * 2 + Math.random() * 0.5, d = r.unit * (0.45 + Math.random() * 0.5);
+      el.className = 'bit ' + kind;
+      el.style.left = r.x + 'px';
+      el.style.top = r.bottom - r.unit * 0.6 + 'px';
+      el.style.setProperty('--x', Math.cos(a) * d + 'px');
+      el.style.setProperty('--y', Math.sin(a) * d - r.unit * 0.3 + 'px');
+      el.style.setProperty('--r', Math.round(Math.random() * 500 - 250) + 'deg');
+      $('fx').appendChild(el);
+      setTimeout(() => el.remove(), 800);
+    }
+  }
+
+  /** Des pièces volent d'un point de l'écran jusqu'à la bourse. */
+  flyCoins(x: number, y: number, n: number): void {
+    const app = $('app').getBoundingClientRect(), p = document.querySelector('.purse .pic')?.getBoundingClientRect();
+    const tx = p ? p.left - app.left + p.width / 2 : 60, ty = p ? p.top - app.top + p.height / 2 : 40;
+    for (let k = 0; k < Math.round(n); k++) {
+      const el = document.createElement('div');
+      el.className = 'flycoin';
+      el.append(objectPic('coin'));
+      $('fx').appendChild(el);
+      const mx = x + (Math.random() - 0.5) * 120, my = y - 30 - Math.random() * 60;
+      el.animate([{ transform: `translate(${x}px, ${y}px) scale(0.4)` }, { transform: `translate(${mx}px, ${my}px) scale(1)`, offset: 0.35, easing: 'ease-in' }, { transform: `translate(${tx}px, ${ty}px) scale(0.6)` }], { duration: 620 + k * 55, easing: 'ease-out' }).onfinish = () => { el.remove(); if (k === 0) this.bumpCoins(); };
+    }
   }
 
   private bumpCoins(): void {
-    const c = document.querySelector('.pill.coins');
+    const c = document.querySelector('.purse');
     c?.classList.remove('bump');
     void (c as HTMLElement | null)?.offsetWidth;
     c?.classList.add('bump');
   }
 
   private coinFx(i: number, gain: number): void {
-    this.float(i, `+${fmt(gain)} 🪙`);
+    const r = this.scene.slotRect(i);
+    this.float(i, `+${fmt(gain)}`, 'gold');
+    this.flyCoins(r.x, r.bottom - r.unit * 0.6, Math.min(12, 3 + gain / 15));
     play('coin');
-    this.bumpCoins();
     this.buzz(25);
   }
 
@@ -1083,7 +1142,8 @@ export class UI {
   private playCard(title: string, cancel: string, make: (canvas: HTMLCanvasElement) => Cutting | Pollen): void {
     const m = $('modal');
     m.innerHTML = `<div class="pk-card cut-card"><b>${title}</b><canvas id="ctc"></canvas><p class="sub" id="ct-hint"></p>${cancel ? `<button class="btn small" data-act="cut-cancel">${cancel}</button>` : ''}</div>`;
-    m.classList.add('on');
+    this.saidAt = Date.now();
+    m.className = 'on night';
     const game = make($('ctc') as HTMLCanvasElement);
     game.onNote((t) => { $('ct-hint').textContent = t; });
     this.cutGame = game;
@@ -1093,7 +1153,7 @@ export class UI {
   /** Fin d'un mini-jeu en carte : on la referme. */
   private endCard(): void {
     this.cutGame = null;
-    $('modal').classList.remove('on');
+    $('modal').className = '';
   }
 
   /** Le bouturage à la main : couper sous un nœud, puis repiquer. La plante mère repart de plus bas. */
@@ -1102,7 +1162,7 @@ export class UI {
     if (!p || p.prog < 1) return;
     const sp = SPECIES_BY_ID[p.sp];
     this.close();
-    this.playCard(`✂️ Bouturer ${esc(sp.name)}`, 'Laisser la plante', (cv) => new Cutting(cv, sp, rarityRank(sp.rarity), (score) => {
+    this.playCard(`${esc(sp.name)}<small>Bouture</small>`, 'Laisser la plante', (cv) => new Cutting(cv, sp, rarityRank(sp.rarity), (score) => {
       this.endCard();
       const n = sim.takeCutting(this.s, i, score);
       if (n) { play('plant'); this.buzz(25); this.float(i, `✂️ +${n} graine${n > 1 ? 's' : ''}`); this.toast(n > 1 ? `Coupe parfaite : deux boutures de ${sp.name} prennent racine.` : `La bouture de ${sp.name} prend racine.`); }
@@ -1121,7 +1181,7 @@ export class UI {
     if (!from) return;
     this.close();
     this.scene.pop(i); this.scene.pop(j);
-    this.playCard(`🧬 ${esc(spa.name)} × ${esc(spb.name)}`, '', (cv) => new Pollen(cv, spa, spb, rarityRank(spa.rarity), (score) => {
+    this.playCard(`${esc(spa.name)} × ${esc(spb.name)}<small>Croisement</small>`, '', (cv) => new Pollen(cv, spa, spb, rarityRank(spa.rarity), (score) => {
       this.endCard();
       if (!score) { play('tap'); this.buzz(60); this.toast(`Pollinisation ratée : les ${fmt(fee)} pièces sont perdues, les deux plantes refleuriront.`); this.refresh(true); return; }
       const got = sim.crossSeed(this.s, from);
@@ -1150,7 +1210,8 @@ export class UI {
         <g id="plever" style="transform-origin:121px 64px"><rect x="121" y="56" width="92" height="16" rx="8" fill="#b5443a" stroke="#2b2118" stroke-width="4"/><circle cx="203" cy="64" r="13" fill="#e2604f" stroke="#2b2118" stroke-width="4"/></g>
         <circle cx="121" cy="64" r="8" fill="#f2c94c" stroke="#2b2118" stroke-width="4"/>
       </svg></div><div class="tankbar pumpbar"><i id="pbar"></i><span id="ptxt"></span></div><button class="btn primary" data-act="closemodal">C'est bon</button>`;
-    m.classList.add('on');
+    this.saidAt = Date.now();
+    m.className = 'on night';
     const pump = $('pump'), lever = $('plever') as unknown as SVGGElement, drops = $('pdrops') as unknown as SVGGElement;
     let ang = -28, armed = true, from: { y: number; a: number } | null = null, raf = 0;
     const show = () => {
@@ -1200,16 +1261,32 @@ export class UI {
     this.pack = got;
     this.flipped = 0;
     const m = $('modal');
-    m.innerHTML = `<div class="mtitle">Ton sachet de graines</div><button class="packet" id="pk"><span>🌱</span>${chained ? '' : 'Touche pour ouvrir'}</button>`;
-    m.classList.add('on');
+    m.innerHTML = `<div class="mtitle">Un sachet !</div><div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div><p class="sub">Déchire le haut du doigt.</p>`;
+    this.saidAt = Date.now();
+    m.className = 'on night';
+    const pk = $('pk'), shot = bigPic('packet');
+    pk.querySelectorAll('.half').forEach((el) => { const c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height; c.getContext('2d')?.drawImage(shot, 0, 0); el.append(c); });
+    const top = pk.querySelector<HTMLElement>('.top')!;
+    let from: number | null = null, k = 0, done = false;
+    const show = () => { top.style.transform = `translate(${k * 26}px, ${-k * 34}px) rotate(${k * 24}deg)`; pk.style.setProperty('--cut', k * 100 + '%'); };
     const tear = () => {
-      if ($('pk').classList.contains('open')) return;
-      $('pk').classList.add('open');
+      if (done) return;
+      done = true;
+      k = 1;
+      pk.classList.add('open');
+      play('snip');
       this.buzz(40);
-      setTimeout(() => this.renderPack(), 480);
+      setTimeout(() => { if (m.contains(pk)) this.renderPack(); }, 520);
     };
-    $('pk').onclick = tear;
-    if (chained) setTimeout(tear, 350);
+    pk.onpointerdown = (e) => { from = e.clientX; pk.setPointerCapture(e.pointerId); };
+    pk.onpointermove = (e) => {
+      if (from === null || done) return;
+      const n = Math.min(1, Math.abs(e.clientX - from) / 150);
+      if (n > k) { if (Math.floor(n * 6) > Math.floor(k * 6)) { play('card'); this.buzz(8); } k = n; show(); }
+      if (k >= 1) tear();
+    };
+    pk.onpointerup = () => { if (!done && k < 0.15) tear(); else if (!done) { k = 0; show(); } from = null; };
+    if (chained) setTimeout(tear, 450);
   }
 
   private renderPack(): void {
@@ -1228,8 +1305,8 @@ export class UI {
     const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
     const title = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     const foot = done
-      ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">🎁 Sachet suivant (${s.packets})</button>` : ''}<button class="btn primary" data-act="closemodal">Au jardin !</button>`
-      : `<p class="sub">Touche une graine pour voir ce qu'elle donnera.</p>${n - this.flipped > 3 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
+      ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
+      : `<p class="sub">Touche-les une à une.</p>${n - this.flipped > 3 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
     // Une graine ouverte ne touche qu'à elle-même : les autres gardent leur animation et la grille sa position.
     const grid = $('modal').querySelector('.seeds');
     if (grid && this.flipped > 0 && grid.children.length === n) {
@@ -1259,32 +1336,28 @@ export class UI {
     this.renderPack();
   }
 
-  private showLevel(level: number): void {
+  /** Une grande nouvelle : des rayons tournent derrière, un titre en ruban, et un seul geste pour continuer. */
+  private fete(title: string, body: string, sound: Parameters<typeof play>[0], next = 'Continuer'): void {
     const m = $('modal');
-    m.innerHTML = `<div class="mtitle">Niveau ${level} !</div>
-      <div class="rc solo" style="border-color:var(--gold)"><span class="e">🎓</span>Jardinier niveau ${level}<i>Ta serre prend de l'ampleur</i></div>
-      <div class="fact">Récompense : +${25 * level} 🪙, +2 argile et un sachet de graines.</div>
-      <button class="btn primary" data-act="closemodal">Continuer</button>`;
-    m.classList.add('on');
-    this.buzz(60);
-    play('level');
+    m.innerHTML = `<div class="rays"></div><div class="mtitle">${title}</div>${body}<button class="btn primary" data-act="closemodal">${next}</button>`;
+    this.saidAt = Date.now();
+    m.className = 'on night fete';
+    fillPics(m);
+    this.buzz(50);
+    play(sound);
+  }
+
+  private showLevel(level: number): void {
+    this.fete(`Niveau ${level} !`, `<div class="medal big3">${level}</div><div class="chips center"><span class="chip">+${25 * level} 🪙</span><span class="chip">+2 🧱</span><span class="chip">+1 🎁</span></div>`, 'level');
   }
 
   private showBloom(key: string): void {
-    const [id, v] = key.split(':');
+    const [id, v, born] = key.split(':');
     if (id === 'lvl') return this.showLevel(Number(v));
-    const vr = Number(v) || 0;
-    const sp = SPECIES_BY_ID[id];
-    const d = this.s.disc[id];
-    const n = sim.starsOf(d);
-    const m = $('modal');
-    m.innerHTML = `<div class="mtitle">${vr ? `Variante ${sim.VARIANTS[vr]} !` : n === 1 ? 'Nouvelle espèce dans l\'almanach !' : n === 3 ? 'Spécimen d\'exposition !' : 'Encore plus belle !'}</div>
-      <div class="rc solo" style="border-color:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[id]}</span>${esc(vname(sp, vr))}<i>${esc(sp.latin)}</i><span class="st">${stars(n)}</span></div>
-      <div class="fact">${vr ? `${sim.VARIANT_TEXT[vr]} Rareté du spécimen : ${RARITIES[sim.VARIANT_RARITY[vr]].name.toLowerCase()}.` : esc(sp.fact)}</div>
-      <button class="btn primary" data-act="closemodal">Continuer</button>`;
-    m.classList.add('on');
-    this.buzz(40);
-    play('bloom');
+    const vr = Number(v) || 0, sp = SPECIES_BY_ID[id], n = sim.starsOf(this.s.disc[id]);
+    const title = vr ? `Variante ${sim.VARIANTS[vr]} !` : born ? 'Nouvelle espèce !' : n === 3 ? 'Spécimen d\'exposition !' : 'Encore plus belle !';
+    this.fete(title, `<div class="hero-plant">${EMOJI[id]}</div><div class="hname">${esc(vname(sp, vr))}<i>${esc(sp.latin)}</i></div><div class="st">${stars(n)}</div>${rarTag(sp)}
+      <p class="paper">${vr ? `${sim.VARIANT_TEXT[vr]} Rareté : ${RARITIES[sim.VARIANT_RARITY[vr]].name.toLowerCase()}.` : esc(sp.fact)}</p>`, 'bloom');
   }
 
   // ---------- rendu ----------
@@ -1318,87 +1391,52 @@ export class UI {
   refresh(force = false): void {
     const s = this.s;
     this.layout();
-    // Outils à promener : visibles seulement quand ils servent.
-    const thirsty = s.slots.some((sl, i) => sl.plant && sl.plant.water < 0.5 && !sim.dripOn(s, i));
-    const bugs = s.slots.some((sl) => sl.plant && sl.plant.pests > 0);
-    const ripe = s.slots.filter((sl) => sl.plant && sl.plant.prog >= 1).length;
-    const tools = $('tools').children;
-    const shaggy = s.slots.some((sl) => sl.plant?.cut === 1 && sl.plant.prog < 1);
-    tools[0].classList.toggle('off', !shaggy && this.tool !== 'shears');
-    tools[1].classList.toggle('off', ripe < 2 && this.tool !== 'basket');
-    tools[2].classList.toggle('off', !thirsty && this.tool !== 'can');
-    tools[3].classList.toggle('off', !bugs && this.tool !== 'glove');
-    // Barquette de graines : visible dès qu'un pot vide attend.
-    if (!this.tool) {
-      const free = s.slots.some((sl, i) => sl.pot && !sl.plant && sim.slotOpen(s, i));
-      // Rangée : un seul bouton. On l'ouvre pour choisir une graine, elle se referme toute seule.
-      const total = Object.values(s.seeds).reduce((a, b) => a + b, 0);
-      if (this.seedOpen && (!free || Date.now() - this.seedOpen > 9000)) this.seedOpen = 0;
-      const ids = free && this.seedOpen ? Object.keys(s.seeds).sort((a, b) => s.seeds[b] - s.seeds[a]).slice(0, 5) : [];
-      const html = !free || !total ? '' : `<button class="seedchip bag${this.seedOpen ? ' open' : ''}" data-act="seedbag">${this.seedOpen ? '✕' : '🌱'}${this.seedOpen ? '' : `<small>×${total}</small>`}</button>`
-        + ids.map((id) => `<button class="seedchip" data-id="${id}">${EMOJI[id]}<small>×${s.seeds[id]}</small></button>`).join('');
-      if (html !== this.seedsHtml) { this.seedsHtml = html; $('seeds').innerHTML = html; }
+    // Outils à promener : visibles seulement quand ils servent à plusieurs plantes d'un coup. Pour une seule, on la touche.
+    const count = (f: (p: sim.Plant, i: number) => boolean) => s.slots.filter((sl, i) => sl.plant && f(sl.plant, i)).length;
+    const thirsty = count((p, i) => p.prog < 1 && p.water < 0.5 && !sim.dripOn(s, i)), bugs = count((p) => p.pests > 0), ripe = count((p) => p.prog >= 1), shaggy = count((p) => p.cut === 1 && p.prog < 1);
+    const show: Record<string, boolean> = { shears: shaggy > 1, basket: ripe > 1, can: thirsty > 1, glove: bugs > 1 };
+    for (const b of $('tools').children) { const t = (b as HTMLElement).dataset.tool!; b.classList.toggle('off', !show[t] && this.tool !== t); }
+    if (!this.tool && this.kind === 'none') {
       // Chaque geste est expliqué une seule fois, au moment où il devient utile.
       const tip = (k: string, on: boolean, text: string) => {
-        if (!on || s.hints?.[k] || this.busy || Date.now() - this.tipAt < 6000) return;
+        if (!on || s.hints?.[k] || this.busy || Date.now() - this.tipAt < 9000) return;
         (s.hints ??= {})[k] = true;
         this.tipAt = Date.now();
         this.toast(text);
       };
-      tip('zoom', true, '👆 Pince pour zoomer, glisse pour te déplacer, touche deux fois pour t\'approcher.');
-      tip('seeds', !!html, '🌱 Prends une graine et glisse-la sur un pot vide : 💚 marque les emplacements qui lui conviennent.');
-      tip('can', thirsty, '🚿 Une plante a soif : prends l\'arrosoir et promène-le au-dessus d\'elle.');
-      tip('glove', bugs, '🧤 Des chenilles ! Prends le gant et frotte la plante.');
-      tip('shears', shaggy, '✂️ Une plante fait des pousses folles : passe le sécateur dessus, elle poussera plus vite et plus belle.');
-      tip('basket', ripe >= 2, '🧺 Plusieurs plantes en fleur : le panier les range en réserve d\'un seul geste.');
-      tip('door', s.zonesOpen[GARDEN_INDEX] && s.slots.some((sl) => sl.pot), '🚪 Pour sortir un pot au jardin, fais-le glisser sur la porte et tiens-le là un instant.');
-      tip('cavenight', sim.isNight(s) && !!s.cave, '🍄 C\'est la nuit : descends à la cave par la trappe, tes champignons poussent trois fois plus vite et se vendent mieux.');
-      tip('night', sim.isNight(s), '🌑 La nuit tombe : les plantes boivent moins et poussent moins vite, sauf les nocturnes qui s\'épanouissent dans le noir.');
-      tip('drip', s.slots.filter((sl) => sl.plant).length >= 5, '💧 Trop de plantes à arroser ? Le tonneau d\'arrosage de la serre arrose tout seul les pots dont la vanne est ouverte.');
-      tip('land', !sim.landOpen(s, 1) && sim.collection(s).bloomed >= 20, '🌴 Un autre continent t\'attend au-delà de l\'océan : fais fleurir 25 espèces, puis débloque-le depuis le sac à dos de l\'expédition.');
-      tip('drag', s.slots.filter((sl) => sl.pot).length >= 2 && s.stats.planted >= 2, '✋ Un pot se déplace en le faisant glisser du doigt vers un autre emplacement.');
+      tip('can', thirsty > 1, 'Plusieurs plantes ont soif : promène l\'arrosoir au-dessus d\'elles.');
+      tip('basket', ripe > 1, 'Passe le panier sur les fleurs : elles filent en réserve d\'un seul geste.');
+      tip('door', s.zonesOpen[GARDEN_INDEX] && s.slots.some((sl) => sl.pot), 'Pour sortir un pot au jardin, glisse-le sur la porte et tiens-le là un instant.');
+      tip('cavenight', sim.isNight(s) && !!s.cave, 'C\'est la nuit : à la cave, tes champignons poussent trois fois plus vite.');
+      tip('night', sim.isNight(s), 'La nuit tombe. Tout ralentit, sauf les plantes nocturnes.');
+      tip('land', !sim.landOpen(s, 1) && sim.collection(s).bloomed >= 20, 'Un autre continent t\'attend : fais fleurir 25 espèces pour qu\'Ama t\'y emmène.');
     }
     if (this.held && !this.comic.active) { const text = this.held; this.held = ''; this.toast(text); }
-    this.discover();
     for (const f of extras.ringing(s)) { this.toast(`🔔 ${FAMILIES[f].icon} Les ${FAMILIES[f].name.toLowerCase()} montent à ×${s.market[f].p.toFixed(2).replace('.', ',')}. C'est le moment de vendre !`); play('good'); }
     // Emplacements
     s.slots.forEach((slot, i) => {
-      const el = this.slotEls[i];
-      const badge = el.firstElementChild as HTMLElement;
-      const bar = el.lastElementChild as HTMLElement;
-      const p = slot.plant;
-      const open = sim.slotOpen(s, i);
+      const el = this.slotEls[i], badge = el.firstElementChild as HTMLElement, p = slot.plant, open = sim.slotOpen(s, i);
       el.hidden = !open;
-      let cls = 'badge', txt = '';
-      if (this.tool.startsWith('seed:')) {
-        // Pendant qu'on tient une graine, chaque pot vide dit s'il lui convient.
-        const sp = SPECIES_BY_ID[this.tool.slice(5)];
-        if (!slot.pot || p || !open || sim.potSize(slot) < sim.sizeOf(sp)) cls += ' hidden';
-        else {
-          const ok = sim.fitOf(sp, sim.zoneClimate(s, sim.zoneOfSlot(i))) >= 1;
-          cls += i === this.toolTarget ? ' ready' : ok ? ' plus' : ' ghost';
-          txt = ok ? '💚' : '🌱';
-        }
-      } else if (this.drag >= 0) {
-        if (i === this.drag) cls += ' hidden';
-        else if (i === this.dragTarget) { cls += ' ready'; txt = slot.pot ? '⇄' : '⬇'; }
-        else if (!slot.pot) { cls += ' ghost'; txt = '+'; }
-        else cls += ' hidden';
-      } else if (!slot.pot) { cls += ' ghost'; txt = '+'; }
-      else if (!p) { cls += ' plus'; txt = '🌱'; }
-      else if (p.pests > 0) { cls += ' alert'; txt = '🐛'.repeat(p.pests); }
-      else if (p.cut === 1 && p.prog < 1) { cls += ' alert'; txt = '✂️'; }
-      else if (p.prog >= 1) { cls += ' ready'; txt = '🌸'; }
-      else if (p.water < 0.5 && !sim.dripOn(s, i)) { cls += ' alert'; txt = '💧'; }
-      else cls += ' hidden';
-      cls += slot.pot ? '' : ' low';
+      let cls = '', art = '';
+      if (this.drag >= 0) {
+        if (i === this.drag) cls = 'hidden';
+        else if (i === this.dragTarget) { cls = 'drop aim'; art = 'txt:' + (slot.pot ? '⇄' : '↓'); }
+        else if (!slot.pot) { cls = 'drop'; art = 'txt:+'; }
+        else cls = 'hidden';
+      } else if (!slot.pot) { cls = 'drop'; art = 'txt:+'; }
+      else if (!p) { cls = 'sow'; art = 'sprout'; }
+      else if (p.pests > 0) { cls = 'need'; art = 'bug'; }
+      else if (p.prog >= 1) { cls = 'ripe'; art = 'twinkle'; }
+      else if (p.water < 0.5 && !sim.dripOn(s, i)) { cls = 'need'; art = 'drop'; }
+      else if (p.cut === 1) { cls = 'need'; art = 'scissors'; }
+      else cls = 'hidden';
+      cls = `badge ${cls}${slot.pot ? '' : ' low'}`;
       if (badge.className !== cls) badge.className = cls;
-      if (badge.textContent !== txt) badge.textContent = txt;
-      const showBar = !!p && p.prog < 1;
-      bar.hidden = !showBar;
-      if (showBar) {
-        bar.className = 'bar' + (p!.water <= 0 ? ' dry' : '');
-        (bar.firstElementChild as HTMLElement).style.width = Math.round(p!.prog * 100) + '%';
+      if (badge.dataset.a !== art) {
+        badge.dataset.a = art;
+        if (art.startsWith('txt:')) badge.textContent = art.slice(4);
+        else if (art === 'twinkle') badge.innerHTML = '<i></i><i></i><i></i>';
+        else if (art) badge.replaceChildren(objectPic(art));
       }
     });
     // Les étiquettes du décor disent ce qui s'y passe : sachet prêt, four en cours, repos avant la prochaine sortie.
@@ -1416,7 +1454,7 @@ export class UI {
         txt = n < got ? '' : n === got ? `🔒 ${GARDEN_EXT[n].name} · ${fmt(GARDEN_EXT[n].price)} 🪙` : `🔒 ${GARDEN_EXT[n].name}`;
         alert = n === got && s.coins >= GARDEN_EXT[n].price;
       }
-      else if (h.act === 'packets') { alert = s.packets > 0; txt = alert ? `🎁 ${s.packets} à ouvrir` : `🎁 ${clock(pwait)}`; }
+      else if (h.act === 'packets') { alert = s.packets > 0; txt = alert ? 'À ouvrir !' : `Sachet dans ${clock(pwait)}`; }
       else if (h.act === 'atelier') { alert = kilnDone; txt = kilnDone ? '🏺 Pot cuit !' : kilnOn ? `🔥 ${clock(s.kiln!.left)}` : h.label; }
       else if (h.act === 'cave') {
         const ripe = s.cave ? s.cave.beds.filter((b) => b && b.prog >= 1 && !sim.mushRotten(b)).length : 0;
@@ -1434,7 +1472,7 @@ export class UI {
       if (need && !journey.unlocked(s, need)) txt = '';
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
-      sp.classList.toggle('alert', alert);
+      sp.classList.toggle('ready', alert);
       el.style.display = txt ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
@@ -1451,44 +1489,48 @@ export class UI {
     this.showEl.classList.toggle('can', tips >= 5);
     this.showEl.hidden = !journey.unlocked(s, 'vitrine');
 
-    // Haut d'écran
-    const col = sim.collection(s);
+    // Haut d'écran : la bourse et le niveau, l'heure qu'il est, le carnet. Le reste est dans la serre.
     let info = '';
-    if (this.crossing >= 0) info = `<div class="ticker"><span>🧬 Avec quelle plante la croiser ?</span><button class="btn small" data-act="cancelmove">Annuler</button></div>`;
-    else if (this.scene.zoomed) info = '<div class="zrow"><button class="zback" data-act="view" data-arg="-1">⤢</button></div>';
-    const lv = sim.levelOf(s);
-    const se = sim.seasonOf(s);
-    const ct = sim.contestOf(s);
+    if (this.crossing >= 0) info = '<div class="ticker"><span>Avec quelle fleur la croiser ?</span><button class="btn small" data-act="cancelmove">Annuler</button></div>';
+    else if (this.scene.zoomed) info = '<button class="round zback" data-act="view" data-arg="-1">⤢</button>';
+    const lv = sim.levelOf(s), ct = sim.contestOf(s), night = sim.isNight(s);
     const prize = !!sim.CONTEST[ct.claimed] && ct.blooms >= sim.CONTEST[ct.claimed].need;
     const ready = sim.TROPHIES.filter((x) => sim.trophyReady(s, x)).length;
-    const hud = `<div class="hudrow"><div class="pill coins">🪙 ${fmt(s.coins)}</div>${journey.unlocked(s, 'season') ? `<button class="pill season" data-act="nav" data-arg="season">${sim.isNight(s) ? '🌑' : SEASONS[se.index].icon}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot">!</i>' : ''}</button>` : ''}<button class="pill lvl" data-act="nav" data-arg="trophies"><span>🎓 <small>Niv.</small> ${lv.level}</span><i class="xp"><i style="width:${Math.round(100 * lv.into / lv.span)}%"></i></i>${ready ? `<i class="dot">${ready}</i>` : ''}</button><button class="pill" data-act="nav" data-arg="almanac">📖 ${col.bloomed}</button><button class="pill gearb" data-act="nav" data-arg="reglages" aria-label="Réglages">⚙️</button></div>${info}`;
-    if (hud !== this.lastHud && (force || !this.pointerDown)) { $('hud').innerHTML = hud; this.lastHud = hud; }
+    const hud = `<div class="hudrow"><button class="purse" data-act="nav" data-arg="trophies"><span class="medal" style="--p:${Math.round(100 * lv.into / lv.span)}%"><b>${lv.level}</b></span>${pic('coin')}<b id="amt"></b>${ready ? '<i class="dot"></i>' : ''}</button><span class="gap"></span>${journey.unlocked(s, 'season') ? `<button class="hbtn" data-act="nav" data-arg="season" aria-label="Saison">${pic(night ? 'moon' : 'sun')}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot"></i>' : ''}</button>` : ''}${journey.unlocked(s, 'almanac') ? `<button class="hbtn" data-act="nav" data-arg="almanac" aria-label="Carnet">${pic('book')}</button>` : `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`}</div>${info}`;
+    if (hud !== this.lastHud && (force || !this.pointerDown)) { $('hud').innerHTML = hud; fillPics($('hud')); this.lastHud = hud; }
+    this.count();
+    this.care.refresh();
 
     // Nouvelles fiches à fêter
     if (s.fresh.length) { this.celebrate.push(...s.fresh); s.fresh = []; }
-    if (this.celebrate.length && !$('modal').classList.contains('on') && this.kind === 'none') this.showBloom(this.celebrate.shift()!);
+    const calm = !$('modal').classList.contains('on') && !this.out.trek.active && !this.stall.active && !this.cave.active && !this.studio.mode && !this.comic.active;
+    if (this.celebrate.length && calm && (this.kind === 'none' || isCare(this.kind)) && !this.tool) this.showBloom(this.celebrate.shift()!);
+    // Un nouveau coin de la serre ne se montre qu'une fois les fleurs fêtées, et jamais coup sur coup : on laisse jouer entre deux annonces.
+    else if (!this.celebrate.length && Date.now() - this.saidAt > 20000) this.discover();
 
-    // Objectif
-    const q = sim.currentQuest(s);
-    const o = s.order;
-    // Ce qui est prêt se signale ici d'une pastille, même quand on regarde ailleurs.
-    const al = (s.packets > 0 ? `<button class="chip ord al" data-act="nav" data-arg="packets">🎁 ${s.packets}</button>` : '')
-      + (kilnDone ? '<button class="chip ord al" data-act="nav" data-arg="atelier">🏺 !</button>' : '');
-    const post = journey.mail(s) ? '<button class="chip ord al" data-act="mail">✉️</button>' : '';
-    const oc = post + al + (o && journey.unlocked(s, 'orders') ? `<button class="chip ord" data-act="orderinfo">📦 ${FAMILIES[o.family].icon} ${clock(o.left)}</button>` : '');
-    const qh = (q ? `<button class="qt" data-act="questgo">🎯 ${esc(q.text)}</button>${q.done(s)
-      ? `<button class="btn gold small" data-act="quest">+${q.reward} 🪙</button>`
-      : `<span class="chip">+${q.reward} 🪙</span>`}` : oc ? '<span class="qt"></span>' : '') + oc;
-    if (qh !== this.lastQuest && (force || !this.pointerDown)) { $('quest').innerHTML = qh; this.lastQuest = qh; }
+    // Ce qui attend le joueur, posé là où tombe le pouce.
+    const o = s.order, who = o ? journey.regularOf(o.who) : null;
+    const al = (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
+      + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<u>!</u></button>` : '')
+      + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<u>!</u></button>` : '')
+      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${Math.max(1, Math.ceil(o.left / 60))} min</small></button>` : '');
+    if (al !== this.lastAlerts && (force || !this.pointerDown)) { $('alerts').innerHTML = al; fillPics($('alerts')); this.lastAlerts = al; }
+
+    // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.
+    const q = sim.currentQuest(s), done = !!q && q.done(s);
+    if (done && !this.busy && !this.celebrate.length) { if (!this.doneAt) { this.doneAt = Date.now(); play('good'); } else if (Date.now() - this.doneAt > 1300) this.claim(); }
+    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(q.text)}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
+    if (qh !== this.lastQuest && (force || !this.pointerDown)) { $('quest').innerHTML = qh; fillPics($('quest')); this.lastQuest = qh; }
 
     // Panneau
-    if (this.kind !== 'none') {
+    if (this.kind !== 'none' && !isCare(this.kind)) {
       const html = sheetHtml(this);
       if (html !== this.lastSheet && (force || !this.pointerDown) && document.activeElement?.id !== 'savebox') {
         const body = $('sheet').querySelector('.sh-body');
         const top = body?.scrollTop ?? 0;
         $('sheet').innerHTML = html;
         this.lastSheet = html;
+        fillPics($('sheet'));
         this.heroPic();
         const nb = $('sheet').querySelector('.sh-body');
         if (nb) nb.scrollTop = top;

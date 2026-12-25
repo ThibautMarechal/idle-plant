@@ -6,19 +6,17 @@ import * as sim from './sim';
 
 import { almanacHtml, legacyHtml, marketHtml, quizHtml, settingsHtml, shopHtml, trekHtml } from './panels';
 import type { UI } from './ui';
-import { EMOJI, fmt, mult, stars, vname, clock, potLabel, tile, esc, rarTag, needsChips, conditions, sparkline, level, trend } from './uikit';
+import { clock, conditions, EMOJI, esc, fmt, mult, needsChips, potLabel, rarTag, stars, theSoil, tile, vname } from './uikit';
 
 export function head(title: string): string {
-  return `<div class="sh-head"><h2>${title}</h2><button class="x" data-act="close">✕</button></div>`;
+  return `<div class="sh-head"><h2 class="${title.length > 17 ? 'long' : ''}">${title.replace(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u, '<i>$1</i>')}</h2><button class="x" data-act="close">✕</button></div>`;
 }
 
 export function sheetHtml(ui: UI): string {
   const s = ui.s;
   switch (ui.kind) {
     case 'buypot': return buyPotHtml(ui);
-    case 'seed': return seedHtml(ui);
-    case 'plant': return plantHtml(ui);
-    case 'harvest': return harvestHtml(ui);
+    case 'soins': return plantHtml(ui);
     case 'packets': return packetsHtml(ui);
     case 'market': return marketHtml(ui);
     case 'shop': return shopHtml(ui);
@@ -138,7 +136,7 @@ export function buyPotHtml(ui: UI): string {
   const price = sim.potPrice(s);
   const can = s.coins >= price;
   const shelf = s.shelf.map((pd, k) => `<button class="card" data-act="place" data-arg="${k}"><div class="ico">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">Façonné à l'atelier</div></div><div class="end">Poser</div></button>`).join('');
-  return head('Emplacement libre') + `<div class="sh-body">${zoneLine(ui, ui.arg)}
+  return head('🏺 Emplacement libre') + `<div class="sh-body">${zoneLine(ui, ui.arg)}
     ${shelf ? `<h3>Tes pots façonnés</h3>${shelf}` : ''}
     <h3>Pot tout fait</h3>
     <p class="sub">Un petit pot en terre cuite, tout de suite. Les pots moyens et grands, pour les arbustes et les grandes plantes, se façonnent à l'atelier.</p>
@@ -169,39 +167,6 @@ export function atelierHtml(ui: UI): string {
     <p class="sub">Un fond accordé à la famille de la plante la fait pousser ${Math.round((sim.HARMONY_SPEED - 1) * 100)} % plus vite.</p></div>`;
 }
 
-export function seedHtml(ui: UI): string {
-  const s = ui.s;
-  const c = sim.zoneClimate(s, sim.zoneOfSlot(ui.arg));
-  const ids = Object.keys(s.seeds).sort((a, b) => sim.fitOf(SPECIES_BY_ID[b], c) - sim.fitOf(SPECIES_BY_ID[a], c));
-  const size = sim.potSize(s.slots[ui.arg]);
-  const potSoil = sim.soilOf(s.slots[ui.arg]);
-  // Filtres : ce qui se plaît ici, ce qui aime cette terre, les raretés, puis chaque famille présente.
-  const tests: Record<string, (sp: Species) => boolean> = {
-    all: () => true,
-    fit: (sp) => sim.fitOf(sp, c) >= 0.8 && sim.sizeOf(sp) <= size,
-    soil: (sp) => (sp.soil ?? 'universel') === potSoil,
-    rare: (sp) => sp.rarity !== 'commun',
-  };
-  const fams = FAMILY_IDS.filter((f) => ids.some((id) => SPECIES_BY_ID[id].family === f));
-  for (const f of fams) tests[f] = (sp) => sp.family === f;
-  const names: Record<string, string> = { all: 'Toutes', fit: 'Bien ici', soil: 'Pour cette terre', rare: 'Rares et plus' };
-  for (const f of fams) names[f] = `${FAMILIES[f].icon} ${FAMILIES[f].name}`;
-  const cur = tests[ui.seedFilter] ? ui.seedFilter : 'all';
-  const count = (k: string) => ids.filter((id) => tests[k](SPECIES_BY_ID[id])).length;
-  const keys = Object.keys(tests).filter((k) => k === 'all' || k === cur || count(k) > 0);
-  const filters = ids.length > 4 ? `<div class="seedfilters">${keys.map((k) => `<button class="fchip${k === cur ? ' on' : ''}" data-act="seedfilter" data-arg="${k}">${names[k]} <small>${count(k)}</small></button>`).join('')}</div>` : '';
-  const shown = ids.filter((id) => tests[cur](SPECIES_BY_ID[id]));
-  const list = (shown.length ? shown : []).map((id) => {
-    const sp = SPECIES_BY_ID[id];
-    const small = sim.sizeOf(sp) > size;
-    return `<button class="card" data-act="plant" data-arg="${id}" ${small ? 'disabled style="opacity:.55"' : ''}><div class="ico">${EMOJI[id]}</div><div class="mid"><div class="nm">${esc(sp.name)} ${rarTag(sp)}</div>${sim.inSeason(s, sp) ? `<div class="ds">${SEASONS[sim.seasonOf(s).index].icon} De saison : pousse plus vite</div>` : ''}${small ? `<div class="ds">🏺 Il lui faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()} : façonne-le à l'atelier.</div>` : needsChips(sp, c) + (sp.soil === potSoil ? '' : `<div class="ds">🟫 Préfère la ${SOILS[sp.soil ?? 'universel'].name.toLowerCase()}</div>`)}</div><div class="end">×${s.seeds[id]}</div></button>`;
-  }).join('');
-  const empty = `<p class="sub">Tu n'as plus de graines.</p>${s.packets > 0
-    ? '<button class="btn gold wide" data-act="free">🎁 Ouvrir un sachet gratuit</button>'
-    : `<button class="btn primary wide" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Sachet mystère · ${sim.PRICES.packet} 🪙</button>`}`;
-  return head('Que semer ici ?') + `<div class="sh-body">${zoneLine(ui, ui.arg)}${ids.length ? filters + (shown.length ? list : '<p class="sub">Aucune graine de ce genre en réserve.</p>') : empty}<div class="kv"><span>Ce pot</span><b>${potLabel(s.slots[ui.arg].pd)}</b></div><div class="kv"><span>Sa terre</span><b>${SOILS[potSoil].name}</b></div><div class="tiles">${tile('soil', '🟫', 'Terre')}${tile('paintslot', '🎨', 'Peindre')}${tile('admire', '🔍', 'Admirer')}${tile('stow', '📥', 'Ranger')}</div></div>`;
-}
-
 /** La cave à champignons, avant de l'acheter. */
 export function caveHtml(ui: UI): string {
   const s = ui.s, can = s.coins >= CAVE_PRICE;
@@ -227,53 +192,20 @@ export function soilHtml(ui: UI): string {
     return `<div class="card"><div class="ico"><i class="soilchip" style="background:#${d.color.toString(16).padStart(6, '0')}"></i></div><div class="mid"><div class="nm">${d.name}${best}</div><div class="ds">${d.text}</div></div>${end}</div>`;
   }).join('');
   return head(sp ? `🟫 Rempoter ${esc(sp.name)}` : '🟫 Terre du pot') + `<div class="sh-body">
-    <p class="sub">${sp ? `${esc(sp.name)} pousse le mieux dans la ${SOILS[sp.soil ?? 'universel'].name.toLowerCase()}. Rempoter la secoue un peu.` : 'Chaque plante a sa terre préférée : dans la bonne, elle pousse plus vite et plus belle.'}</p>
+    <p class="sub">${sp ? `${esc(sp.name)} aime surtout ${theSoil(sp.soil ?? 'universel')}. Rempoter la secoue un peu.` : 'Chaque plante a sa terre préférée : dans la bonne, elle pousse plus vite et plus belle.'}</p>
     ${rows}</div>`;
 }
 
+/** Le détail d'un pot : ce qui va, ce qui ne va pas, et ce qu'on fait plus rarement. */
 export function plantHtml(ui: UI): string {
-  const s = ui.s;
-  const p = s.slots[ui.arg].plant;
-  if (!p) return head('Pot vide') + '<div class="sh-body"></div>';
-  const sp = SPECIES_BY_ID[p.sp];
-  const c = sim.zoneClimate(s, sim.zoneOfSlot(ui.arg));
-  const slot0 = s.slots[ui.arg], soil = sim.soilOf(slot0);
-  const fit = sim.fitOf(sp, c) * sim.soilFit(sp, soil);
-  const left = ((1 - p.prog) * sp.grow) / (fit * (p.water > 0 ? 1 : 0.25) * (p.pests > 0 ? 0.5 : 1));
-  const eta = left < 60 ? `${Math.ceil(left)} s` : `${Math.ceil(left / 60)} min`;
+  const s = ui.s, slot = s.slots[ui.arg], p = slot.plant, soil = sim.soilOf(slot), sp = p ? SPECIES_BY_ID[p.sp] : null;
+  const acts = `<div class="tiles">${tile('soil', '🟫', p ? 'Rempoter' : 'Terre', { hot: !!sp && soil !== sp.soil && p!.prog < 1 })}${tile('paintslot', '🎨', 'Peindre')}${tile('admire', '🔍', 'Admirer')}${sp ? tile('fiche', '📖', 'Sa page', { arg: sp.id }) : tile('stow', '📦', 'Ranger')}</div>`;
+  const pot = `<div class="kv"><span>Pot</span><b>${potLabel(slot.pd)}</b></div><div class="kv"><span>Terre</span><b>${SOILS[soil].name}</b></div>`;
+  if (!p || !sp) return head('🏺 Ce pot') + `<div class="sh-body">${pot}${acts}</div>`;
   const vr = sim.stageOf(p.prog) >= 2 ? p.vr : 0;
-  const slot = s.slots[ui.arg];
   return head(`${EMOJI[sp.id]} ${esc(vname(sp, vr))}`) + `<div class="sh-body">
-    <div class="kv"><span>${STAGES[sim.stageOf(p.prog)]}</span><b>${p.prog >= 1 ? 'Prête' : 'encore ' + eta}</b></div>
-    <div class="prog"><i style="width:${Math.round(p.prog * 100)}%"></i></div>
-    <div class="facts"><span class="chip">⭐ ${sim.qualityWord(p.q)}</span><span class="chip ${p.water > 0 ? '' : 'ko'}">💧 ${sim.dripOn(s, ui.arg) ? 'auto' : p.water > 0 ? Math.round(p.water * 100) + ' %' : 'à sec'}</span>${p.pests > 0 ? '<span class="chip ko">🐛 chenilles</span>' : ''}${sim.harmony(slot) ? '<span class="chip ok">💚 pot accordé</span>' : ''}${sim.inSeason(s, sp) ? '<span class="chip ok">de saison</span>' : ''}<span class="chip">${THIRST[sp.thirst ?? 2]}</span>${p.vr ? `<span class="chip var" style="border-color:${RARITIES[sim.VARIANT_RARITY[p.vr]].color};color:${RARITIES[sim.VARIANT_RARITY[p.vr]].color}">✨ ${sim.VARIANT_NAMES[p.vr]} · ${RARITIES[sim.VARIANT_RARITY[p.vr]].name}</span>` : ''}</div>
-    ${conditions(sp, c, soil)}
-    <div class="tiles">${sim.dripOn(s, ui.arg) ? '' : tile('water', '💧', 'Arroser', { off: p.water > 0.95, hot: p.water < 0.5 })}${tile('fert', '🧪', 'Engrais', { off: !(s.fert > 0 && p.prog < 1), note: '×' + s.fert })}${p.cut === 1 && p.prog < 1 ? tile('prune', '✂️', 'Tailler', { hot: true }) : ''}${p.prog < 1 ? tile('soil', '🟫', 'Rempoter', { hot: soil !== sp.soil }) : ''}${tile('paintslot', '🎨', 'Peindre')}${tile('admire', '🔍', 'Admirer')}${tile('fiche', '📖', 'Fiche', { arg: sp.id })}</div></div>`;
-}
-
-export function marketHint(p: number): string {
-  if (p >= 1.2) return '<span class="up">Cours haut : c\'est le moment de vendre.</span>';
-  if (p <= 0.85) return '<span class="down">Cours bas : mieux vaut attendre en réserve.</span>';
-  return 'Cours proche de la normale.';
-}
-
-export function harvestHtml(ui: UI): string {
-  const s = ui.s;
-  const p = s.slots[ui.arg].plant;
-  if (!p) return head('Récolte') + '<div class="sh-body"></div>';
-  const sp = SPECIES_BY_ID[p.sp];
-  const m = s.market[sp.family];
-  const full = s.stock.length >= s.stockCap;
-  const d = s.disc[sp.id];
-  const n = sim.starsOf(d);
-  const freeShow = s.showcase.some((h) => !h);
-  return head(`${EMOJI[sp.id]} ${esc(vname(sp, p.vr))} en fleur`) + `<div class="sh-body">
-    <div class="big">${stars(n)}</div>
-    <p class="sub center">Spécimen ${sim.qualityWord(p.q).toLowerCase()}.${n >= 3 ? '' : ' Un emplacement parfait et de bons soins donnent plus d\'étoiles.'}</p>
-    ${s.order && sim.orderFits(s, p) ? `<button class="btn gold wide" data-act="deliver">📦 Livrer à ${esc(s.order.who)} · ${fmt(sim.saleValue(s, p) + s.order.coins)} 🪙 +${s.order.clay} 🧱</button>` : ''}
-    <div class="row"><button class="btn primary" data-act="sell">Vendre · ${fmt(sim.saleValue(s, p))} 🪙</button><button class="btn gold" data-act="show" ${freeShow ? '' : 'disabled'}>🏛️ ${freeShow ? 'Exposer' : 'Vitrine pleine'}</button></div>
-    <p class="sub center">Cours ${FAMILIES[sp.family].name.toLowerCase()} <b class="${level(m.p)}">${mult(m.p)}</b>. ${marketHint(m.p)}</p>
-    <div class="tiles">${tile('store', '📦', 'Réserve', { off: full, note: `${s.stock.length}/${s.stockCap}` })}${tile('cutting', '✂️', 'Bouturer', { note: 'à la main' })}${sim.CROSS_FEE[sp.rarity] ? tile('cross', '🧬', 'Croiser', { note: `${sim.CROSS_FEE[sp.rarity]} 🪙` }) : ''}${tile('admire', '🔍', 'Admirer')}${tile('fiche', '📖', 'Fiche', { arg: sp.id })}</div></div>`;
+    <div class="facts"><span class="chip">⭐ ${sim.qualityWord(p.q)}</span><span class="chip">${THIRST[sp.thirst ?? 2]}</span>${sim.harmony(slot) ? '<span class="chip ok">💚 pot accordé</span>' : ''}${sim.inSeason(s, sp) ? '<span class="chip ok">de saison</span>' : ''}${vr ? `<span class="chip var">✨ ${sim.VARIANT_NAMES[vr]} · ${RARITIES[sim.VARIANT_RARITY[vr]].name}</span>` : ''}</div>
+    ${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${pot}${acts}</div>`;
 }
 
 export function packetsHtml(ui: UI): string {

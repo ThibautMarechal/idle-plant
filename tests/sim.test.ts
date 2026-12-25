@@ -22,6 +22,60 @@ function revive(s: sim.State, b: number): void {
   expect(journey.wake(s, b)?.page).toBe(true);
 }
 
+describe('gestes', () => {
+  const pot = (over: Partial<sim.Plant> = {}) => {
+    const s = sim.newState(0);
+    s.slots[10].plant = { sp: 'menthe', prog: 0.3, water: 0.2, pests: 0, q: 70, vr: 0, ...over };
+    return { s, p: s.slots[10].plant! };
+  };
+  it('un arrosage bien dosé embellit la plante, un arrosage trop long la noie', () => {
+    const good = pot();
+    expect(sim.pour(good.s, 10, 0.9)).toBe('parfait');
+    expect(good.p.water).toBeCloseTo(0.9);
+    expect(good.p.q).toBe(74);
+    expect(good.p.prog).toBeCloseTo(0.34);
+    const short = pot();
+    expect(sim.pour(short.s, 10, 0.5)).toBe('court');
+    expect(short.p.q).toBe(70);
+    const flood = pot();
+    expect(sim.pour(flood.s, 10, 1.2)).toBe('trop');
+    expect(flood.p.water).toBe(1);
+    expect(flood.p.q).toBeLessThan(70);
+  });
+  it('arroser une plante qui n\'a pas soif ne rapporte rien', () => {
+    const { s, p } = pot({ water: 0.85 });
+    expect(sim.pour(s, 10, 0.86)).toBe('rien');
+    expect(sim.pour(s, 10, 0.95)).toBe('court');
+    expect(p.q).toBe(70);
+  });
+  it('la rosée fait avancer une plante sans jamais la faire fleurir', () => {
+    const { s, p } = pot();
+    expect(sim.dew(s, 10)).toBe(true);
+    expect(p.prog).toBeGreaterThan(0.3);
+    p.prog = 0.998;
+    sim.dew(s, 10);
+    expect(p.prog).toBeLessThan(1);
+    p.prog = 1;
+    expect(sim.dew(s, 10)).toBe(false);
+  });
+  it('les premiers sachets ne donnent que des plantes qui tiennent dans les pots de départ', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = sim.newState(0), rng = rngOf(seed);
+      s.packets = 8;
+      for (let n = 0; n < 8; n++) for (const g of sim.openFreePacket(s, rng)!) expect(sim.sizeOf(SPECIES_BY_ID[g.id])).toBe(1);
+    }
+  });
+  it('la première floraison d\'une espèce est signalée comme nouvelle, pas les suivantes', () => {
+    const { s } = pot({ prog: 0.999 });
+    sim.advance(s, 20000, rngOf(3));
+    expect(s.fresh.some((f) => f.startsWith('menthe') && f.endsWith(':n'))).toBe(true);
+    s.fresh = [];
+    s.slots[10].plant = { sp: 'menthe', prog: 0.999, water: 1, pests: 0, q: 100, vr: 0 };
+    sim.advance(s, 20000, rngOf(3));
+    expect(s.fresh.some((f) => f.startsWith('menthe') && f.endsWith(':n'))).toBe(false);
+  });
+});
+
 describe('simulation', () => {
   it('la vitrine rapporte des pourboires plafonnés, et un équipement change le climat', () => {
     const s = sim.newState(0);

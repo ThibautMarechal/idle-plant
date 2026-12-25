@@ -4,13 +4,13 @@ import type { SoilId, Species } from './data';
 
 
 import * as sim from './sim';
-import { SPECIES_MARK } from './icons';
+import { objectPic, SPECIES_MARK } from './icons';
 
 
 /** Le signe d'une espèce dans un texte : un caractère privé, remplacé à l'affichage par son portrait. */
 export const EMOJI: Record<string, string> = SPECIES_MARK;
 
-export type SheetKind = 'quiz' | 'reglages' | 'legs' | 'trek' | 'season' | 'trophies' | 'atelier' | 'paint' | 'vitrine' | 'none' | 'seed' | 'buypot' | 'plant' | 'harvest' | 'packets' | 'market' | 'shop' | 'almanac' | 'fiche' | 'zone' | 'gext' | 'water' | 'soil' | 'cave';
+export type SheetKind = 'quiz' | 'reglages' | 'legs' | 'trek' | 'season' | 'trophies' | 'atelier' | 'paint' | 'vitrine' | 'none' | 'seed' | 'buypot' | 'plant' | 'soins' | 'harvest' | 'packets' | 'market' | 'shop' | 'almanac' | 'fiche' | 'zone' | 'gext' | 'water' | 'soil' | 'cave';
 
 export const $ = (id: string) => document.getElementById(id)!;
 /** Change le texte d'un élément seulement s'il diffère : évite de redessiner la page à chaque image. */
@@ -18,6 +18,14 @@ export function setText(id: string, txt: string): void {
   const el = $(id);
   if (el.textContent !== txt) el.textContent = txt;
 }
+/** Pose la photo de chaque objet demandé par `data-pic`. */
+export function fillPics(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-pic]:empty').forEach((el) => el.append(objectPic(el.dataset.pic!)));
+}
+export const pic = (key: string, cls = '') => `<span class="pic ${cls}" data-pic="${key}"></span>`;
+const SOIL_ART: Record<SoilId, string> = { universel: 'le ', sableux: 'la ', humus: 'le ', ecorce: 'l\'', acide: 'la ', franche: 'la ' };
+/** « la terre de bruyère », « l'écorce de pin » : le nom de la terre avec son article. */
+export const theSoil = (k: SoilId) => SOIL_ART[k] + SOILS[k].name.toLowerCase();
 export const fmt = (n: number) => Math.round(n).toLocaleString('fr-FR');
 export const mult = (p: number) => '×' + p.toFixed(2).replace('.', ',');
 export const stars = (n: number) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
@@ -55,7 +63,7 @@ export function conditions(sp: Species, c: { light: number; temp: number; hum: n
     if (d === 0) return `<div>✅ ${label} : ${LEVEL_WORDS[k][c[k]].toLowerCase()}, parfait</div>`;
     return `<div>⚠️ ${d > 0 ? hi : lo}</div>`;
   };
-  const soilLine = soil === undefined ? '' : soil === sp.soil ? `<div>✅ Terre : ${SOILS[soil].name.toLowerCase()}, parfait</div>` : `<div>⚠️ ${soil === 'universel' ? `Le terreau universel lui va, sans plus : elle préfère la ${SOILS[sp.soil ?? 'universel'].name.toLowerCase()}.` : `Mauvaise terre : il lui faut de la ${SOILS[sp.soil ?? 'universel'].name.toLowerCase()}.`}</div>`;
+  const soilLine = soil === undefined ? '' : soil === sp.soil ? `<div>✅ Terre : ${SOILS[soil].name.toLowerCase()}, parfait</div>` : `<div>⚠️ ${soil === 'universel' ? `Le terreau universel lui va, sans plus : elle préfère ${theSoil(sp.soil ?? 'universel')}.` : `Mauvaise terre : elle veut ${theSoil(sp.soil ?? 'universel')}.`}</div>`;
   if (c.light === sp.light && c.temp === sp.temp && c.hum === sp.hum) {
     if (soil === undefined) return '<div class="cond ok">✅ Cet emplacement lui convient parfaitement.</div>';
     if (soil === sp.soil) return '<div class="cond ok">✅ Cet emplacement et cette terre lui conviennent parfaitement.</div>';

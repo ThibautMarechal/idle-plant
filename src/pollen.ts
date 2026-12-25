@@ -1,6 +1,6 @@
+import { Backdrop, bench, fit, gauge, INK, leaf as drawLeaf, word } from './backdrop';
 import type { Species } from './data';
 
-const INK = '#1b1420';
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /**
@@ -14,6 +14,8 @@ export class Pollen {
   private ctx: CanvasRenderingContext2D;
   private w = 320;
   private h = 400;
+  private top = 0;
+  private back: Backdrop | null = null;
   private raf = 0;
   private last = 0;
   private t = 0;
@@ -35,7 +37,7 @@ export class Pollen {
     this.level = level;
     this.span = this.left = 8 - level;
     // La pointe du pinceau dépasse au-dessus du doigt : on voit ce qu'on touche.
-    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left - 18, y: e.clientY - r.top - 46 }; };
+    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left - 18, y: e.clientY - r.top - this.top - 46 }; };
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
       const p = at(e);
@@ -55,13 +57,9 @@ export class Pollen {
   }
 
   start(): void {
-    const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.w = r.width || 320;
-    this.h = r.height || 400;
-    this.canvas.width = this.w * dpr;
-    this.canvas.height = this.h * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const f = fit(this.canvas, this.ctx);
+    this.w = f.w; this.h = f.h; this.top = f.top;
+    this.back = new Backdrop(f, bench(f.h * 0.98));
     this.note(`Frotte le pinceau sur les étamines jaunes de ${this.a.name} pour le charger de pollen. Évite les pétales !`);
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -138,19 +136,18 @@ export class Pollen {
   private draw(): void {
     const c = this.ctx, w = this.w, h = this.h;
     const sp = this.phase === 'collect' || (this.phase === 'end' && this.deposit === 0) ? this.a : this.b;
-    c.clearRect(0, 0, w, h);
-    c.fillStyle = this.phase === 'deposit' ? '#e6f2f6' : '#f6efdf';
-    c.fillRect(0, 0, w, h);
+    this.back?.draw(c);
     const o = this.center();
     // Tige et feuilles.
     c.beginPath(); c.moveTo(o.x, o.y); c.quadraticCurveTo(w / 2, h * 0.75, w / 2, h + 5);
-    c.lineWidth = 10; c.strokeStyle = INK; c.stroke(); c.lineWidth = 6; c.strokeStyle = '#6aa04a'; c.stroke();
+    c.lineCap = 'round'; c.lineWidth = 18; c.strokeStyle = INK; c.stroke(); c.lineWidth = 12; c.strokeStyle = '#6aa04a'; c.stroke();
+    for (const [y, dir] of [[0.72, 1], [0.82, -1]] as const) { c.save(); c.translate(w / 2, h * y); c.rotate(dir > 0 ? -0.5 : Math.PI + 0.5); drawLeaf(c, 104, 26, hex(sp.leaf ?? 0x5fae5a)); c.restore(); }
     const flower = hex(sp.flower ?? 0xf2a0c0);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      c.save(); c.translate(o.x, o.y); c.rotate(a);
-      c.beginPath(); c.ellipse(64, 0, 38, 24, 0, 0, Math.PI * 2);
-      c.fillStyle = flower; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    // Deux rangs de pétales : le second dépasse entre les premiers.
+    for (const [n, r, wide, shade] of [[6, 122, 34, 0.18], [6, 104, 36, 0]] as const) for (let k = 0; k < n; k++) {
+      c.save(); c.translate(o.x, o.y); c.rotate(((k + (shade ? 0.5 : 0)) / n) * Math.PI * 2 + Math.sin(this.t * 1.6 + k) * 0.03);
+      drawLeaf(c, r, wide, flower, 'rgba(90, 20, 60, 0.28)');
+      if (shade) { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(r * 0.25, -wide, r * 0.8, -wide * 0.9, r, 0); c.bezierCurveTo(r * 0.8, wide * 0.9, r * 0.25, wide, 0, 0); c.fillStyle = `rgba(60, 20, 80, ${shade})`; c.fill(); }
       c.restore();
     }
     c.beginPath(); c.arc(o.x, o.y, 30, 0, Math.PI * 2); c.fillStyle = '#fbe9a6'; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
@@ -175,18 +172,12 @@ export class Pollen {
       c.fill(); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();
     }
     // Pollen sur le pinceau et temps restant.
-    const bar = (y: number, k: number, col: string, label: string) => {
-      c.fillStyle = '#fff'; c.fillRect(14, y, w - 28, 12); c.fillStyle = col; c.fillRect(14, y, (w - 28) * Math.max(0, k), 12);
-      c.lineWidth = 2.5; c.strokeStyle = INK; c.strokeRect(14, y, w - 28, 12);
-      c.font = '800 11px sans-serif'; c.textAlign = 'left'; c.fillStyle = INK; c.fillText(label, 16, y - 4);
-    };
     if (this.phase !== 'end') {
-      bar(22, this.pollen, '#f2b51f', 'Pollen sur le pinceau');
-      bar(h - 22, this.left / this.span, this.left / this.span < 0.3 ? '#e2604f' : '#4aa8d8', 'Temps');
+      gauge(c, 40, 4, w - 80, 20, this.left / this.span, this.left / this.span < 0.3 ? '#ff6b52' : '#59b8ec');
+      gauge(c, 40, 34, w - 80, 26, this.phase === 'collect' ? this.pollen : this.deposit, '#ffc93c');
+      word(c, this.phase === 'collect' ? 'Pollen' : 'Pistil', w / 2, 47, 15);
     } else {
-      c.font = '800 44px sans-serif'; c.textAlign = 'center';
-      c.fillStyle = this.grade ? '#3f9d6b' : '#e2342c';
-      c.fillText(this.grade === 2 ? '✓✓' : this.grade ? '✓' : '✗', w / 2, h * 0.14);
+      word(c, this.grade === 2 ? 'Parfait !' : this.grade ? 'Réussi !' : 'Raté…', w / 2, h * 0.14, 50, this.grade === 2 ? '#ffd95c' : this.grade ? '#b6f08a' : '#ff8d79');
     }
   }
 }

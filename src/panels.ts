@@ -11,7 +11,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.0';
+export const VERSION = '3.1';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -196,7 +196,7 @@ export function shopHtml(ui: UI): string {
     : card(ico, nm, ds, `<button class="btn small ${s.off[k] ? '' : 'primary'}" data-act="gear" data-arg="${k}">${s.off[k] ? 'Éteint' : 'Allumé'}</button>`));
   let body = '';
   if (t.on === 'graines') body = `${item('🎁', 'Sachet mystère', 'Trois graines de toutes familles.', sim.PRICES.packet, 'buypacket', '')}${item('💎', 'Sachet prestige', 'Trois graines, toutes rares ou mieux.', sim.PRICES.prestige, 'prestige', '')}
-    <h3>Sachet d'une seule famille · ${sim.PRICES.familyPacket} 🪙</h3><div class="tiles four">${FAMILY_IDS.map((f) => tile('buypacket', FAMILIES[f].icon, FAMILIES[f].name, { arg: f, off: s.coins < sim.PRICES.familyPacket })).join('')}</div>`;
+    <h3>Sachet d'une seule famille · ${sim.PRICES.familyPacket} 🪙</h3><div class="tiles four">${FAMILY_IDS.map((f) => tile('buypacket', EMOJI[SPECIES.find((sp) => sp.family === f)!.id], FAMILIES[f].name, { arg: f, off: s.coins < sim.PRICES.familyPacket })).join('')}</div>`;
   else if (t.on === 'materiel') body = `${item('🚿', 'Arrosage automatique', 'Un goutte-à-goutte et sa cuve d\'eau de pluie.', sim.PRICES.water, 'upgrade', 'water', s.upgrades.water)}
     ${item('🐞', 'Coccinelles', 'Elles chassent les chenilles à ta place.', sim.PRICES.bugs, 'upgrade', 'bugs', s.upgrades.bugs)}
     ${climate('🌫️', 'Brumisateur', 'Air humide à l\'ombre, pour les fougères.', 'mist')}${climate('💡', 'Lampe horticole', 'Plein soleil près de la porte, pour les tulipes.', 'lamp')}
@@ -239,5 +239,5 @@ export function settingsHtml(ui: UI): string {
     ${sim.collection(s).bloomed >= 20 || s.legacy ? '<button class="btn wide" data-act="nav" data-arg="legs">🌱 Transmettre la serre</button>' : ''}
     <button class="set" data-act="testmode"><span>Mode test<small>Pièces, argile et engrais illimités, pour essayer</small></span><i class="switch ${s.test ? 'on' : ''}"></i></button>
     <button class="linkb" data-act="reset">${ui.resetAsked ? 'Touche encore une fois pour tout effacer' : 'Recommencer la partie'}</button>
-    <p class="sub center">Le Grainier ${VERSION}<br>Images, sons et musique créés pour le jeu. Moteur 3D : three.js.</p></div>`;
+    <p class="sub center">Le Grainier ${VERSION}<br>Images, sons et musique créés pour le jeu. Moteur 3D : three.js. Polices Lilita One, Nunito et Patrick Hand (licence OFL).</p></div>`;
 }

@@ -124,11 +124,11 @@ export class CaveUI {
     setText('cv-coins', `🪙 ${fmt(s.coins)}`);
     setText('cv-time', sim.isNight(s) ? `🌑 Nuit` : `☀️ Nuit dans ${clock(Math.max(0, sim.untilNight(s)))}`);
     const labels = c.beds.map((b, i) => {
-      if (!b) return `<div class="cvl empty" data-i="${i}"><small>Bac vide</small><small>Touche pour semer</small></div>`;
+      if (!b) return `<div class="cvl empty" data-i="${i}"><small>Bac vide</small><small>À semer</small></div>`;
       const m = MUSH_BY_ID[b.m], nm = m.name.replace(/^Champignon de /, '');
-      if (sim.mushRotten(b)) return `<div class="cvl rot" data-i="${i}"><small>${esc(nm)}</small><small>Pourri · touche pour vider</small></div>`;
+      if (sim.mushRotten(b)) return `<div class="cvl rot" data-i="${i}"><small>${esc(nm)}</small><small>Pourri, à vider</small></div>`;
       const ripe = b.prog >= 1;
-      return `<div class="cvl${ripe ? ' ripe' : ''}${b.wet < 0.2 ? ' dry' : ''}" data-i="${i}"><small>${esc(nm)} · ${b.flush + 1}/${sim.MUSH_FLUSHES_N}</small>${ripe ? `<small>Mûr · ${fmt(sim.mushValue(s, b))} 🪙</small>` : '<i class="pg"><u></u></i>'}<i class="wt"><u></u></i></div>`;
+      return `<div class="cvl${ripe ? ' ripe' : ''}${b.wet < 0.2 ? ' dry' : ''}" data-i="${i}"><small>${esc(nm)} · ${b.flush + 1}/${sim.MUSH_FLUSHES_N}</small>${ripe ? `<small>Mûr · ${fmt(sim.mushValue(s, b))} 🪙</small>` : '<i class="gp"><u></u></i>'}<i class="wt"><u></u></i></div>`;
     }).join('');
     const box = $('cv-labels');
     if (labels !== this.labelsHtml) { this.labelsHtml = labels; box.innerHTML = labels; }
@@ -139,7 +139,7 @@ export class CaveUI {
       el.style.left = r.x + 'px';
       el.style.top = r.y + 'px';
       if (!b) return;
-      const pg = el.querySelector('.pg u') as HTMLElement | null, wt = el.querySelector('.wt u') as HTMLElement | null;
+      const pg = el.querySelector('.gp u') as HTMLElement | null, wt = el.querySelector('.wt u') as HTMLElement | null;
       if (pg) pg.style.width = Math.round(b.prog * 100) + '%';
       if (wt) wt.style.width = Math.round(b.wet * 100) + '%';
     });

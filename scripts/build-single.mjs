@@ -3,7 +3,9 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const assets = readdirSync('dist/assets');
 const js = readFileSync('dist/assets/' + assets.find((f) => f.endsWith('.js')), 'utf8').replace(/<\/script/gi, '<\\/script');
-const css = readFileSync('dist/assets/' + assets.find((f) => f.endsWith('.css')), 'utf8');
+const css = readFileSync('dist/assets/' + assets.find((f) => f.endsWith('.css')), 'utf8')
+  // Les polices voyagent dans la page : la version en un seul fichier ne charge rien.
+  .replace(/url\((?:\.\/|\/assets\/)?([\w.-]+\.woff2)\)/g, (_, f) => `url(data:font/woff2;base64,${readFileSync('dist/assets/' + f).toString('base64')})`);
 const body = readFileSync('index.html', 'utf8').match(/<div id="app">[\s\S]*?<\/div>\s*(?=<script)/)[0];
 const out = `<!DOCTYPE html>
 <html lang="fr">

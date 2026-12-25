@@ -144,7 +144,7 @@ export class Cellar {
     this.camera.aspect = w / h;
     this.camera.fov = Math.min(100, (2 * Math.atan(Math.tan(HALF_FOV) / this.camera.aspect) * 180) / Math.PI);
     this.camera.position.set(0, 1.85, 3.2);
-    this.camera.lookAt(0, 0.55, -0.3);
+    this.camera.lookAt(0, 1.12, -0.3);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
@@ -161,6 +161,7 @@ export class Cellar {
   private build(): void {
     const w = this.world;
     this.scene.fog = new THREE.Fog(0x1a1410, 6, 14);
+    this.scene.background = new THREE.Color(0x2a1c12);
     w.add(new THREE.HemisphereLight(0xd8c8e8, 0x6a5060, 1.25));
     // Une ampoule au bout de son fil, qui éclaire les bacs d'une lumière chaude.
     const bulb = new THREE.PointLight(0xffc878, 9, 9, 1.4);

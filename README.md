@@ -25,8 +25,12 @@ Les règles ne dépendent pas de l'écran ; tout le reste les affiche ou les pil
 
 - Règles : `data.ts` (catalogue), `sim.ts` (croissance, marché, achats, cave, sauvegarde), `story.ts` (textes et planches), `journey.ts` (clairières, habitués, découverte progressive), `extras.ts` (pépiniériste, alertes, question du jour, papillons, transmission de la serre).
 - Image : `styles.ts` (encre, trame, matériaux), `sculpt.ts`, `plants3d.ts`, `flowers.ts`, `props.ts`, `people.ts`, `themes.ts`, `pavilion.ts`, `scene.ts` (la verrière), `stage.ts` (le moteur 3D partagé par les autres scènes), `quality.ts` (détail ajusté au téléphone).
-- Écrans : `ui.ts` (gestes de la serre), `sheets.ts` et `panels.ts` (panneaux), `trekui.ts`, `planet.ts` et `pick.ts` (expédition), `comic.ts` (planches), `stall.ts`, `studio.ts`, `cellar.ts` et `caveui.ts`, `cutting.ts`, `pollen.ts`, `visitor.ts` (papillons).
+- Écrans : `ui.ts` (gestes de la serre), `care.ts` (vue rapprochée d'un pot : semer, arroser, cueillir), `dew.ts` (rosée), `guide.ts` (la main qui montre), `objects.ts` et `icons.ts` (objets sculptés et photographiés, qui servent d'icônes), `backdrop.ts` (décors des jeux de geste), `sheets.ts` et `panels.ts` (panneaux), `trekui.ts`, `planet.ts` et `pick.ts` (expédition), `comic.ts` (planches), `stall.ts`, `studio.ts`, `cellar.ts` et `caveui.ts`, `cutting.ts`, `pollen.ts`, `visitor.ts` (papillons).
 - Son : `sound.ts` (effets) et `music.ts` (musique composée à la volée), sans fichier audio.
+
+## Polices
+
+`src/fonts/` contient Lilita One, Nunito et Patrick Hand, sous licence OFL (textes joints).
 
 ## Sauvegarde
 

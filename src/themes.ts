@@ -59,7 +59,7 @@ const pavillon: Theme = {
   yaw: 0,
   pitch: 0,
   fp: {
-    eye: 1.5, pitch: 0.11,
+    eye: 1.5, pitch: 0.06,
     spots: [[0, 0, 0], at(135, 0, 0, P.out)],
     hot: [
       { act: 'atelier', label: '🏺 Atelier', at: at(45, -0.5, 1.5, 4.4), spot: 0, r: 0.8 },

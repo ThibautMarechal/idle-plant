@@ -1,5 +1,6 @@
 import type { Family } from './data';
-import { drawIcon } from './icons';
+import { Backdrop, fit, gauge, INK, meadow, word } from './backdrop';
+import { drawIcon, objectPic } from './icons';
 
 /** Les trois gestes de cueillette. */
 export type PickKind = 'seeds' | 'pull' | 'slice';
@@ -16,7 +17,6 @@ export const PICK_TEXT: Record<PickKind, { title: string; hint: string }> = {
   slice: { title: 'Tranche au bon endroit', hint: 'Tranche chaque tige d\'un coup de doigt, pile sur le trait rouge qui monte et descend.' },
 };
 
-const INK = '#1b1420';
 const TAU = Math.PI * 2;
 
 interface Drop { x: number; y: number; vx: number; vy: number; rot: number; bug: boolean; done: boolean }
@@ -32,6 +32,11 @@ export class Pick {
   private ctx: CanvasRenderingContext2D;
   private w = 340;
   private h = 420;
+  private top = 0;
+  /** Échelle des distances verticales : le jeu a été réglé sur 420 px de haut. */
+  private k = 1;
+  private back: Backdrop | null = null;
+  private basket = objectPic('basket');
   private emoji = '🌱';
   private level = 0;
   private done: (score: number) => void = () => {};
@@ -66,7 +71,7 @@ export class Pick {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
-    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const at = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top - this.top }; };
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active || this.result >= 0) return;
       canvas.setPointerCapture(e.pointerId);
@@ -90,12 +95,9 @@ export class Pick {
   /** `ease` : gants du cueilleur (0, 1, 2), qui adoucissent le jeu. */
   start(kind: PickKind, emoji: string, level: number, done: (score: number) => void, ease = 0): void {
     level = Math.max(0, level - ease * 0.6);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.w = this.canvas.clientWidth || 340;
-    this.h = this.canvas.clientHeight || 420;
-    this.canvas.width = Math.round(this.w * dpr);
-    this.canvas.height = Math.round(this.h * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const f = fit(this.canvas, this.ctx);
+    this.w = f.w; this.h = f.h; this.top = f.top; this.k = f.h / 420;
+    this.back = new Backdrop(f, meadow(kind === 'pull' ? f.h * 0.66 : f.h * 0.86, kind === 'pull'));
     this.kind = kind;
     this.emoji = emoji;
     this.level = level;
@@ -155,7 +157,7 @@ export class Pick {
       if (y < this.h * 0.24 || y > this.h * 0.86) continue;
       const off = Math.abs(y - this.markY(s));
       s.cut = y;
-      s.score = off < 13 ? 2 : off < 34 ? 1 : 0;
+      s.score = off < 13 * this.k ? 2 : off < 34 * this.k ? 1 : 0;
     }
     if (this.stems.every((s) => s.cut >= 0)) {
       const sum = this.stems.reduce((a, s) => a + s.score, 0);
@@ -172,12 +174,12 @@ export class Pick {
       while (this.queue.length && this.queue[0].at <= this.t) {
         const q = this.queue.shift()!;
         this.shake = 1;
-        this.drops.push({ x: this.w / 2 + (rnd() - 0.5) * 70, y: this.h * 0.2, vx: (rnd() - 0.5) * (150 + this.level * 30), vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
+        this.drops.push({ x: this.w / 2 + (rnd() - 0.5) * 70, y: this.h * 0.3, vx: (rnd() - 0.5) * (150 + this.level * 30), vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
       }
       const by = this.h - 62;
       for (const d of this.drops) {
         if (d.done) continue;
-        d.vy += (330 + this.level * 60) * dt;
+        d.vy += (330 + this.level * 60) * this.k * dt;
         d.x += d.vx * dt; d.y += d.vy * dt;
         d.rot += dt * 4;
         if (d.x < 16 || d.x > this.w - 16) { d.vx *= -0.8; d.x = Math.max(16, Math.min(this.w - 16, d.x)); }
@@ -255,19 +257,7 @@ export class Pick {
     c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = INK; c.stroke();
     c.restore();
   }
-  private text(s: string, x: number, y: number, size: number, color = INK, align: CanvasTextAlign = 'center'): void {
-    const c = this.ctx;
-    c.font = `800 ${size}px Inter, system-ui, sans-serif`;
-    c.textAlign = align;
-    c.textBaseline = 'middle';
-    // Un liseré clair garde le texte lisible sur le ciel comme sur la terre.
-    c.lineJoin = 'round';
-    c.lineWidth = Math.max(3, size * 0.28);
-    c.strokeStyle = color === '#fff' ? INK : '#fff';
-    c.strokeText(s, x, y);
-    c.fillStyle = color;
-    c.fillText(s, x, y);
-  }
+  private text(s: string, x: number, y: number, size: number, color = '#fff'): void { word(this.ctx, s, x, y, size, color); }
   private plant(x: number, y: number, size: number, rot = 0): void {
     const c = this.ctx;
     c.save();
@@ -279,37 +269,24 @@ export class Pick {
 
   private draw(): void {
     const c = this.ctx, w = this.w, h = this.h;
-    c.clearRect(0, 0, w, h);
-    // Le ciel, et le sol au pied de la plante.
-    const sky = c.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#bfe9f6');
-    sky.addColorStop(1, '#eaf7df');
-    c.fillStyle = sky;
-    c.fillRect(0, 0, w, h);
+        this.back?.draw(c);
     const ground = this.kind === 'pull' ? h * 0.66 : h * 0.86;
-    c.fillStyle = this.kind === 'pull' ? '#9a6a48' : '#8fc27a';
-    c.fillRect(0, ground, w, h - ground);
-    c.fillStyle = INK;
-    c.fillRect(0, ground - 1.5, w, 3);
 
     if (this.kind === 'seeds') {
-      this.plant(w / 2 + Math.sin(this.t * 30) * this.shake * 7, h * 0.4, 118, Math.sin(this.t * 26) * this.shake * 0.12);
+      // La tige, plantée derrière le panier.
+      const sx = w / 2 + Math.sin(this.t * 30) * this.shake * 7;
+      c.lineCap = 'round';
+      for (const [lw, col] of [[17, INK], [11, '#4f9a5c']] as const) { c.beginPath(); c.moveTo(w / 2, ground + 14); c.quadraticCurveTo(w / 2 - 16, h * 0.62, sx, h * 0.44); c.lineWidth = lw; c.strokeStyle = col; c.stroke(); }
+      this.plant(w / 2 + Math.sin(this.t * 30) * this.shake * 7, h * 0.48, 210, Math.sin(this.t * 26) * this.shake * 0.12);
       for (const d of this.drops) {
         if (d.done) continue;
-        if (d.bug) drawIcon(c, '🐛', d.x, d.y, 34);
+        if (d.bug) drawIcon(c, '🐛', d.x, d.y, 40);
         else { this.blob(d.x, d.y, 9, 13, '#c98a3c', d.rot); this.blob(d.x - 2, d.y - 3, 2.5, 4, '#f6d99a', d.rot); }
       }
-      // Le panier.
       const by = h - 62;
-      c.beginPath();
-      c.moveTo(this.bx - 46, by - 6); c.lineTo(this.bx + 46, by - 6); c.lineTo(this.bx + 34, by + 34); c.lineTo(this.bx - 34, by + 34); c.closePath();
-      c.fillStyle = '#d9a25a'; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
-      c.beginPath();
-      for (let k = -2; k <= 2; k++) { c.moveTo(this.bx + k * 15, by - 4); c.lineTo(this.bx + k * 12, by + 32); }
-      c.moveTo(this.bx - 40, by + 12); c.lineTo(this.bx + 40, by + 12);
-      c.lineWidth = 2; c.stroke();
-      this.blob(this.bx, by - 6, 46, 7, '#b9803c');
-      this.text(`Graines ${this.caught}/${this.total}${this.bugs ? ` · chenilles −${this.bugs}` : ''}`, w / 2, 20, 15);
+      c.drawImage(this.basket, this.bx - 62, by - 74, 124, 124);
+      this.text(`${this.caught} / ${this.total}`, w / 2, 18, 30);
+      if (this.bugs) { drawIcon(c, '🐛', w / 2 + 66, 18, 30); this.text(`-${this.bugs}`, w / 2 + 96, 19, 20, '#ff8d79'); }
     } else if (this.kind === 'pull') {
       const cx = w / 2;
       const rise = this.loose * 16 + this.lift * 46 + this.fly * this.fly * 2600;
@@ -325,7 +302,7 @@ export class Pick {
         for (const k of [-1, 0, 1]) { c.beginPath(); c.moveTo(k * 7, -8); c.quadraticCurveTo(k * 22, 22, k * 30 + Math.sin(k + 2) * 7, 56); c.stroke(); }
       }
       c.restore();
-      this.plant(cx, ground + 6 - rise, 124, rot);
+      this.plant(cx, ground + 6 - rise, 200, rot);
       // La motte, qui se fissure à mesure que la plante se déchausse.
       if (this.stage < 2) {
         this.blob(cx, ground + 6, 64 - this.loose * 14, 13, '#7a5236');
@@ -342,22 +319,19 @@ export class Pick {
       if (this.result < 0) {
         if (this.stage === 0) {
           const sway = Math.sin(this.t * 7) * 16;
-          this.text('Secoue !', cx, h * 0.84, 22);
-          this.arrow(cx - 78 + sway, h * 0.835, -1, 0);
-          this.arrow(cx + 78 + sway, h * 0.835, 1, 0);
+          this.text('Secoue !', cx, h * 0.84, 34);
+          this.arrow(cx - 104 + sway, h * 0.835, -1, 0);
+          this.arrow(cx + 104 + sway, h * 0.835, 1, 0);
         } else if (this.stage === 1) {
           const bob = Math.abs(Math.sin(this.t * 6)) * 14;
-          this.text('Tire !', cx, h * 0.86, 26, '#e2473a');
+          this.text('Tire !', cx, h * 0.86, 40, '#ffd95c');
           this.arrow(cx, h * 0.78 - bob, 0, -1);
         }
       }
       // Le temps qui reste, puis l'avancée du déterrage.
-      const gx = 26, gw = w - 52, gy = 20, part = Math.max(0, this.left / this.span);
-      c.fillStyle = '#fff'; c.fillRect(gx, gy, gw, 14);
-      c.fillStyle = part > 0.35 ? '#4fbf6a' : '#e2604f'; c.fillRect(gx, gy, gw * part, 14);
-      c.lineWidth = 3; c.strokeStyle = INK; c.strokeRect(gx, gy, gw, 14);
-      c.fillStyle = INK; c.fillRect(gx + gw * 0.35 - 1, gy - 4, 2.5, 22);
-      this.text(this.stage ? 'Elle est déterrée !' : `Déterrée à ${Math.round(this.loose * 100)} %`, cx, gy + 34, 13);
+      const part = this.left / this.span;
+      gauge(c, 40, 4, w - 80, 22, part, part > 0.35 ? '#6cc644' : '#ff6b52', 0.35);
+      this.text(this.stage ? 'Déterrée !' : `${Math.round(this.loose * 100)} %`, cx, 50, 26);
     } else {
       const top = h * 0.24, bot = ground;
       for (const s of this.stems) {
@@ -365,23 +339,23 @@ export class Pick {
         c.lineCap = 'round';
         // Le pied reste en terre.
         c.beginPath(); c.moveTo(s.x, bot); c.lineTo(s.x, cy);
-        c.strokeStyle = INK; c.lineWidth = 15; c.stroke();
-        c.strokeStyle = '#4f9a5c'; c.lineWidth = 9; c.stroke();
+        c.strokeStyle = INK; c.lineWidth = 19; c.stroke();
+        c.strokeStyle = '#4f9a5c'; c.lineWidth = 12; c.stroke();
         // Le haut, qui tombe une fois tranché.
         c.save();
         c.translate(s.x, cut ? s.cut + s.fall * s.fall * 500 : top);
         c.rotate(cut ? s.fall * 2.4 * (s.x < w / 2 ? -1 : 1) : Math.sin(this.t * 1.7 + s.phase) * 0.05);
-        if (cut) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, top - s.cut); c.strokeStyle = INK; c.lineWidth = 15; c.stroke(); c.strokeStyle = '#4f9a5c'; c.lineWidth = 9; c.stroke(); }
-        drawIcon(c, this.emoji, 0, (cut ? top - s.cut : 0) - 22, 76, true);
+        if (cut) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, top - s.cut); c.strokeStyle = INK; c.lineWidth = 19; c.stroke(); c.strokeStyle = '#4f9a5c'; c.lineWidth = 12; c.stroke(); }
+        drawIcon(c, this.emoji, 0, (cut ? top - s.cut : 0) - 34, 124, true);
         c.restore();
         if (!cut) {
           // Le trait où couper, et le repère qui monte et descend.
           const my = this.markY(s);
           c.beginPath(); c.moveTo(s.x - 30, my); c.lineTo(s.x + 30, my);
-          c.strokeStyle = '#fff'; c.lineWidth = 6; c.stroke();
-          c.strokeStyle = '#e2473a'; c.lineWidth = 3; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
-          drawIcon(c, '✂️', s.x + 44, my, 24);
-        } else this.text(s.score === 2 ? 'Net !' : s.score === 1 ? 'Bien' : 'Raté', s.x, s.cut - 24 - Math.min(20, s.fall * 60), 16, s.score ? '#2a8a4a' : '#e2473a');
+          c.strokeStyle = '#fff'; c.lineWidth = 10; c.stroke();
+          c.strokeStyle = '#ff3b2a'; c.lineWidth = 5; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
+          drawIcon(c, '✂️', s.x + 40, my, 28);
+        } else this.text(s.score === 2 ? 'Net !' : s.score === 1 ? 'Bien' : 'Raté', s.x, s.cut - 24 - Math.min(20, s.fall * 60), 24, s.score ? '#b6f08a' : '#ff8d79');
       }
       // La trace du doigt.
       const tr = this.trail.filter((p) => this.t - p.t < 0.18);
@@ -394,9 +368,9 @@ export class Pick {
     }
 
     if (this.result >= 0) {
-      c.fillStyle = 'rgba(255,255,255,0.72)';
-      c.fillRect(0, h * 0.4, w, 76);
-      this.text(['Abîmée…', 'Cueillie !', 'Parfait ! Une graine en plus'][this.result], w / 2, h * 0.4 + 38, this.result === 2 ? 22 : 26, ['#e2473a', '#2a8a4a', '#c98a00'][this.result]);
+      const pop = 1 + Math.max(0, this.hold - 0.7) * 1.6;
+      this.text(['Abîmée…', 'Cueillie !', 'Parfait !'][this.result], w / 2, h * 0.4, 50 * pop, ['#ff8d79', '#b6f08a', '#ffd95c'][this.result]);
+      if (this.result === 2) this.text('Une graine en plus', w / 2, h * 0.4 + 44, 24);
     }
   }
 

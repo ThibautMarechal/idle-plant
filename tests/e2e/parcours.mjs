@@ -35,11 +35,42 @@ const scenarios = {
     await readComic(page);
     await page.evaluate(() => grainier.ui.act('free', ''));
     await until(page, () => grainier.state.stats.opened === 1);
-    await page.evaluate(() => { document.querySelector('#modal').classList.remove('on'); grainier.ui.close(); });
+    await page.evaluate(() => { document.querySelector('#modal').className = ''; grainier.ui.close(); });
     await page.evaluate(() => { const g = grainier, i = g.state.slots.findIndex((x) => x.pot); g.sim.plantSeed(g.state, i, Object.keys(g.state.seeds)[0]); g.state.slots[i].plant.prog = 0.999; });
     await until(page, () => grainier.sim.collection(grainier.state).bloomed === 1);
     const coins = await page.evaluate(() => { const g = grainier, c = g.state.coins; g.sim.harvestSell(g.state, g.state.slots.findIndex((x) => x.plant)); return g.state.coins - c; });
     assert.ok(coins > 0, 'la vente rapporte');
+  },
+  async 'au plus près du pot : semer, arroser et vendre du bout du doigt'({ page, context }) {
+    await readComic(page);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const middle = (sel) => page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, sel);
+    /** Prend un objet du plateau et le porte jusqu'au point donné, sans lâcher. */
+    const carry = async (from, to) => {
+      await touch('touchStart', ...from);
+      for (let k = 1; k <= 10; k++) { await touch('touchMove', from[0] + (to[0] - from[0]) * k / 10, from[1] + (to[1] - from[1]) * k / 10); await page.waitForTimeout(25); }
+    };
+    await page.evaluate(() => { const g = grainier; g.sim.discOf(g.state, 'menthe').seen = true; g.state.seeds = { menthe: 1 }; g.ui.open('seed', 10); });
+    await until(page, () => document.querySelector('#care .seedcard'));
+    await page.waitForTimeout(900);
+    await carry(await middle('#care .seedcard'), [195, 400]);
+    await touch('touchEnd');
+    await until(page, () => grainier.state.slots[10].plant?.sp === 'menthe');
+    await page.evaluate(() => { const g = grainier; Object.assign(g.state.slots[10].plant, { water: 0.2, prog: 0.3 }); g.ui.open('plant', 10); });
+    await until(page, () => document.querySelector('#care [data-tool=can]'));
+    await page.waitForTimeout(900);
+    await carry(await middle('#care [data-tool=can]'), [210, 330]);
+    await until(page, () => grainier.ui.care.held?.level > 0.5);
+    await touch('touchEnd');
+    assert.ok(await page.evaluate(() => grainier.state.slots[10].plant.water) > 0.45, 'l\'eau versée est dans le pot');
+    await page.evaluate(() => { const g = grainier; Object.assign(g.state.slots[10].plant, { prog: 1, water: 1 }); g.sim.discOf(g.state, 'menthe').bloomed = true; g.ui.open('harvest', 10); });
+    await until(page, () => document.querySelector('#care [data-tool=sell]'));
+    await page.waitForTimeout(900);
+    const coins = await page.evaluate(() => grainier.state.coins);
+    await carry([195, 420], await middle('#care [data-tool=sell]'));
+    await touch('touchEnd');
+    await until(page, (c) => grainier.state.coins > c && !grainier.state.slots[10].plant, coins);
   },
   async 'chaque panneau s\'ouvre et tient dans l\'écran'({ page }) {
     await readComic(page);

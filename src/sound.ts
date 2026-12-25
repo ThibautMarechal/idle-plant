@@ -97,6 +97,14 @@ function kalimba(freq: number, at: number, v = 0.12, dur = 0.7): void {
 }
 const vary = (x: number, k = 0.06) => x * (1 + (Math.random() - 0.5) * k);
 
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+/** Une note de plus en plus haute à chaque geste enchaîné. */
+export function chime(n: number): void {
+  if (muted || !ctx || ctx.state !== 'running' || vol.sfx <= 0) return;
+  const f = SCALE[Math.min(SCALE.length - 1, Math.max(0, n))];
+  kalimba(f, 0, 0.1, 0.6);
+  note(f * 2, 0.05, 0.3, 0.03, { wet: 0.6 });
+}
 export function play(kind: Kind): void {
   if (muted || !ctx || ctx.state !== 'running' || vol.sfx <= 0) return;
   try {

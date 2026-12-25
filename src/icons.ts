@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { FAMILIES, SPECIES } from './data';
 import { buildPlant, buildPot, POT_TOP } from './plants3d';
+import { OBJECTS } from './objects';
 import { finish } from './styles';
 
 const INK = '#3b2a20';
@@ -137,10 +138,13 @@ const isShot = (key: string) => /^[pq]\d+$/.test(key);
 /** En attendant son portrait, une espèce porte le dessin de sa famille. */
 const standIn = (key: string) => OF[FAMILIES[SPECIES[Number(key.slice(1))].family].icon.replace('️', '')] ?? 'sprout';
 
-/** Remplit une pastille : le portrait s'il est prêt, sinon le dessin au trait. */
-function fill(el: HTMLElement, key: string): void {
+/** Là où un objet se montre en grand, c'est sa photo en 3D ; dans une ligne de texte, le dessin au trait reste plus net. */
+const LARGE = '.ob, .ico, .tile > span, .land > span, .fam > span, .big, .newspot, .tool, .toolghost, .sh-head h2 > i';
+
+/** Remplit une pastille : le portrait ou l'objet photographié s'il est prêt, sinon le dessin au trait. */
+function fill(el: HTMLElement, key: string, parent: Element | null = el.parentElement): void {
   const text = el.dataset.t ?? '';
-  const shot = shots.get(key);
+  const shot = shots.get(isShot(key) ? key : OBJECTS[key] && parent?.closest(LARGE) ? 'o' + key : '');
   if (shot) {
     const c = document.createElement('canvas');
     c.width = shot.width;
@@ -171,7 +175,7 @@ function swap(node: Text): void {
     el.className = isShot(key) ? 'ic pl' : 'ic';
     el.dataset.k = key;
     el.dataset.t = m[0];
-    fill(el, key);
+    fill(el, key, parent);
     frag.append(el);
     last = m.index + m[0].length;
   }
@@ -192,7 +196,7 @@ function sweep(root: Node): void {
 /** Rend une petite scène à part et écrit ses pixels (RGBA linéaire prémultiplié, de bas en haut) dans `out`. */
 export type Snap = (scene: THREE.Scene, cam: THREE.Camera, rt: THREE.WebGLRenderTarget, out: Uint8Array) => void;
 
-const SIZE = 144;
+const SIZE = 176;
 const toSrgb = new Uint8Array(256);
 for (let i = 0; i < 256; i++) { const c = i / 255; toSrgb[i] = Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); }
 
@@ -212,18 +216,13 @@ function portraits(snap: Snap): void {
   const box = new THREE.Box3();
   const mid = new THREE.Vector3();
   const dim = new THREE.Vector3();
-  const one = (i: number, bare: boolean) => {
-    const g = new THREE.Group();
-    if (!bare) g.add(buildPot());
-    const plant = buildPlant(SPECIES[i], 4, 1, 0);
-    plant.position.y = bare ? 0 : POT_TOP;
-    g.add(plant);
+  const one = (key: string, g: THREE.Group) => {
     finish(g);
     scene.add(g);
     box.setFromObject(g);
     box.getCenter(mid);
     box.getSize(dim);
-    const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.12;
+    const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * (key[0] === 'o' ? 1.27 : 1.12);
     const d = r / Math.tan((cam.fov * Math.PI) / 360);
     cam.position.set(mid.x + d * 0.35, mid.y + d * 0.32, mid.z + d * 0.88);
     cam.lookAt(mid);
@@ -247,15 +246,32 @@ function portraits(snap: Snap): void {
       }
     }
     ctx.putImageData(img, 0, 0);
-    shots.set((bare ? 'q' : 'p') + i, canvas);
+    shots.set(key, inked(canvas, key[0] === 'o' ? 4 : 2));
   };
+  const species = (i: number, bare: boolean) => {
+    const g = new THREE.Group();
+    if (!bare) g.add(buildPot());
+    const plant = buildPlant(SPECIES[i], 4, 1, 0);
+    plant.position.y = bare ? 0 : POT_TOP;
+    g.add(plant);
+    one((bare ? 'q' : 'p') + i, g);
+  };
+  // Les objets d'abord : l'interface les montre dès les premières secondes.
+  const things = Object.keys(OBJECTS);
   let i = 0;
   const step = () => {
     try {
       const until = performance.now() + 8;
-      while (i < SPECIES.length && performance.now() < until) {
-        one(i, false);
-        one(i, true);
+      while (things.length && performance.now() < until) {
+        const k = things.shift()!, g = new THREE.Group();
+        g.add(...OBJECTS[k]());
+        one('o' + k, g);
+        document.querySelectorAll<HTMLElement>(`.ic[data-k="${k}"]:not([data-ok])`).forEach((el) => fill(el, k));
+        waiting.filter((w) => w.key === k).forEach((w) => w.done());
+      }
+      while (!things.length && i < SPECIES.length && performance.now() < until) {
+        species(i, false);
+        species(i, true);
         document.querySelectorAll<HTMLElement>(`.ic[data-k="p${i}"]:not([data-ok])`).forEach((el) => fill(el, 'p' + i));
         i++;
       }
@@ -264,7 +280,7 @@ function portraits(snap: Snap): void {
       rt.dispose();
       return;
     }
-    if (i < SPECIES.length) setTimeout(step, 60);
+    if (i < SPECIES.length) setTimeout(step, things.length ? 16 : 60);
     else {
       rt.dispose();
       // Dernier passage : une pastille créée pendant le rendu peut avoir gardé le dessin d'attente.
@@ -273,7 +289,34 @@ function portraits(snap: Snap): void {
       setTimeout(sweep, 1500);
     }
   };
-  setTimeout(step, 400);
+  setTimeout(step, 120);
+}
+
+/** Cerne une photo d'un trait d'encre, comme une vignette découpée dans une planche. */
+function inked(src: HTMLCanvasElement, w: number): HTMLCanvasElement {
+  const ink = document.createElement('canvas'), out = document.createElement('canvas');
+  ink.width = out.width = src.width;
+  ink.height = out.height = src.height;
+  const a = ink.getContext('2d'), b = out.getContext('2d');
+  if (!a || !b) return src;
+  a.drawImage(src, 0, 0);
+  a.globalCompositeOperation = 'source-in';
+  a.fillStyle = '#2b2118';
+  a.fillRect(0, 0, ink.width, ink.height);
+  for (let k = 0; k < 14; k++) b.drawImage(ink, Math.cos((k / 14) * Math.PI * 2) * w, Math.sin((k / 14) * Math.PI * 2) * w);
+  b.drawImage(src, 0, 0);
+  return out;
+}
+
+const waiting: { key: string; done: () => void }[] = [];
+/** La photo d'un objet sur un canevas neuf. Si elle n'est pas prête, le canevas se remplira tout seul. */
+export function objectPic(key: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = SIZE;
+  const draw = () => { const shot = shots.get('o' + key); if (shot) c.getContext('2d')?.drawImage(shot, 0, 0); };
+  if (shots.has('o' + key)) draw();
+  else waiting.push({ key, done: draw });
+  return c;
 }
 
 let SNAP: Snap | null = null;
@@ -294,6 +337,22 @@ export function photo(obj: THREE.Object3D, size = 240): HTMLCanvasElement | null
   cam.lookAt(mid);
   const c = develop(scene, cam, size, size);
   scene.remove(obj);
+  return c;
+}
+
+const big = new Map<string, HTMLCanvasElement>();
+/** Un objet en très grand, pour qu'on le prenne en main. Gardé après le premier tirage. */
+export function bigPic(key: string): HTMLCanvasElement {
+  let c = big.get(key);
+  if (c) return c;
+  const g = new THREE.Group();
+  g.add(...OBJECTS[key]());
+  g.rotation.y = Math.PI + 0.45;
+  finish(g);
+  const shot = photo(g, 520);
+  if (!shot) return objectPic(key);
+  c = inked(shot, 7);
+  big.set(key, c);
   return c;
 }
 

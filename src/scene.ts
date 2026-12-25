@@ -242,8 +242,7 @@ export class Scene3D {
     this.w = Math.max(1, rect.width);
     this.h = Math.max(1, rect.height);
     this.renderer.setSize(this.w, this.h, false);
-    this.setView(-1);
-    this.look = { ...this.aim };
+    if (this.near0 < 0) { this.setView(-1); this.look = { ...this.aim }; }
     this.applyView();
   }
 
@@ -256,7 +255,7 @@ export class Scene3D {
 
   /** Déplace la vue du doigt : le décor suit exactement, un écran de large vaut le champ de vision. */
   panBy(dx: number, dy: number, edge = false): void {
-    const k = ((2 * HALF_FOV) / this.aim.zoom / this.w) * 1.35;
+    const k = ((2 * HALF_FOV) / this.aim.zoom / this.rest / this.w) * 1.35;
     // Début d'un geste : on retient le coin d'où l'on part.
     if (this.now - this.pannedAt > 0.25) this.panStart = Math.round(this.aim.yaw / STEP) * STEP;
     this.aim.yaw -= dx * k * (edge ? 1.6 : 1);
@@ -276,7 +275,7 @@ export class Scene3D {
   /** Double-touche : on se tourne vers l'endroit touché et on s'en approche, ou on revient en arrière. */
   toggleZoom(sx: number, sy: number): void {
     if (this.zoomed) { this.setView(-1); return; }
-    const t = Math.tan(HALF_FOV) / this.aim.zoom;
+    const t = Math.tan(HALF_FOV) / this.aim.zoom / this.rest;
     this.aim.yaw += Math.atan(((sx / this.w) * 2 - 1) * t);
     this.aim.pitch = Math.max(-0.3, Math.min(0.5, this.aim.pitch + Math.atan((1 - (sy / this.h) * 2) * t * (this.h / this.w)) * 0.7));
     this.aim.zoom = 1.9;
@@ -299,6 +298,9 @@ export class Scene3D {
 
   /** Tourne la vue vers un cap, en degrés, sans changer d'endroit. */
   face(deg: number): void { this.walk(0, deg); }
+
+  /** Tourne la vue d'un angle, jusqu'au coin le plus proche. */
+  turn(by: number): void { this.aim.yaw = Math.round((this.look.yaw + by) / STEP) * STEP; this.aim.zoom = 1; this.aim.pitch = this.theme.fp.pitch; this.pannedAt = this.now; }
 
   /** Passe la porte : on marche jusqu'à l'autre endroit, tourné vers `deg`. */
   walk(spot: number, deg: number): void {
@@ -326,11 +328,20 @@ export class Scene3D {
     return this.aim.zoom > 1.15;
   }
 
+  /** Cadrage d'un coin : on se rapproche tant que son premier rang de pots n'est pas installé. */
+  private rest = 1.25;
+  private tiers: boolean[] = [];
+  private restFor(yaw: number): number {
+    if (this.spot) return 1.18;
+    const k = ((Math.round(yaw / STEP) % 8) + 8) % 8;
+    return k % 2 ? 1.08 : this.tiers[k / 2] ? 1 : 1.36;
+  }
+
   private applyView(): void {
     const c = this.camera, l = this.look;
     c.aspect = this.w / this.h;
     c.fov = Math.min(100, (2 * Math.atan(Math.tan(HALF_FOV) / c.aspect) * 180) / Math.PI);
-    c.zoom = l.zoom;
+    c.zoom = l.zoom * this.rest;
     c.rotation.set(l.pitch, -l.yaw, 0);
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
@@ -338,6 +349,7 @@ export class Scene3D {
 
   /** Aligne le décor sur l'état du jeu. Ne reconstruit un modèle que si son aspect change. */
   sync(s: State): void {
+    this.tiers = s.tiers ?? [];
     for (const d of this.doors) d.visible = !s.zonesOpen[GARDEN_INDEX];
     for (const b of this.beds) b.visible = b.userData.ext ? (s.gardenExt ?? 0) >= b.userData.ext : (s.gardenExt ?? 0) < b.userData.plot;
     for (const k of Object.keys(this.gear)) this.gear[k].visible = !!s.upgrades[k as keyof State['upgrades']];
@@ -395,7 +407,8 @@ export class Scene3D {
           v.root.add(v.plant);
           if (Math.floor(+v.key.split('|')[1]) !== st) v.pop = 1;
         }
-        v.plant!.position.y = POT_TOP * scale;
+        if (v.plant!.userData.rest === undefined) v.plant!.position.y = POT_TOP * scale;
+        v.plant!.userData.rest = POT_TOP * scale;
         v.plant!.userData.grow = [1, 1.1, 1.2][(sp.size ?? 1) - 1];
       } else if (v.plant) {
         v.root.remove(v.plant);
@@ -426,17 +439,51 @@ export class Scene3D {
     this.slots[i].pop = 1;
   }
 
+  /** S'approche d'un pot (-1 pour reculer) : la plante remplit l'écran, le reste de la serre recule derrière elle. */
+  focus(i: number): void {
+    if (i < 0 && this.near0 >= 0) { this.near0 = -1; this.carried = null; this.aim = { ...this.kept }; this.pannedAt = this.now; }
+    else if (i >= 0) { if (this.near0 < 0) this.kept = { ...this.aim, zoom: 1 }; this.near0 = i; }
+  }
+  get focused(): number { return this.near0; }
+  private near0 = -1;
+  private backAt = -9;
+  private kept = { yaw: 0, pitch: 0, zoom: 1 };
+  /** Où se placer et où regarder pour voir le pot `i` de près, un peu au-dessus du plateau d'outils. */
+  private closeUp(i: number): { at: THREE.Vector3; yaw: number; pitch: number } {
+    const v = this.slots[i], [sx, , sz] = this.theme.fp.spots[this.spot], b = v.base;
+    const k = v.pot?.scale.x ?? 1, d = 1.72 + (k - 1) * 1.6, dx = sx - b.x, dz = sz - b.z, n = Math.hypot(dx, dz) || 1;
+    const at = new THREE.Vector3(b.x + (dx / n) * d, b.y + 1.05 * k, b.z + (dz / n) * d);
+    return { at, yaw: this.near(Math.atan2(b.x - at.x, -(b.z - at.z))), pitch: Math.atan2(b.y + 0.28 * k - at.y, d) };
+  }
+
+  /** Plante cueillie du doigt : elle quitte son pot et suit, à la distance où on la voyait. Null pour la reposer. */
+  carry(i: number, sx: number, sy: number): void { this.carried = { i, x: sx, y: sy }; }
+  uncarry(): void { this.carried = null; }
+  private carried: { i: number; x: number; y: number } | null = null;
+
+  /** Angle à tourner pour faire face à un point du décor, en radians : positif vers la droite. */
+  bearing(p: { slot?: number; hot?: number }): number {
+    const h = p.hot !== undefined ? this.theme.fp.hot[p.hot] : null, b = h ? v3(h.at) : this.slots[p.slot ?? 0].base, [sx, , sz] = this.theme.fp.spots[this.spot];
+    const d = Math.atan2(b.x - sx, -(b.z - sz)) - this.look.yaw;
+    return d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+  }
+
   render(t: number, dt: number): void {
     const k = Math.min(1, dt * 7);
     this.now = t;
     const l = this.look, a = this.aim;
     // Doigt levé, la vue se cale en douceur face au coin le plus proche.
-    if (t - this.pannedAt > 0.3 && !this.zoomed && this.lifted < 0) a.yaw = Math.round(a.yaw / STEP) * STEP;
+    if (this.near0 < 0 && t - this.pannedAt > 0.3 && !this.zoomed && this.lifted < 0) a.yaw = Math.round(a.yaw / STEP) * STEP;
     // On marche en douceur jusqu'à l'endroit choisi (serre ou jardin).
-    const [px, , pz] = this.theme.fp.spots[this.spot];
-    const cp = this.camera.position, far = Math.abs(cp.x - px) + Math.abs(cp.z - pz) > 0.002;
-    if (far) { cp.x += (px - cp.x) * Math.min(1, dt * 3.2); cp.z += (pz - cp.z) * Math.min(1, dt * 3.2); }
-    if (far || Math.abs(l.yaw - a.yaw) + Math.abs(l.pitch - a.pitch) + Math.abs(l.zoom - a.zoom) > 0.0005) {
+    let [px, , pz] = this.theme.fp.spots[this.spot], py = this.theme.fp.eye, pace = 3.2;
+    if (this.near0 >= 0) { const c = this.closeUp(this.near0); [px, py, pz] = [c.at.x, c.at.y, c.at.z]; a.yaw = c.yaw; a.pitch = c.pitch; a.zoom = 1; this.pannedAt = t; }
+    if (this.near0 >= 0 || t - this.backAt < 1) pace = 6;
+    if (this.near0 >= 0) this.backAt = t;
+    const cp = this.camera.position, far = Math.abs(cp.x - px) + Math.abs(cp.y - py) + Math.abs(cp.z - pz) > 0.002;
+    if (far) { const q = Math.min(1, dt * pace); cp.x += (px - cp.x) * q; cp.y += (py - cp.y) * q; cp.z += (pz - cp.z) * q; }
+    const want = this.near0 >= 0 ? 1 : this.restFor(a.yaw), drift = Math.abs(want - this.rest) > 0.002;
+    if (drift) this.rest += (want - this.rest) * Math.min(1, dt * 5);
+    if (drift || far || Math.abs(l.yaw - a.yaw) + Math.abs(l.pitch - a.pitch) + Math.abs(l.zoom - a.zoom) > 0.0005) {
       l.yaw += (a.yaw - l.yaw) * k; l.pitch += (a.pitch - l.pitch) * k; l.zoom += (a.zoom - l.zoom) * k;
       this.applyView();
     }
@@ -450,6 +497,13 @@ export class Scene3D {
         sv.plant.scale.setScalar(((sv.plant.userData.base as number) ?? 1.25) * grow);
         sv.plant.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.035;
         sv.plant.rotation.x = Math.cos(t * 1.1 + i * 0.9) * 0.025;
+        const held = this.carried?.i === i ? this.carried : null, rest = (sv.plant.userData.rest as number) ?? POT_TOP;
+        if (held) {
+          const o = sv.base, d = new THREE.Vector3((held.x / this.w) * 2 - 1, -(held.y / this.h) * 2 + 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+          const far = this.camera.position.distanceTo(o) * 0.92, q = this.camera.position.clone().addScaledVector(d, far).sub(o).applyAxisAngle(new THREE.Vector3(0, 1, 0), -sv.root.rotation.y);
+          q.y -= 0.35;
+          sv.plant.position.lerp(q, Math.min(1, dt * 18));
+        } else if (Math.abs(sv.plant.position.y - rest) + Math.abs(sv.plant.position.x) + Math.abs(sv.plant.position.z) > 0.002) sv.plant.position.lerp(new THREE.Vector3(0, rest, 0), Math.min(1, dt * 10));
       }
       if (sv.marker.visible) sv.marker.scale.setScalar(1 + Math.sin(t * 2.2 + i) * 0.06);
     });
