@@ -563,7 +563,10 @@ export class Scene3D {
     if (this.fanBlades) this.fanBlades.rotation.z = t * 9;
     this.shows.forEach((sv, n) => { if (sv.plant) sv.plant.rotation.z = Math.sin(t * 1.1 + n) * 0.03; });
     this.outline.render(this.scene, this.camera);
+    // La loupe recopie l'image tout de suite après le dessin : c'est le seul moment où elle est lisible.
+    this.shot?.(this.canvas);
   }
+  shot: ((canvas: HTMLCanvasElement) => void) | null = null;
 
   /** Règle l'éclairage sur l'heure : 1 en plein jour, 0 en pleine nuit, avec une lumière dorée entre les deux. */
   setDaylight(k: number): void {

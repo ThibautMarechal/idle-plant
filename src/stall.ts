@@ -9,11 +9,13 @@ import { buildPerson, carry, passerby, stride } from './people';
 import { ball, box, cloud, css, cyl, jar, painted, tree } from './props';
 import { shade } from './sculpt';
 import type { Harvest } from './sim';
+import { grants } from './knowledge';
+import type { Wish } from './knowledge';
 
 interface Item { h: Harvest; root: THREE.Group; home: THREE.Vector3; sold: boolean }
 interface Client {
   seat: number;
-  wish: Family | null;
+  wish: Family | Wish | null;
   patience: number;
   max: number;
   /** 'in' il arrive, 'wait' il attend, 'happy' il repart servi, 'angry' il repart déçu. */
@@ -49,10 +51,12 @@ export class Stall {
   target = -1;
   onChange: () => void = () => {};
   /** Encaisse une vente et rend son montant. */
-  onSale: (h: Harvest, match: boolean, patience: number, combo: number) => number = () => 0;
-  onEvent: (kind: 'sale' | 'great' | 'refuse' | 'leave' | 'arrive', gain?: number) => void = () => {};
+  onSale: (h: Harvest, wish: Family | Wish | null, patience: number, combo: number) => number = () => 0;
+  onEvent: (kind: 'sale' | 'great' | 'refuse' | 'leave' | 'arrive', gain?: number, wish?: Family | Wish | null, sp?: string) => void = () => {};
   onEnd: () => void = () => {};
-  wishOf: (left: Harvest[]) => Family | null = () => null;
+  wishOf: (left: Harvest[]) => Family | Wish | null = () => null;
+  /** Le joueur en sait-il assez sur cette plante pour reconnaître qu'elle convient ? */
+  sureOf: (w: Wish, sp: string) => boolean = () => true;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private outline: OutlineEffect | null = null;
@@ -218,8 +222,10 @@ export class Stall {
     finish(root);
     this.world.add(root);
     const left = this.items.filter((i) => !i.sold).map((i) => i.h);
-    const max = Math.max(9, 17 - this.count * 0.8);
-    this.clients.push({ seat, wish: this.wishOf(left), patience: max, max, state: 'in', root, x: SEATS[seat], shake: 0, hop: 0, dir });
+    const hurry = Math.max(11, 17 - this.count * 0.8);
+    // Une description se lit et se réfléchit : on laisse plus de temps.
+    const wish = this.wishOf(left), max = wish && typeof wish === 'object' ? hurry * 2.2 : hurry;
+    this.clients.push({ seat, wish, patience: max, max, state: 'in', root, x: SEATS[seat], shake: 0, hop: 0, dir });
     this.count++;
     this.queue--;
   }
@@ -232,11 +238,11 @@ export class Stall {
   }
 
   /** Une bulle par client qui attend : où l'afficher, son envie, sa patience. */
-  bubbles(): { seat: number; x: number; y: number; wish: Family | null; left: number; aim: boolean; fit: boolean }[] {
+  bubbles(): { seat: number; x: number; y: number; wish: Family | Wish | null; left: number; aim: boolean; fit: boolean }[] {
     const held = this.items[this.held];
     return this.clients.filter((c) => c.state === 'wait').map((c) => {
       const s = this.screen(new THREE.Vector3(c.root.position.x, 2.12, c.root.position.z));
-      return { seat: c.seat, ...s, wish: c.wish, left: c.patience / c.max, aim: c.seat === this.target, fit: !!held && this.fits(c, held) };
+      return { seat: c.seat, ...s, wish: c.wish, left: c.patience / c.max, aim: c.seat === this.target, fit: !!held && this.fits(c, held) && (typeof c.wish !== 'object' || !c.wish || this.sureOf(c.wish, held.h.sp)) };
     });
   }
   /** Espèce de la plante tenue du doigt. */
@@ -251,7 +257,7 @@ export class Stall {
   }
 
   private fits(c: Client, it: Item): boolean {
-    return !c.wish || SPECIES_BY_ID[it.h.sp].family === c.wish;
+    return !c.wish || (typeof c.wish === 'object' ? grants(c.wish, it.h.sp) : SPECIES_BY_ID[it.h.sp].family === c.wish);
   }
 
   // ---------- gestes ----------
@@ -302,7 +308,7 @@ export class Stall {
     this.held = this.target = -1;
     if (it && c && !this.ended) {
       if (this.fits(c, it)) {
-        const gain = this.onSale(it.h, !!c.wish, c.patience / c.max, this.combo);
+        const gain = this.onSale(it.h, c.wish, c.patience / c.max, this.combo);
         it.sold = true;
         this.earned += gain;
         this.served++;
@@ -314,11 +320,11 @@ export class Stall {
         carry(c.root);
         it.root.position.set(0, 0.52, 0.36);
         it.root.scale.setScalar(0.75);
-        this.onEvent(c.wish && c.patience / c.max > 0.5 ? 'great' : 'sale', gain);
+        this.onEvent(c.wish && c.patience / c.max > 0.5 ? 'great' : 'sale', gain, c.wish, it.h.sp);
       } else {
         c.shake = 1;
         c.patience -= c.max * 0.2;
-        this.onEvent('refuse');
+        this.onEvent('refuse', 0, c.wish, it.h.sp);
       }
     }
     this.onChange();

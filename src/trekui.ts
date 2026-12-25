@@ -2,6 +2,8 @@
 import { BIOMES, FAMILIES, LAND_BIOMES, rarityRank, SPECIES_BY_ID } from './data';
 import type { Comic } from './comic';
 import * as journey from './journey';
+import { known } from './knowledge';
+import type { Learn } from './learn';
 import { Pick, PICK_OF, PICK_TEXT } from './pick';
 import { Planet } from './planet';
 import type { Scene3D } from './scene';
@@ -18,6 +20,7 @@ interface Host {
   refresh: () => void;
   packet: (got: { id: string; isNew: boolean }[], title: string) => void;
   comic: () => Comic;
+  learn: () => Learn;
 }
 const needle = (c: string) => `<svg viewBox="0 0 12 28" width="11" height="26"><path d="M6 1L10 14H2z" fill="${c}" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><path d="M2 14h8L6 27z" fill="#fdfaf2" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><circle cx="6" cy="14" r="1.6" fill="#3b2a20"/></svg>`;
 
@@ -33,6 +36,10 @@ export class TrekUI {
     this.pick = new Pick($('pkc') as HTMLCanvasElement);
     // Chaque famille se cueille d'un geste différent, plus exigeant quand la plante est rare.
     this.trek.onPick = (id) => {
+      // Une plante dont on ignore d'où elle vient n'a pas d'étiquette : il faut d'abord la reconnaître.
+      if (!known(this.on.state(), id, 'milieu')) this.on.learn().identify(id, () => gather(id)); else gather(id);
+    };
+    const gather = (id: string) => {
       const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
       $('pick').className = 'on';
       $('pk-title').innerHTML = `${esc(sp.name)}<small>${PICK_TEXT[kind].title}</small>`;
@@ -155,8 +162,8 @@ export class TrekUI {
       px(lab, Math.max(100, Math.min($('trek').clientWidth - 100, at.x)), at.y);
     } else if (r && t.near >= 0) {
       const sp = SPECIES_BY_ID[t.nearId];
-      html = t.nearHidden ? '<b>Un fourré…</b>' : `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}${this.on.state().disc[sp.id]?.seen ? '' : '<i>NOUVEAU</i>'}`;
-      hint = t.picking ? '' : t.nearHidden ? 'Frotte le fourré du doigt pour écarter ses branches.' : t.full ? 'Ton panier est plein : rentre à la serre.' : 'Touche la plante pour la cueillir.';
+      html = t.nearHidden ? '<b>Un fourré…</b>' : known(this.on.state(), sp.id, 'milieu') ? `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}` : `<b>🔍 Plante inconnue</b>${rarTag(sp)}`;
+      hint = t.picking ? '' : t.nearHidden ? 'Frotte le fourré du doigt pour écarter ses branches.' : t.full ? 'Ton panier est plein : rentre à la serre.' : known(this.on.state(), sp.id, 'milieu') ? 'Touche la plante pour la cueillir.' : 'Touche la plante pour l\'examiner.';
       px(lab, r.x, r.y);
     } else if (t.full) hint = 'Ton panier est plein : rentre à la serre.';
     if (t.lost) hint = 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.';

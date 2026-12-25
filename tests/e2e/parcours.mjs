@@ -72,6 +72,29 @@ const scenarios = {
     await touch('touchEnd');
     await until(page, (c) => grainier.state.coins > c && !grainier.state.slots[10].plant, coins);
   },
+  async 'apprendre : la loupe, la bonne réponse, puis la plante inconnue'({ page, context }) {
+    await readComic(page);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await page.evaluate(() => { const g = grainier, d = g.sim.discOf(g.state, 'capucine'); d.seen = d.bloomed = true; g.sim.plantSeed(Object.assign(g.state, { seeds: { capucine: 1 } }), 10, 'capucine'); Object.assign(g.state.slots[10].plant, { prog: 1, water: 1 }); g.ui.open('harvest', 10); });
+    await until(page, () => document.querySelector('#care [data-tool=loupe]'));
+    await page.waitForTimeout(900);
+    const from = await page.evaluate(() => { const b = document.querySelector('#care [data-tool=loupe]').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    // Un simple toucher suffit : la loupe va se poser toute seule sur la feuille.
+    await touch('touchStart', ...from);
+    await touch('touchEnd');
+    await until(page, () => document.querySelector('#learn.on .ln-opts button'));
+    await page.evaluate(() => [...document.querySelectorAll('#learn .ln-opts button')].find((b) => b.textContent.includes('Au milieu')).click());
+    await until(page, () => grainier.state.know?.capucine === 1);
+    await page.evaluate(() => { document.querySelector('#learn [data-learn=close]').click(); });
+    await until(page, () => !document.querySelector('#learn.on'));
+    await page.evaluate(() => { grainier.ui.close(); grainier.ui.learn.identify('muguet', () => { window.picked = true; }); });
+    await until(page, () => document.querySelectorAll('#learn .ln-who').length === 3);
+    await page.evaluate(() => document.querySelector('#learn [data-learn="who:muguet"]').click());
+    await until(page, () => grainier.state.know?.muguet === 4);
+    await page.evaluate(() => document.querySelector('#learn [data-learn=close]').click());
+    await until(page, () => window.picked);
+  },
   async 'chaque panneau s\'ouvre et tient dans l\'écran'({ page }) {
     await readComic(page);
     await page.evaluate(() => { for (const id of grainier.ids) Object.assign(grainier.sim.discOf(grainier.state, id), { seen: true, bloomed: true, bestQ: 80 }); grainier.state.coins = 1e6; });

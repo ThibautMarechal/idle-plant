@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { BOTANY } from '../src/botany';
+import { SPECIES } from '../src/data';
+import * as k from '../src/knowledge';
+import * as sim from '../src/sim';
+
+const seq = (n: number) => () => { n = (n * 48271 + 11) % 2147483647; return (n % 100003) / 100003; };
+
+describe('savoir', () => {
+  it('chaque espèce a sa fiche, et des phrases qui tiennent dans une planche', () => {
+    for (const sp of SPECIES) {
+      const b = BOTANY[sp.id];
+      expect(b, sp.id).toBeTruthy();
+      for (const t of [b.leafText, b.flowerText, b.wild, b.useText]) { expect(t.length, `${sp.id} : ${t}`).toBeGreaterThan(10); expect(t.length, `${sp.id} : ${t}`).toBeLessThan(165); expect(t.endsWith('.'), t).toBe(true); }
+    }
+    expect(Object.keys(BOTANY).length).toBe(SPECIES.length);
+  });
+  it('la loupe pose toujours une question à réponse unique', () => {
+    const rng = seq(5);
+    for (const sp of SPECIES) for (const m of ['feuille', 'fleur'] as const) for (let i = 0; i < 6; i++) {
+      const q = k.lookAt(sp.id, m, rng);
+      expect(q.options.length, `${sp.id} ${q.ask}`).toBeGreaterThan(1);
+      expect(new Set(q.options).size).toBe(q.options.length);
+      expect(q.options[q.right], `${sp.id} ${q.ask}`).toBeTruthy();
+    }
+  });
+  it('en expédition, les trois suspects se distinguent', () => {
+    const rng = seq(9);
+    for (const sp of SPECIES) { const l = k.suspects(sp.id, rng); expect(new Set(l).size).toBe(3); expect(l).toContain(sp.id); }
+  });
+  it('chaque envie de client a au moins deux réponses, et toute plante répond à une envie', () => {
+    for (const w of k.WISHES) expect(SPECIES.filter((sp) => k.grants(w, sp.id)).length, w.id).toBeGreaterThan(1);
+    for (const sp of SPECIES) expect(k.WISHES.some((w) => k.grants(w, sp.id)), sp.id).toBe(true);
+  });
+  it('chaque notion s\'apprend quelque part', () => {
+    for (const n of k.NOTIONS) expect(SPECIES.some((sp) => k.notionsOf(sp.id, n.of).includes(n)), n.id).toBe(true);
+  });
+  it('noter une découverte paie une fois, et une page complète rend des graines', () => {
+    const s = sim.newState(0), c = s.coins;
+    const a = k.learn(s, 'basilic', 'feuille');
+    expect(a.fresh && a.coins > 0 && !!a.notion).toBe(true);
+    expect(s.coins).toBe(c + a.coins);
+    expect(k.learn(s, 'basilic', 'feuille').fresh).toBe(false);
+    const seeds = s.seeds.basilic ?? 0, before = sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 });
+    k.learn(s, 'basilic', 'fleur'); k.learn(s, 'basilic', 'milieu');
+    expect(k.learn(s, 'basilic', 'usage').full).toBe(true);
+    expect(s.seeds.basilic).toBe(seeds + 2);
+    expect(sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 })).toBeGreaterThan(before);
+  });
+});

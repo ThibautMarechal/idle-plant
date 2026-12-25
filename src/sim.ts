@@ -1,5 +1,7 @@
 import type { Journey } from './journey';
 import type { Nursery, Quiz, Root } from './extras';
+import { grants, knowMult, totals, WISH_BY_ID, wishFor } from './knowledge';
+import type { Wish } from './knowledge';
 import { REGULARS, REGULAR_IDS } from './story';
 import { TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_PRICE, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
@@ -16,7 +18,8 @@ export interface PotDesign { size: number; glaze: number; pat: number; prof?: nu
 /** `pd` absent : petit pot de base en terre cuite. */
 /** `soil` absent : terreau universel. */
 export interface Slot { pot: boolean; pd?: PotDesign; plant: Plant | null; soil?: SoilId }
-export interface Order { who: string; family: Family; minQ: number; coins: number; clay: number; left: number }
+/** `wish` : le client décrit ce qu'il cherche (clé de WISHES) au lieu de nommer une famille. */
+export interface Order { who: string; family: Family; minQ: number; coins: number; clay: number; left: number; wish?: string }
 export interface Harvest { sp: string; q: number; vr: number }
 export interface MarketLine { p: number; hist: number[]; drift: number; driftLeft: number }
 export interface NewsItem { t: number; family: Family; dir: 1 | -1; text: string }
@@ -96,6 +99,9 @@ export interface State {
   nursery?: Nursery;
   alerts?: Partial<Record<Family, 1 | 2>>;
   quiz?: Quiz;
+  /** Ce que le joueur sait de chaque espèce (bits de knowledge.ts), et les leçons déjà apprises. */
+  know?: Record<string, number>;
+  notions?: string[];
   /** Papillons apprivoisés, et combien de fois. */
   moths?: Record<string, number>;
   /** Transmission de la serre : combien de fois, racines gagnées en tout, à placer, et placées. */
@@ -307,7 +313,7 @@ export function root(s: State, k: Root): number {
 }
 export function saleValue(s: State, h: Harvest): number {
   const sp = SPECIES_BY_ID[h.sp];
-  return Math.max(1, Math.round(sp.value * qualityMult(h.q) * VARIANT_MULT[h.vr ?? 0] * (1 + 0.08 * root(s, 'nom')) * s.market[sp.family].p));
+  return Math.max(1, Math.round(sp.value * qualityMult(h.q) * VARIANT_MULT[h.vr ?? 0] * (1 + 0.08 * root(s, 'nom')) * knowMult(s, h.sp) * s.market[sp.family].p));
 }
 
 export function potPrice(s: State): number {
@@ -548,11 +554,14 @@ function makeOrder(s: State, rng: Rng): Order | null {
   const family = from[Math.floor(rng() * from.length)];
   const hard = rng() < 0.35;
   const n = collection(s).bloomed;
+  // Dès qu'on connaît quelques plantes, on nous décrit ce qu'on cherche : à nous de savoir laquelle c'est.
+  const wish = n >= 5 && rng() < 0.6 ? wishFor(SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && (!liked.length || liked.includes(sp.family))).map((sp) => sp.id), rng) : null;
   return {
+    ...(wish ? { wish: wish.id } : {}),
     who: regular && liked.length ? regular[0].toUpperCase() + regular.slice(1) : CLIENTS[Math.floor(rng() * CLIENTS.length)],
     family,
     minQ: hard ? 85 : 60,
-    coins: Math.round((30 + n * 6) * (hard ? 2 : 1)),
+    coins: Math.round((30 + n * 6) * (hard ? 2 : 1) * (wish ? 1.4 : 1)),
     clay: hard ? 5 : 3,
     left: ORDER_TIME,
   };
@@ -755,7 +764,9 @@ export function takeCutting(s: State, i: number, score: number): number {
   return n;
 }
 export function orderFits(s: State, p: Plant | null): boolean {
-  return !!s.order && !!p && p.prog >= 1 && SPECIES_BY_ID[p.sp].family === s.order.family && p.q >= s.order.minQ;
+  if (!s.order || !p || p.prog < 1 || p.q < s.order.minQ) return false;
+  const w = s.order.wish ? WISH_BY_ID[s.order.wish] : undefined;
+  return w ? grants(w, p.sp) : SPECIES_BY_ID[p.sp].family === s.order.family;
 }
 /** Livre la plante en fleur au client : prix de vente, prime et argile. */
 export function deliver(s: State, i: number): number {
@@ -1291,22 +1302,25 @@ export function sellStock(s: State, k: number): number {
  * L'étal du fleuriste : l'envie du prochain client. Le plus souvent une famille qu'on a en réserve,
  * parfois une famille au hasard (il faudra le laisser repartir), parfois un simple coup de cœur (`null`).
  */
-export function stallWish(left: Harvest[], rng: Rng = Math.random): Family | null {
+export function stallWish(left: Harvest[], rng: Rng = Math.random, seen = 0): Family | Wish | null {
   const r = rng();
-  if (r < 0.18 || !left.length) return null;
-  if (r < 0.32) return FAMILY_IDS[Math.floor(rng() * FAMILY_IDS.length)];
+  if (r < 0.12 || !left.length) return null;
+  // La plupart des clients ne connaissent pas les noms : ils racontent ce qu'ils cherchent.
+  if (seen >= 4 && rng() < 0.75) { const w = wishFor(left.map((h) => h.sp), rng); if (w) return w; }
+  if (r < 0.24) return FAMILY_IDS[Math.floor(rng() * FAMILY_IDS.length)];
   return SPECIES_BY_ID[left[Math.floor(rng() * left.length)].sp].family;
 }
 /** Ce que paie un client de l'étal, par rapport au cours : mieux s'il a ce qu'il voulait, vite, et à la suite d'autres clients ravis. */
-export function stallMult(match: boolean, patience: number, combo: number): number {
-  return (match ? 1.15 + 0.25 * clamp(patience, 0, 1) : 1.05 + 0.1 * clamp(patience, 0, 1)) + Math.min(0.3, combo * 0.1);
+/** Trouver la plante qu'un client ne sait pas nommer se paie mieux que tout. */
+export function stallMult(match: boolean, patience: number, combo: number, clever = false): number {
+  return (clever ? 1.4 + 0.2 * clamp(patience, 0, 1) : match ? 1.15 + 0.25 * clamp(patience, 0, 1) : 1.05 + 0.1 * clamp(patience, 0, 1)) + Math.min(0.3, combo * 0.1);
 }
 /** Vend à l'étal une plante de la réserve ; `mult` vient de `stallMult`. */
 export function stallSell(s: State, h: Harvest, mult: number): number {
   const k = s.stock.indexOf(h);
   if (k < 0) return 0;
   s.stock.splice(k, 1);
-  return sell(s, h, clamp(mult, 1, 1.7));
+  return sell(s, h, clamp(mult, 1, 1.9));
 }
 
 export function zoneIndexOfSlot(i: number): number {
@@ -1441,6 +1455,7 @@ export const QUESTS: Quest[] = [
   { id: 'open', text: 'Ouvre ton premier sachet de graines', reward: 10, done: (s) => s.stats.opened >= 1 },
   { id: 'plant', text: 'Sème une graine dans un pot', reward: 10, done: (s) => s.stats.planted >= 1 },
   { id: 'bloom1', text: 'Fais fleurir ta première plante', reward: 20, done: (s) => collection(s).bloomed >= 1 },
+  { id: 'look', text: 'Observe une plante à la loupe', reward: 20, done: (s) => totals(s).marks >= 1 },
   { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
   { id: 'move', text: 'Déplace un pot en le glissant', reward: 20, done: (s) => s.moved >= 1 },
   { id: 'trek1', text: 'Pars en expédition', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
@@ -1448,6 +1463,7 @@ export const QUESTS: Quest[] = [
   { id: 'craft', text: 'Façonne un pot à l\'atelier', reward: 30, done: (s) => s.stats.crafted >= 1 },
   { id: 'bloom3', text: 'Ajoute 3 espèces à l\'almanach', reward: 50, done: (s) => collection(s).bloomed >= 3 },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
+  { id: 'look8', text: 'Note 8 découvertes dans ton carnet', reward: 80, done: (s) => totals(s).marks >= 8 },
   { id: 'zone1', text: 'Aménage une nouvelle zone de la serre', reward: 60, done: (s) => s.zonesOpen.filter(Boolean).length >= 3 },
   { id: 'show', text: 'Expose une plante en fleur dans la vitrine', reward: 60, done: (s) => s.showcase.some(Boolean) },
   { id: 'paint', text: 'Peins un pot au pinceau', reward: 40, done: (s) => s.stats.painted >= 1 },
@@ -1461,6 +1477,7 @@ export const QUESTS: Quest[] = [
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].family === 'arbustes') },
   { id: 'clear2', text: 'Ravive l\'île du phare, dans le marais', reward: 250, done: (s) => !!s.journey?.read.w1 },
   { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
+  { id: 'page1', text: 'Complète la page d\'une plante', reward: 150, done: (s) => totals(s).full >= 1 },
   { id: 'gear', text: 'Installe un équipement dans la serre', reward: 100, done: (s) => Object.values(s.upgrades).some(Boolean) },
   { id: 'variant', text: 'Fais fleurir une variante rare', reward: 150, done: (s) => collection(s).variants >= 1 },
   { id: 'zone2', text: 'Aménage toute la serre', reward: 150, done: (s) => s.zonesOpen.slice(0, ZONES.length).every(Boolean) },
@@ -1473,6 +1490,7 @@ export const QUESTS: Quest[] = [
   { id: 'clear3', text: 'Ravive le jardin d\'Odile, au bout des dunes', reward: 500, done: (s) => !!s.journey?.read.w2 },
   { id: 'extra', text: 'Installe une suspension pour gagner un emplacement', reward: 150, done: (s) => !!s.extra?.some(Boolean) },
   { id: 'contest', text: 'Remporte un palier du concours de saison', reward: 120, done: (s) => (s.contest?.claimed ?? 0) >= 1 || (s.stats.contests ?? 0) >= 1 },
+  { id: 'page10', text: 'Complète 10 pages de ton carnet', reward: 800, done: (s) => totals(s).full >= 10 },
   { id: 'stars60', text: 'Cumule 60 étoiles dans l\'almanach', reward: 800, done: (s) => collection(s).stars >= 60 },
   { id: 'disc14', text: 'Complète l\'almanach', reward: 1000, done: (s) => collection(s).bloomed >= SPECIES.length },
 ];

@@ -6,7 +6,11 @@ import { Studio } from './studio';
 import { buildHero } from './planet';
 import { TrekUI } from './trekui';
 import { bigPic, objectPic, photo } from './icons';
+import { BOTANY } from './botany';
 import { Care, isCare } from './care';
+import * as know from './knowledge';
+import { Learn } from './learn';
+import { fillPlates } from './plate';
 import { Dew } from './dew';
 import { Guide } from './guide';
 import { Stall } from './stall';
@@ -109,6 +113,7 @@ export class UI {
   private toolUsed = false;
   private toolCount = 0;
   care!: Care;
+  learn!: Learn;
   private dews!: Dew;
   private guide!: Guide;
   /** Pot à retrouver de près quand on referme un panneau de détail. */
@@ -169,13 +174,18 @@ export class UI {
       refresh: () => this.refresh(true),
       packet: (got, title) => { this.showPacket(got); const m = $('modal').querySelector('.mtitle'); if (m) m.textContent = title; },
       comic: () => this.comic,
+      learn: () => this.learn,
     });
     $('stall').innerHTML = '<canvas id="slgl"></canvas><div class="tr-top"><div class="tr-row"><span class="pill" id="sl-earn"></span><span class="pill" id="sl-combo"></span><span class="pill" id="sl-queue"></span><button class="btn small" data-act="stall-close">Fermer</button></div></div><div id="sl-bubbles"></div><p id="sl-hint" class="on"></p>';
     this.stall = new Stall($('slgl') as HTMLCanvasElement);
-    this.stall.wishOf = (left) => sim.stallWish(left);
-    this.stall.onSale = (h, match, patience, combo) => sim.stallSell(this.s, h, sim.stallMult(match, patience, combo));
+    this.stall.wishOf = (left) => sim.stallWish(left, Math.random, sim.collection(this.s).bloomed);
+    this.stall.sureOf = (w, id) => know.sure(this.s, w, id);
+    this.stall.onSale = (h, wish, patience, combo) => sim.stallSell(this.s, h, sim.stallMult(!!wish, patience, combo, !!wish && typeof wish === 'object'));
     this.stall.onChange = () => this.stallHud();
-    this.stall.onEvent = (kind, gain) => {
+    this.stall.onEvent = (kind, gain, wish, sp) => {
+      const w = wish && typeof wish === 'object' ? wish : null;
+      if (w && sp && (kind === 'great' || kind === 'sale')) { play('rare'); this.buzz(30); this.toast(this.told(sp, gain ?? 0)); return; }
+      if (w && sp && kind === 'refuse') { play('tap'); this.buzz(50); this.toast(w.no(SPECIES_BY_ID[sp])); return; }
       if (kind === 'great') { play('rare'); this.buzz(30); this.toast(`Client ravi ! +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'sale') { play('coin'); this.buzz(15); this.toast(`Vendu : +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'refuse') { play('tap'); this.buzz(50); this.toast('Ce n\'est pas ce qu\'il cherche.'); }
@@ -211,6 +221,7 @@ export class UI {
       this.useTool(e.clientX, e.clientY);
     }));
     this.care = new Care(this);
+    this.learn = new Learn({ state: () => this.s, toast: (t) => this.toast(t), buzz: (ms) => this.buzz(ms), refresh: () => this.refresh(true) });
     this.dews = new Dew(this);
     this.guide = new Guide(this);
     const app = $('app');
@@ -224,7 +235,7 @@ export class UI {
       unlock();
       this.pointerDown = true;
       sx = e.clientX; sy = e.clientY;
-      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic, #care');
+      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic, #care, #learn');
       panning = false;
       if (!onScene || this.tool) return;
       const from = local(e.clientX, e.clientY);
@@ -460,7 +471,7 @@ export class UI {
   get passAsked(): boolean { return Date.now() - this.passAt < 4000; }
   /** Vrai quand autre chose que la serre occupe l'écran. */
   get away(): boolean {
-    return this.out.trek.active || this.stall.active || this.cave.active || !!this.studio.mode || this.comic.active;
+    return this.out.trek.active || this.stall.active || this.cave.active || !!this.studio.mode || this.comic.active || this.learn.active;
   }
   get busy(): boolean {
     return this.away || this.kind !== 'none' || $('modal').classList.contains('on');
@@ -529,11 +540,11 @@ export class UI {
   private showOrder(): void {
     const o = this.s.order;
     if (!o) return;
-    const r = journey.regularOf(o.who), f = FAMILIES[o.family], fit = this.s.slots.some((_, i) => sim.orderFits(this.s, this.s.slots[i].plant));
+    const r = journey.regularOf(o.who), f = FAMILIES[o.family], w = o.wish ? know.WISH_BY_ID[o.wish] : undefined, fit = this.s.slots.some((_, i) => sim.orderFits(this.s, this.s.slots[i].plant));
     const m = $('modal');
-    m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
-      <div class="chips center"><span class="chip">${f.icon} ${f.name}</span><span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
-      <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button>`;
+    m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${w ? `« ${esc(w.say)} »` : r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
+      <div class="chips center">${w ? '' : `<span class="chip">${f.icon} ${f.name}</span>`}<span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
+      <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : w ? 'À toi de trouver laquelle de tes plantes convient. Le carnet peut t\'aider.' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button>`;
     this.saidAt = Date.now();
     m.className = 'on night';
     play('page');
@@ -743,8 +754,9 @@ export class UI {
       case 'deliver': {
         const who = s.order?.who ?? '';
         const clay = s.order?.clay ?? 0;
+        const wished = s.order?.wish, sold = s.slots[this.arg].plant?.sp ?? '';
         const gain = sim.deliver(s, this.arg);
-        if (gain) { this.coinFx(this.arg, gain); this.toast(`${who} est aux anges : +${fmt(gain)} 🪙 et +${clay} argile.`); this.reaped(''); }
+        if (gain) { this.coinFx(this.arg, gain); this.toast(wished ? `${who} : « Exactement ce que je cherchais ! » ${this.told(sold, gain)}` : `${who} est aux anges : +${fmt(gain)} 🪙 et +${clay} argile.`); this.reaped(''); }
         break;
       }
       case 'trek-biome':
@@ -977,6 +989,12 @@ nextPot(): number {
     return !done;
   }
 
+  /** Le client dit ce qu'il fera de sa plante : le carnet le note la première fois. */
+  private told(id: string, gain: number): string {
+    const l = know.learn(this.s, id, 'usage');
+    return l.fresh ? `+${fmt(gain + l.coins)} 🪙 ${SPECIES_BY_ID[id].name}, noté dans le carnet : ${BOTANY[id].useText}` : `Bien trouvé ! +${fmt(gain)} 🪙`;
+  }
+
   /** Bandeau de l'étal : recette, série, clients à venir, et une bulle par client qui attend. */
   private stallHud(): void {
     const t = this.stall;
@@ -985,7 +1003,7 @@ nextPot(): number {
     setText('sl-combo', t.combo > 1 ? `🔥 Série de ${t.combo}` : `🌼 ${t.left} à vendre`);
     setText('sl-queue', `👥 ${t.queue}`);
     const bs = t.bubbles();
-    const html = bs.map((b) => `<div class="bub${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}"><b>${b.wish ? FAMILIES[b.wish].icon : '💛'}</b><small>${b.wish ? esc(FAMILIES[b.wish].name) : 'Coup de cœur'}</small><i><u></u></i></div>`).join('');
+    const html = bs.map((b) => `<div class="bub${b.wish && typeof b.wish === 'object' ? ' says' : ''}${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}">${b.wish && typeof b.wish === 'object' ? `<p>${esc(b.wish.say)}</p>` : `<b>${b.wish ? FAMILIES[b.wish].icon : '💛'}</b><small>${b.wish ? esc(FAMILIES[b.wish].name) : 'Coup de cœur'}</small>`}<i><u></u></i></div>`).join('');
     const box = $('sl-bubbles');
     if (html !== this.stallHtml) { this.stallHtml = html; box.innerHTML = html; }
     bs.forEach((b, k) => {
@@ -995,7 +1013,7 @@ nextPot(): number {
       (el.querySelector('u') as HTMLElement).style.width = Math.max(0, b.left) * 100 + '%';
     });
     setText('sl-hint', t.closing ? 'On ferme l\'étal…' : t.held >= 0 ? (t.target >= 0 ? 'Lâche pour servir ce client.' : `${EMOJI[t.heldId]} ${SPECIES_BY_ID[t.heldId].name} (${FAMILIES[SPECIES_BY_ID[t.heldId].family].name}) : glisse-la jusqu'au client qui la veut.`)
-      : t.served + t.missed === 0 ? 'Chaque client annonce la famille qu\'il cherche. Sers-le vite : il paie mieux, et les clients ravis à la suite font monter la série.' : '');
+      : t.served + t.missed === 0 ? 'Écoute ce que chacun cherche et glisse-lui la bonne plante. Celles que tu connais bien s\'allument quand elles conviennent.' : '');
     $('sl-hint').className = $('sl-hint').textContent ? 'on' : '';
   }
 
@@ -1531,6 +1549,7 @@ nextPot(): number {
         $('sheet').innerHTML = html;
         this.lastSheet = html;
         fillPics($('sheet'));
+        fillPlates($('sheet'));
         this.heroPic();
         const nb = $('sheet').querySelector('.sh-body');
         if (nb) nb.scrollTop = top;

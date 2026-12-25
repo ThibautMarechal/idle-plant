@@ -8,6 +8,8 @@ import { objectPic } from './icons';
 import * as journey from './journey';
 import * as sim from './sim';
 import { play } from './sound';
+import { known } from './knowledge';
+import { plate } from './plate';
 import type { UI } from './ui';
 import { $, clock, EMOJI, esc, fillPics, fmt, stars, theSoil, vname } from './uikit';
 
@@ -28,6 +30,8 @@ export class Care {
   /** Fleur au bout du doigt. */
   private flower: { x: number; y: number; sx: number; sy: number; on: boolean; target: string } | null = null;
   private swipe: { x: number; y: number } | null = null;
+  /** La loupe : ce qu'elle cherche, et depuis combien de temps elle est bien placée. */
+  private lens: { el: HTMLCanvasElement; mark: 'feuille' | 'fleur'; k: number; auto: boolean } | null = null;
   private dripAt = 0;
   private later = 0;
 
@@ -154,8 +158,15 @@ export class Care {
       ...(p.pests > 0 ? [{ id: 'glove', key: 'glove', label: 'Chasser', hot: true }] : []),
       ...(p.cut === 1 ? [{ id: 'shears', key: 'scissors', label: 'Tailler', hot: true }] : []),
       ...(s.fert > 0 ? [{ id: 'fert', key: 'flask', label: 'Engrais', note: `×${s.fert}` }] : []),
-      { id: 'soins', key: 'search', label: 'Détails' },
+      ...(this.toSee() ? [{ id: 'loupe', key: 'search', label: 'Observer', hot: true }] : []),
+      { id: 'soins', key: 'book', label: 'Détails' },
     ];
+  }
+  /** Ce que la loupe peut encore apprendre de la plante qu'on regarde. */
+  private toSee(): 'feuille' | 'fleur' | '' {
+    const s = this.ui.s, p = s.slots[this.slot]?.plant;
+    if (!p || p.prog < 0.35) return '';
+    return !known(s, p.sp, 'feuille') ? 'feuille' : p.prog >= 1 && !known(s, p.sp, 'fleur') ? 'fleur' : '';
   }
   /** Où l'on peut porter une fleur : la vendre, la garder, l'exposer, la livrer, la multiplier. */
   private targets(): Tool[] {
@@ -163,13 +174,14 @@ export class Care {
     if (!p) return [];
     const sp = SPECIES_BY_ID[p.sp], up = s.market[sp.family].p, seen = sim.collection(s).bloomed;
     return [
+      ...(this.toSee() ? [{ id: 'loupe', key: 'search', label: 'Observer', hot: true }] : []),
       ...(s.order && sim.orderFits(s, p) ? [{ id: 'deliver', key: 'mail', label: s.order.who, note: `+${fmt(sim.saleValue(s, p) + s.order.coins)}`, hot: true }] : []),
       { id: 'sell', key: 'coins', label: 'Vendre', note: `${up >= 1.1 ? '▲ ' : up <= 0.9 ? '▼ ' : ''}+${fmt(sim.saleValue(s, p))}` },
       { id: 'store', key: 'box', label: 'Réserve', note: `${s.stock.length}/${s.stockCap}`, off: s.stock.length >= s.stockCap },
       ...(journey.unlocked(s, 'vitrine') ? [{ id: 'show', key: 'museum', label: 'Vitrine', off: !s.showcase.some((h) => !h) }] : []),
       ...(seen >= 3 ? [{ id: 'cutting', key: 'scissors', label: 'Bouturer' }] : []),
       ...(seen >= 6 && sim.CROSS_FEE[sp.rarity] ? [{ id: 'cross', key: 'dna', label: 'Croiser', note: `${sim.CROSS_FEE[sp.rarity]}` }] : []),
-      ...(seen >= 3 ? [{ id: 'soins', key: 'search', label: 'Détails' }] : []),
+      ...(seen >= 1 ? [{ id: 'soins', key: 'book', label: 'Détails' }] : []),
     ];
   }
   private toolTray(list: Tool[]): string {
@@ -185,7 +197,9 @@ export class Care {
     const t = e.target as HTMLElement, { x, y } = this.at(e);
     const seed = t.closest<HTMLElement>('.seedcard'), tool = t.closest<HTMLElement>('.obj');
     clearTimeout(this.later);
+    if (this.lens) return;
     if (seed) { this.grab('seed:' + seed.dataset.seed, seed, x, y); return; }
+    if (tool?.dataset.tool === 'loupe') { this.lift(tool, x, y); return; }
     if (tool && this.mode === 'plant') { this.grab(tool.dataset.tool!, tool, x, y); return; }
     if (tool) { this.flower = { x, y, sx: x, sy: y, on: false, target: 'tap:' + tool.dataset.tool }; return; }
     if (!t.closest('.cr-zone')) return;
@@ -207,9 +221,63 @@ export class Care {
     from.classList.add('held');
   }
 
+  /** On prend la loupe : elle montre la plante en grand, juste au-dessus du doigt. */
+  private lift(from: HTMLElement, x: number, y: number): void {
+    const mark = this.toSee();
+    if (!mark) return;
+    this.grab('loupe', from, x, y);
+    const el = document.createElement('canvas');
+    el.width = el.height = 380;
+    el.className = 'lens';
+    this.held!.el.remove();
+    this.held!.el = el;
+    el.style.opacity = '0';
+    $('fx').append(el);
+    this.lens = { el, mark, k: 0, auto: false };
+    this.ui.scene.shot = (src) => this.drawLens(src);
+  }
+  private drawLens(src: HTMLCanvasElement): void {
+    const l = this.lens, h = this.held, p = this.ui.s.slots[this.slot]?.plant;
+    if (!l || !h || !p) return;
+    const c = l.el.getContext('2d')!, R = 190, px = src.width / src.clientWidth, w = 62 * px;
+    c.clearRect(0, 0, 380, 380);
+    c.save();
+    c.beginPath(); c.arc(R, R, 172, 0, Math.PI * 2); c.clip();
+    c.fillStyle = '#fdf6e0'; c.fillRect(0, 0, 380, 380);
+    c.drawImage(src, h.x * px - w, (h.y - 80) * px - w, w * 2, w * 2, 0, 0, 380, 380);
+    // À mesure qu'on tient la loupe au bon endroit, le dessin du botaniste apparaît.
+    if (l.k > 0.1) { c.globalAlpha = Math.min(1, l.k * 1.15); c.fillStyle = '#fdf6e0'; c.fillRect(0, 0, 380, 380); c.drawImage(plate(p.sp, l.mark), 58, 58, 264, 264); c.globalAlpha = 1; }
+    c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(130, 92, 70, 26, -0.6, 0, Math.PI * 2); c.fill();
+    c.restore();
+    for (const [w2, col] of [[24, '#2b2118'], [14, '#f6b92e']] as const) { c.beginPath(); c.arc(R, R, 174, 0, Math.PI * 2); c.lineWidth = w2; c.strokeStyle = col; c.stroke(); }
+    c.beginPath(); c.arc(R, R, 174, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, l.k)); c.lineWidth = 14; c.strokeStyle = '#62bf4b'; c.stroke();
+  }
+  /** Où regarder : le bas du feuillage pour la feuille, le haut de la plante pour la fleur. */
+  private spotFor(mark: 'feuille' | 'fleur'): { x: number; y: number; r: number } {
+    const r = this.ui.scene.slotRect(this.slot);
+    return { x: r.x, y: r.bottom - r.unit * (mark === 'feuille' ? 0.68 : 1.05), r: r.unit * 0.55 };
+  }
+  private stopLens(): void { this.lens = null; this.ui.scene.shot = null; }
+  /** À chaque image : bien placée, la loupe se met au point. */
+  private stepLens(dt: number): void {
+    const l = this.lens, h = this.held;
+    if (!l || !h) return;
+    const at = this.spotFor(l.mark);
+    if (l.auto) { h.x += (at.x - h.x) * Math.min(1, dt * 6); h.y += (at.y + 80 - h.y) * Math.min(1, dt * 6); }
+    const on = Math.hypot(h.x - at.x, h.y - 80 - at.y) < at.r, was = l.k;
+    l.k = Math.max(0, l.k + (on ? dt / 1.1 : -dt * 1.5));
+    if (on && Math.floor(was * 5) !== Math.floor(l.k * 5)) this.ui.buzz(6);
+    if (l.k < 1) return;
+    const id = this.ui.s.slots[this.slot].plant!.sp, mark = l.mark;
+    this.drop();
+    this.ui.buzz(30);
+    this.ui.learn.study(id, mark, () => { this.tray = ''; this.refresh(); });
+  }
+
   private move(e: PointerEvent): void {
     const { x, y } = this.at(e), h = this.held, f = this.flower;
     if (h) {
+      if (this.lens?.auto) return;
       h.x = x; h.y = y;
       const far = Math.hypot(x - h.sx, y - h.sy) > 14;
       if (far) h.el.style.opacity = '1';
@@ -234,6 +302,11 @@ export class Care {
     this.swipe = null;
     if (h) {
       const tapped = Math.hypot(x - h.sx, y - h.sy) < 14, over = this.overPlant(h);
+      if (h.id === 'loupe' && this.lens) {
+        // Un simple toucher : la loupe va se placer toute seule.
+        if (tapped) { this.lens.auto = true; h.el.style.opacity = '1'; } else if (!this.lens.auto) this.drop();
+        return;
+      }
       this.drop();
       if (h.id.startsWith('seed:')) { if (tapped || over) this.sow(h.id.slice(5)); return; }
       if (h.id === 'can') {
@@ -282,6 +355,7 @@ export class Care {
     return Math.abs(h.x - r.x) < r.unit * 0.95 && h.y > r.top - r.unit * 0.6 && h.y < r.bottom + 30;
   }
   private drop(): void {
+    this.stopLens();
     this.held?.el.remove();
     this.held = null;
     $('care').querySelectorAll('.held').forEach((n) => n.classList.remove('held'));
@@ -344,6 +418,7 @@ export class Care {
     say.style.left = Math.min($('app').clientWidth - 182, r.x + r.unit * 0.2) + 'px';
     say.style.top = Math.max(195, r.bottom - r.unit * (0.72 + 0.55 * (p?.prog ?? 0))) + 'px';
     if (h) {
+      this.stepLens(dt);
       const over = this.overPlant(h), can = h.id === 'can';
       h.el.style.left = h.x + 'px';
       h.el.style.top = h.y + 'px';

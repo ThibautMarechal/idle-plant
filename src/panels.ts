@@ -3,6 +3,8 @@ import { BASKETS, BIOMES, FAMILIES, FAMILY_IDS, GEAR, GEAR_IDS, LAND_BIOMES, LAN
 import type { Family, Species } from './data';
 import * as extras from './extras';
 import * as journey from './journey';
+import { marks, MARKS, rank, totals } from './knowledge';
+import { lessonsHtml } from './learn';
 import { prefs } from './prefs';
 import { qualityLevel } from './quality';
 import { head } from './sheets';
@@ -11,7 +13,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.1.1';
+export const VERSION = '3.2';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -25,21 +27,21 @@ const buy = (s: sim.State, price: number, act: string, arg: string, ok = true) =
 
 export function almanacHtml(ui: UI): string {
   const s = ui.s, quiz = extras.question(s);
-  const t = tabs(ui, 'carnet', [['herbier', 'Herbier'], ['histoire', 'Histoire'], ['papillons', 'Papillons'], ['amis', 'Amis', !!journey.mail(s)]]);
-  const body = t.on === 'histoire' ? storyHtml(s) : t.on === 'papillons' ? mothsHtml(s) : t.on === 'amis' ? friendsHtml(ui) : herbHtml(ui, !!quiz);
+  const t = tabs(ui, 'carnet', [['herbier', 'Herbier'], ['lecons', 'Leçons'], ['histoire', 'Histoire'], ['papillons', 'Papillons'], ['amis', 'Amis', !!journey.mail(s)]]);
+  const body = t.on === 'lecons' ? lessonsHtml(s) : t.on === 'histoire' ? storyHtml(s) : t.on === 'papillons' ? mothsHtml(s) : t.on === 'amis' ? friendsHtml(ui) : herbHtml(ui, !!quiz);
   return head('📖 Carnet') + `<div class="sh-body">${t.bar}${body}</div>`;
 }
 
 function herbHtml(ui: UI, quiz: boolean): string {
-  const s = ui.s, col = sim.collection(s), fam = (ui.tabs.famille || FAMILY_IDS[0]) as Family;
+  const s = ui.s, rk = rank(s), col = sim.collection(s), fam = (ui.tabs.famille || FAMILY_IDS[0]) as Family;
   const list = SPECIES.filter((sp) => sp.family === fam);
   const count = (f: Family) => { const l = SPECIES.filter((sp) => sp.family === f); return [l.filter((sp) => s.disc[sp.id]?.bloomed).length, l.length]; };
   const cell = (sp: Species) => {
     const d = s.disc[sp.id];
     if (!d?.seen) return `<div class="sp locked"><span class="e">❔</span>${sp.home ? BIOMES.find((b) => b.id === sp.home)!.name : 'À découvrir'}</div>`;
-    return `<button class="sp" data-act="fiche" data-arg="${sp.id}" style="--rar:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[sp.id]}</span>${esc(sp.name)}${d.bloomed ? `<span class="st">${stars(sim.starsOf(d))}</span>` : '<span class="chip">à faire fleurir</span>'}</button>`;
+    return `<button class="sp" data-act="fiche" data-arg="${sp.id}" style="--rar:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[sp.id]}</span>${esc(sp.name)}${d.bloomed ? `<span class="st">${stars(sim.starsOf(d))}</span><span class="pips">${MARKS.map((_, k) => `<i class="${k < marks(s, sp.id) ? 'on' : ''}"></i>`).join('')}</span>` : '<span class="chip">à faire fleurir</span>'}</button>`;
   };
-  return `<div class="album"><b>${col.bloomed}<small> / ${SPECIES.length}</small></b><span>espèces fleuries<br>⭐ ${col.stars} · ✨ ${col.variants} variantes</span>${quiz ? '<button class="btn gold small" data-act="nav" data-arg="quiz">Question du jour</button>' : ''}</div>
+  return `<div class="album"><b>${col.bloomed}<small> / ${SPECIES.length}</small></b><span><b class="rk">${rk.name}</b>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''} découvertes<br>${totals(s).full} page${totals(s).full > 1 ? 's' : ''} complète${totals(s).full > 1 ? 's' : ''}</span>${quiz ? '<button class="btn gold small" data-act="nav" data-arg="quiz">Question du jour</button>' : ''}</div>
     <div class="fams">${FAMILY_IDS.map((f) => { const [a, b] = count(f); return `<button class="fam ${f === fam ? 'on' : ''}" data-act="tab" data-arg="famille:${f}"><span>${FAMILIES[f].icon}</span><small>${a}/${b}</small></button>`; }).join('')}</div>
     <h3>${FAMILIES[fam].name}</h3><div class="grid">${list.map(cell).join('')}</div>
     <div class="tiles">${tile('nav', '🏛️', 'Vitrine', { arg: 'vitrine' })}${tile('nav', '🎓', 'Trophées', { arg: 'trophies' })}${tile('nav', '⚙️', 'Réglages', { arg: 'reglages' })}</div>`;

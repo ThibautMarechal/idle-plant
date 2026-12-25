@@ -45,6 +45,7 @@ export class Guide {
       case 'open': return { el: $('alerts').querySelector<HTMLElement>('[data-act=free]') };
       case 'plant': return slot(this.ui.nextPot());
       case 'bloom1': case 'bloom3': return ripe() ?? slot(s.slots.findIndex((sl, i) => sl.plant && (sl.plant.pests > 0 || (sl.plant.water < 0.5 && !sim.dripOn(s, i))))) ?? slot(this.ui.nextPot());
+      case 'look': return ripe() ?? slot(s.slots.findIndex((sl) => (sl.plant?.prog ?? 0) >= 0.35));
       case 'store': case 'show': case 'cutting': return ripe();
       case 'move': return slot(s.slots.findIndex((sl, i) => sl.pot && sim.slotOpen(s, i)));
       case 'trek1': case 'clear1': case 'clear2': case 'clear3': return sim.trekOf(s).rest > 0 ? null : hot('trek');

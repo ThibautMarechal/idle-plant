@@ -4,6 +4,7 @@ import type { Species } from './data';
 import * as sim from './sim';
 
 
+import { pageHtml } from './learn';
 import { almanacHtml, legacyHtml, marketHtml, quizHtml, settingsHtml, shopHtml, trekHtml } from './panels';
 import type { UI } from './ui';
 import { clock, conditions, EMOJI, esc, fmt, mult, needsChips, potLabel, rarTag, stars, theSoil, tile, vname } from './uikit';
@@ -283,16 +284,20 @@ export function ficheHtml(ui: UI, sp: Species): string {
   const growing = s.slots.filter((sl) => sl.plant?.sp === sp.id).length;
   const kv = (k: string, v: string) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   return head(`${EMOJI[sp.id]} ${esc(sp.name)}`) + `<div class="sh-body">
-    <p class="sub"><i>${esc(sp.latin)}</i> · ${FAMILIES[sp.family].name} · ${esc(sp.origin)}</p>
     <div>${rarTag(sp)} <span class="st">${stars(sim.starsOf(d))}</span>${sp.night ? ' <span class="chip">🌑 Nocturne</span>' : ''}</div>
+    ${pageHtml(s, sp.id)}
+    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.fact) : '🔒 Fais-la fleurir une première fois pour découvrir son anecdote.'}</div>
     <h3>Ce qu'elle aime</h3>${needsChips(sp)}
     <p class="sub">Idéal : ${zones.join(', ') || 'aucun coin parfait pour l\'instant, cherche le moins mauvais ou équipe la serre'}.</p>
+    ${kv('Taille adulte', esc(sp.height))}
+    ${sp.pets ? kv('Chats et chiens', sp.pets === 'ok' ? 'Sans danger' : 'Toxique si mâchouillée') : ''}
     ${kv('Saison favorite', season.join(' et ') || 'Aucune')}
     ${kv('Rythme', sp.night ? 'Pousse surtout la nuit' : 'Pousse surtout le jour')}
     ${kv('Terre', SOILS[sp.soil ?? 'universel'].name)}
     ${kv('Arrosage', THIRST_LONG[sp.thirst ?? 2])}
     ${kv('Pot nécessaire', POT_SIZES[sim.sizeOf(sp) - 1].name + (sim.sizeOf(sp) > 1 ? ' ou plus grand' : ''))}
     ${kv('Émail préféré', GLAZES[FAMILIES[sp.family].glaze].name)}
+    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.tip) : '🔒 Un vrai conseil de culture t\'attend à la première floraison.'}</div>
     <h3>Où la trouver</h3>
     ${kv('En expédition', wild.join(', ') || 'Introuvable à l\'état sauvage')}
     ${kv('En sachet', sp.rarity === 'legendaire' ? 'Rarissime' : `Sachet ${FAMILIES[sp.family].name.toLowerCase()} ou mystère`)}
@@ -308,11 +313,5 @@ export function ficheHtml(ui: UI, sp: Species): string {
     ${kv('Meilleure qualité', bloomed ? `${Math.round(d!.bestQ)} % · ${sim.qualityWord(d!.bestQ)}` : 'Pas encore fleurie')}
     ${kv('Graines en réserve', String(s.seeds[sp.id] ?? 0))}
     ${kv('En culture', String(growing))}
-    ${kv('Spécimens vendus', fmt(d?.sold ?? 0))}
-    <h3>Dans la nature</h3>
-    ${kv('Taille adulte', esc(sp.height))}
-    ${sp.pets ? kv('Chats et chiens', sp.pets === 'ok' ? 'Sans danger' : 'Toxique si mâchouillée') : ''}
-    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.fact) : '🔒 Fais-la fleurir une première fois pour découvrir son anecdote.'}</div>
-    <h3>Chez toi</h3>
-    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.tip) : '🔒 Un vrai conseil de culture t\'attend à la première floraison.'}</div></div>`;
+    ${kv('Spécimens vendus', fmt(d?.sold ?? 0))}</div>`;
 }
