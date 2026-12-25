@@ -1,10 +1,15 @@
 import * as THREE from 'three';
-import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import { borrow, fit } from './stage';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BIOMES, LAND_BIOMES, SPECIES_BY_ID, TREK_TIME } from './data';
 import type { TrekSetup } from './sim';
 import { buildPlant } from './plants3d';
-import { artStyle, finish, mat } from './styles';
+import { finish, mat, soft } from './styles';
+import { plantOf } from './flora';
+import { buildPerson, CAST, stride } from './people';
+import { cloud, lantern } from './props';
+import { grad, Sculpt } from './sculpt';
 
 /** Un objet du monde : sa place sur la carte, et le groupe qu'on enroule sur la planète. */
 interface Thing { x: number; z: number; obj: THREE.Object3D; spin: number }
@@ -54,7 +59,7 @@ function tinted(color: number): number {
 }
 const MIST = new THREE.Color(0xf4f8fa);
 const UP = new THREE.Vector3(0, 1, 0);
-const WATER = new THREE.MeshStandardMaterial({ color: 0x6fc0d0, roughness: 0.15, flatShading: true });
+const WATER = soft(0x58c4dc);
 
 function mesh(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, shadow = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat(tinted(color)));
@@ -95,52 +100,45 @@ function makeGeo() {
 
 /** Le personnage, chapeau de paille et sac à dos, avec l'équipement qu'il porte : on voit ses progrès d'un coup d'œil. */
 export function buildHero(g: TrekSetup['gear']): THREE.Group {
-  const h = group(mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.75, 9), 0x4f8ad6, 0, 0.42, 0), mesh(new THREE.SphereGeometry(0.24, 10, 8), 0xf3c9a5, 0, 1.0, 0),
-    mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 12), 0xf2d27a, 0, 1.17, 0), mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.2, 10), 0xf2d27a, 0, 1.27, 0),
-    mesh(new THREE.BoxGeometry(0.34, 0.42, 0.2), 0xb5654a, 0, 0.5, 0.26));
-  const M = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, rz = 0) => { const m = mesh(geo, color, x, y, z); m.rotation.set(rx, 0, rz); h.add(m); return m; };
-  // Deux yeux sous le chapeau.
-  for (const x of [-0.08, 0.08]) M(new THREE.SphereGeometry(0.03, 6, 5), 0x3b2a20, x, 1.03, -0.215).castShadow = false;
-  // Bottes : brunes, puis rouges, puis dorées.
-  if (g.boots) for (const x of [-0.11, 0.11]) M(new THREE.BoxGeometry(0.15, 0.13, 0.22), [0x6b4a34, 0x4f6f8a, 0xb5443a, 0x3f8a5a, 0xd8a83a][g.boots - 1], x, 0.065, -0.25);
-  // Lanterne à la ceinture : elle s'allume à la tombée de la nuit.
+  const total = Object.values(g).reduce((a, b) => a + (b ?? 0), 0);
+  const p = buildPerson({ ...CAST.jardinier, boots: g.boots ? [0x8a5638, 0x4f6f8a, 0xc8443a, 0x3f8a5a, 0xe8b840][g.boots - 1] : 0x7a5a48, gloves: g.gloves ? [0x7fbf6a, 0x6fa8d6, 0xb0703c, 0x3f9a6a, 0xe8b840][g.gloves - 1] : undefined, band: total >= 30 ? 0xe8b840 : total >= 20 ? 0xe2574c : total >= 12 ? 0x3f9a6a : 0x4f8ad6 });
+  // Tout l'équipement se porte dans le dos ou à la ceinture ; le personnage regarde vers -Z.
+  const s = new Sculpt(), v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  s.ball(0, 0.72, -0.27, 0.21, 0.25, 0.14, grad(0xa84a3a, 0xd8604a), 8);
+  s.ball(0, 0.92, -0.26, 0.2, 0.075, 0.15, 0xe8806a, 6);
+  s.ball(0, 0.62, -0.38, 0.14, 0.1, 0.06, 0xb8503e, 6);
+  for (const e of [-1, 1]) { s.ball(e * 0.1, 0.8, -0.4, 0.022, 0.028, 0.014, 0xe8b840, 4); s.tube([v(e * 0.13, 0.95, -0.14), v(e * 0.15, 0.98, 0.04), v(e * 0.16, 0.8, 0.17), v(e * 0.17, 0.62, 0.02)], 0.022, 0.022, 0x8a5638, 4); }
+  s.place(-0.21, 1.01, -0.27, 0, 0, -Math.PI / 2, 1, () => s.lathe([[0, 0], [0.075, 0.005], [0.075, 0.41], [0, 0.42]], 0x5a9a6a, 9));
+  if (g.machete) s.place(-0.16, 0.86, -0.4, 0, 0, -0.55, 1, () => { s.tube([v(0, -0.1, 0), v(0, 0.12, 0)], 0.026, 0.026, 0x7a4a30, 6); s.place(0, 0.12, 0, 0, 0, 0, 1, () => s.leaf({ len: 0.26 + g.machete! * 0.05, w: 0.11, shape: 'oval', bend: 0.3, thick: 0.25, paint: g.machete! >= 5 ? 0xf2d060 : 0xd8e2ea, seg: 4 })); });
+  if (g.shovel) s.place(0.15, 0.62, -0.4, 0, 0, 0.18, 1, () => {
+    s.tube([v(0, 0, 0), v(0, 0.72, 0)], 0.02, 0.02, 0xb8804f, 6);
+    if (g.shovel! > 2) s.tube([v(-0.2, 0.66, 0), v(0, 0.74, 0), v(0.2, 0.66, 0)], 0.035, 0.03, g.shovel! >= 5 ? 0xf2d060 : 0xa8bccc, 5);
+    else s.place(0, 0.7, 0, 0, 0, 0, 1, () => s.leaf({ len: 0.24, w: 0.17, shape: 'oval', thick: 0.2, paint: 0xa8bccc, seg: 4 }));
+  });
+  if (g.compass) s.ball(0, 0.72, 0.235, 0.05 + g.compass * 0.006, 0.05 + g.compass * 0.006, 0.02, g.compass >= 4 ? 0x5fbf8a : 0xe8b840, 7);
+  p.add(s.mesh());
+  const h = new THREE.Group();
+  p.rotation.y = Math.PI;
+  p.scale.setScalar(0.94);
+  h.add(p);
+  h.userData.body = p;
   if (g.lantern) {
-    M(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 4), 0x3b2a20, 0.33, 0.62, 0);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.15, 8), new THREE.MeshBasicMaterial({ color: 0xffd36a }));
-    glass.position.set(0.33, 0.5, 0); glass.userData.raw = true;
-    h.add(glass);
-    M(new THREE.ConeGeometry(0.09, 0.07, 8), 0x3b2a20, 0.33, 0.6, 0);
+    const lamp = lantern(-0.36, 0.42, 0.05);
+    lamp.scale.setScalar(0.85);
+    p.add(lamp);
     h.userData.lamp = new THREE.PointLight(0xffc860, 0, 4 + g.lantern * 1.5, 1.6);
     h.userData.lamp.position.set(0.33, 0.6, 0);
     h.add(h.userData.lamp);
     // Halo autour de la flamme et flaque de lumière au sol : on voit la lanterne de loin.
     const glow = (geo: THREE.BufferGeometry) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); m.userData.raw = true; (m.material as THREE.Material).userData.outlineParameters = { visible: false }; m.castShadow = false; return m; };
     const halo = glow(new THREE.SphereGeometry(0.22, 12, 8));
-    halo.position.set(0.33, 0.5, 0);
+    halo.position.set(0.33, 0.55, 0);
     const pool = glow(new THREE.CircleGeometry(1.4 + g.lantern * 0.45, 28));
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = 0.04;
     h.add(halo, pool);
     h.userData.glow = [halo, pool];
   }
-  // Serpe ou machette, glissée en travers du sac.
-  if (g.machete) {
-    M(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6), 0x8a5f3c, -0.14, 0.82, 0.37, 0, 0.7);
-    M(new THREE.BoxGeometry(0.07, 0.26 + g.machete * 0.05, 0.015), 0xcfd8dc, 0.03 + g.machete * 0.015, 0.98 + g.machete * 0.015, 0.37, 0, 0.7);
-  }
-  // Pelle ou pioche plantée dans le sac.
-  if (g.shovel) {
-    M(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 5), 0xb07a4f, 0.13, 0.9, 0.33, -0.2, -0.25);
-    if (g.shovel > 2) M(new THREE.BoxGeometry(0.34, 0.06, 0.05), 0x9fb4c4, 0.2, 1.18, 0.27, -0.2, -0.25);
-    else M(new THREE.BoxGeometry(0.13, 0.15, 0.03), 0x9fb4c4, 0.2, 1.2, 0.28, -0.2, -0.25);
-  }
-  // Gants : deux petites mains vertes de part et d'autre.
-  if (g.gloves) for (const x of [-0.27, 0.27]) M(new THREE.SphereGeometry(0.075, 8, 6), [0x7fbf6a, 0x6fa8d6, 0x9a6a3c, 0x3f8a5a, 0xd8a83a][g.gloves - 1], x, 0.45, -0.06);
-  // Boussole en sautoir.
-  if (g.compass) { const c = M(new THREE.CylinderGeometry(0.06 + g.compass * 0.01, 0.06 + g.compass * 0.01, 0.03, 12), g.compass >= 4 ? 0x5fbf8a : 0xd8a83a, 0, 0.66, -0.24, Math.PI / 2 - 0.3); c.castShadow = false; }
-  // Le chapeau prend un ruban de couleur avec l'expérience.
-  const total = Object.values(g).reduce((a, b) => a + (b ?? 0), 0);
-  if (total >= 4) M(new THREE.CylinderGeometry(0.255, 0.255, 0.07, 12), total >= 30 ? 0xd8a83a : total >= 20 ? 0xe2574c : total >= 12 ? 0x3f8a5a : 0x4f8ad6, 0, 1.22, 0);
   return h;
 }
 
@@ -204,6 +202,8 @@ export class Planet {
   private glints: THREE.Mesh[] = [];
   private sway: THREE.Object3D[] = [];
   private clouds = new THREE.Group();
+  /** Modèles partagés de la mer de nuages. */
+  private puffs: THREE.Mesh[] = [];
   private hero = new THREE.Group();
   private ground: THREE.Mesh | null = null;
   private uni: { uP: { value: THREE.Vector2 } } | null = null;
@@ -225,6 +225,7 @@ export class Planet {
   private ended = false;
   private dusk = false;
   private step = 0;
+  private gait = 0;
   private wallAt = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -247,15 +248,7 @@ export class Planet {
     this.speed = setup.speed;
     this.reach = Math.max(1, setup.reach);
     this.loot = { clay: 0, coins: 0 };
-    if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
-      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    }
-    const st = artStyle();
-    this.outline = st.outline ? new OutlineEffect(this.renderer, { defaultThickness: st.outline, defaultColor: [0.03, 0.02, 0.05], defaultAlpha: 1 }) : null;
+    ({ renderer: this.renderer, outline: this.outline } = borrow(this.canvas));
     this.cap = setup.cap;
     this.basket = [];
     this.bonus = [];
@@ -302,8 +295,7 @@ export class Planet {
 
   resize(): void {
     if (!this.renderer) return;
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
-    this.renderer.setSize(w, h, false);
+    const { w, h } = fit(this.canvas);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -351,14 +343,18 @@ export class Planet {
     const tint = (ring: number) => { TINT = ring < 0 ? null : TINTS[L]?.[ring] ?? null; };
     tint(-1);
     const G = GEO ?? (GEO = makeGeo());
+    const skin = (name: Parameters<typeof plantOf>[0], v: number) => plantOf(name, v % 4, `${L}|${TINT?.join() ?? ''}`, tinted);
+    /** Pose une copie sculptée, à l'échelle voulue. */
+    const put = (name: Parameters<typeof plantOf>[0], v: number, x: number, z: number, k = 1, ky = k) => { const m = skin(name, v); m.scale.set(k, ky, k); this.add(group(m), x, z, rnd() * 6); return m; };
     const part = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, sx = 1, sy = sx, sz = sx, shadow = true) => { const m = mesh(geo, color, x, y, z, shadow); m.scale.set(sx, sy, sz); return m; };
-    this.amb = new THREE.AmbientLight(0xffffff, 1.35);
-    const sun = new THREE.DirectionalLight(0xfff0d0, 1.7);
+    this.amb = new THREE.AmbientLight(0xdcd8ff, 1.75);
+    const sun = new THREE.DirectionalLight(0xfff0d0, 2.15);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
     sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -18; sc.near = 1; sc.far = 70;
-    sun.shadow.bias = -0.002;
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.04;
     sun.target.position.set(0, R, 0);
     this.sun = sun;
     w.add(this.amb, sun, sun.target);
@@ -425,11 +421,9 @@ export class Planet {
       let cover: THREE.Group | null = null;
       if (f.hidden) {
         cover = new THREE.Group();
-        for (let i = 0; i < 5; i++) {
-          const ca = (i / 5) * Math.PI * 2;
-          cover.add(part(G.ball, i % 2 ? 0x4f9a5c : 0x5fae68, Math.sin(ca) * 0.4, 0.5 + (i % 2) * 0.2, Math.cos(ca) * 0.4, 0.5 + rnd() * 0.2));
-        }
-        cover.add(part(G.ball, 0x6fbf78, 0, 0.95, 0, 0.55));
+        const leaves = skin('buisson', Math.floor(rnd() * 4));
+        leaves.scale.setScalar(1.55);
+        cover.add(leaves);
         inner.add(cover);
         plant.visible = false;
       }
@@ -465,16 +459,9 @@ export class Planet {
     const solid = (x: number, z: number, r: number) => this.solids.push({ x, z, r });
     const slow = (x: number, z: number, r: number) => this.slows.push({ x, z, r });
     const flat = (m: THREE.Mesh) => { m.userData.flat = true; m.castShadow = false; return m; };
-    const tuft = (x: number, z: number, color: number, s = 1) => {
-      const g = part(G.tuft, color, 0, 0, 0, s, s, s, false);
-      this.add(group(g), x, z, rnd() * 6);
-      this.sway.push(g);
-    };
-    const rock = (x: number, z: number, color: number, s = 0.3 + rnd() * 0.45) => { this.add(group(part(G.rock, color, 0, s * 0.4, 0, s)), x, z, rnd() * 6); solid(x, z, s + 0.15); };
-    const pine = (x: number, z: number, k: number, h = 1.7 + rnd() * 1.1) => {
-      this.add(group(part(G.trunk, 0x8a5f3c, 0, h * 0.25, 0, h / 2.2, h * 0.5, h / 2.2), part(G.cone, k % 2 ? 0x4f9a5c : 0x3f8552, 0, h * 0.8, 0, h * 0.42, h * 0.75, h * 0.42), part(G.cone, k % 2 ? 0x5fae68 : 0x4f9a5c, 0, h * 1.2, 0, h * 0.27, h * 0.5, h * 0.27)), x, z, rnd() * 6);
-      solid(x, z, 0.2 + h * 0.1);
-    };
+    const tuft = (x: number, z: number, _c: number, s = 1) => { const g = put('herbe', Math.floor(rnd() * 4), x, z, s * 1.1); g.castShadow = false; this.sway.push(g); };
+    const rock = (x: number, z: number, _c: number, s = 0.3 + rnd() * 0.45) => { put('rocher', Math.floor(rnd() * 4), x, z, s * 2); solid(x, z, s + 0.15); };
+    const pine = (x: number, z: number, k: number, h = 1.7 + rnd() * 1.1) => { put('sapin', k, x, z, h * 0.72); solid(x, z, 0.2 + h * 0.1); };
     const pond = (x: number, z: number, s: number) => {
       s = Math.round(s * 10) / 10;
       const water = new THREE.Mesh(cap(s, 0.06), WATER);
@@ -483,49 +470,30 @@ export class Planet {
       this.add(group(flat(mesh(cap(s + 0.22, 0.03), 0x3f6f6a, 0, 0, 0, false)), flat(water), flat(part(G.pad, 0x5fae68, s * 0.3, 0.09, s * 0.12, 1.1)), flat(part(G.pad, 0x6fbf78, -s * 0.35, 0.09, -s * 0.1, 0.8))), x, z, rnd() * 6);
       slow(x, z, s);
     };
-    const bush = (x: number, z: number, c1: number, c2: number, s = 0.45 + rnd() * 0.3) => {
-      this.add(group(part(G.ball, c1, 0, s * 0.7, 0, s), part(G.ball, c2, s * 0.75, s * 0.5, 0.1, s * 0.7), part(G.ball, c1, -s * 0.6, s * 0.45, 0.25, s * 0.6)), x, z, rnd() * 6);
-      solid(x, z, s * 0.9);
-    };
-    const palm = (x: number, z: number) => {
-      const h = 1.8 + rnd() * 1.2;
-      const trunk = part(G.trunk, 0xb58a5a, 0.12, h / 2, 0, 0.7, h, 0.7);
-      trunk.rotation.z = -0.12;
-      this.add(group(trunk, part(G.crown, 0x5fae5a, 0.24, h, 0, 1), part(G.rock, 0x8a5f3c, 0.24, h - 0.1, 0, 0.16)), x, z, rnd() * 6);
-      solid(x, z, 0.3);
-    };
+    const bush = (x: number, z: number, _a: number, _b: number, s = 0.45 + rnd() * 0.3) => { put('buisson', Math.floor(rnd() * 4), x, z, s * 1.7); solid(x, z, s * 0.9); };
+    const palm = (x: number, z: number) => { const h = 0.95 + rnd() * 0.5; put('palmier', Math.floor(rnd() * 4), x, z, h); solid(x, z, 0.3); };
     const [F, M, D] = RINGS;
     /** Un arbre à tête ronde : feuillu de la jungle, arbre du marais. */
-    const broad = (x: number, z: number, k: number, h = 1.5 + rnd() * 0.9, c1 = 0x6fa27a, c2 = 0x5f946c) => {
-      const s = (0.8 + rnd() * 0.35) * (h / 2);
-      this.add(group(part(G.trunk, 0x7a6a55, 0, h / 2, 0, Math.max(1, h / 2.5), h, Math.max(1, h / 2.5)), part(G.ball, k % 2 ? c1 : c2, 0, h + s * 0.5, 0, s), part(G.ball, k % 2 ? c2 : c1, s * 0.6, h + s * 0.1, 0.2, s * 0.6)), x, z, rnd() * 6);
-      solid(x, z, 0.3 + h * 0.06);
-    };
+    const broad = (x: number, z: number, k: number, h = 1.5 + rnd() * 0.9) => { put('feuillu', k, x, z, h * 0.62); solid(x, z, 0.3 + h * 0.06); };
     /** Une aiguille de glace, pour les cimes. */
-    const ice = (x: number, z: number) => {
-      const h = 0.9 + rnd() * 1.5;
-      this.add(group(part(G.cone, 0xbfe2f2, 0, h / 2, 0, 0.32, h, 0.32), part(G.cone, 0xdff2fa, 0.3, h * 0.3, 0.1, 0.2, h * 0.6, 0.2)), x, z, rnd() * 6);
-      solid(x, z, 0.4);
-    };
+    const ice = (x: number, z: number) => { put('glace', Math.floor(rnd() * 4), x, z, 0.6 + rnd() * 0.7); solid(x, z, 0.4); };
     // Les arbres du continent : sapins chez soi et dans le nord, feuillus et palmiers dans l'archipel.
-    const tree = L === 1 ? (x: number, z: number, k: number) => (k % 3 ? broad(x, z, k, 2.2 + rnd() * 1.4, 0x4fae5a, 0x3f9a52) : palm(x, z)) : pine;
+    const tree = L === 1 ? (x: number, z: number, k: number) => (k % 3 ? broad(x, z, k, 2.2 + rnd() * 1.4) : palm(x, z)) : pine;
 
     // Trois repères qu'on reconnaît de loin : l'arbre géant, le grand lac, les pierres levées.
     tint(0);
-    if (L === 1) broad(-13, -17, 0, 6, 0x4fae5a, 0x3f9a52); else pine(-13, -17, 0, 6.5);
+    if (L === 1) broad(-13, -17, 0, 6); else pine(-13, -17, 0, 6.5);
     tint(1);
     pond(34, 30, 6);
     tint(2);
     if (L === 1) {
       // Dans l'archipel, c'est un volcan qui fume au bout du monde.
-      const lava = new THREE.Mesh(G.cone, new THREE.MeshBasicMaterial({ color: 0xff7a3a }));
-      lava.position.set(0, 7.4, 0); lava.scale.set(1.5, 1.2, 1.5); lava.userData.raw = true;
-      this.add(group(part(G.cone, 0x6a5a58, 0, 3.6, 0, 6.5, 7.6, 6.5), lava, part(G.ball, 0xe9e4e0, 0.4, 9.3, 0, 1.1, 1.1, 1.1, false), part(G.ball, 0xf4f0ec, -0.5, 10.8, 0.3, 1.5, 1.5, 1.5, false)), -52, 52);
+      this.add(group(plantOf('volcan', 0, '', (c) => c)), -52, 52);
       solid(-52, 52, 6.2);
     } else for (let i = 0; i < 7; i++) {
       const sa = (i / 7) * Math.PI * 2;
       const x = -52 + Math.sin(sa) * 3.2, z = 52 + Math.cos(sa) * 3.2;
-      this.add(group(part(G.slab, 0xc9a27a, 0, 0.8 + (i % 2) * 0.2, 0, 1, 1 + (i % 2) * 0.25, 1)), x, z, -sa);
+      this.add(group(skin('menhir', i)), x, z, -sa);
       solid(x, z, 0.45);
     }
 
@@ -533,22 +501,15 @@ export class Planet {
     tint(0);
     scatter(170, 5, F - 1, 0.9, tree);
     scatter(40, 5, F, 0.7, (x, z) => rock(x, z, 0x9a9a92));
-    scatter(40, 5, F, 0.4, (x, z) => this.add(group(part(G.stem, 0xe9dcc6, 0, 0.13, 0), part(G.cap, 0xe2604f, 0, 0.26, 0)), x, z));
+    scatter(40, 5, F, 0.4, (x, z) => put('champignon', Math.floor(rnd() * 4), x, z, 0.8 + rnd() * 0.5));
     scatter(24, 8, F - 2, 1.7, (x, z) => {
-      const g = new THREE.Group();
-      for (let i = 0; i < 8; i++) {
-        const sa = rnd() * Math.PI * 2, sr = rnd() * 1.3;
-        const spike = part(G.spike, i % 2 ? 0x7a4a5a : 0x5f6a4a, Math.sin(sa) * sr, 0.3, Math.cos(sa) * sr);
-        spike.rotation.set((rnd() - 0.5) * 0.9, 0, (rnd() - 0.5) * 0.9);
-        g.add(spike);
-      }
-      this.add(g, x, z);
+      put('ronces', Math.floor(rnd() * 4), x, z, 1.15);
       slow(x, z, 1.6);
     });
     scatter(150, 2, F, 0.2, (x, z, k) => tuft(x, z, k % 2 ? 0x6fae5a : 0x7fbf6a));
     scatter(50, 5, F, 0.7, (x, z, k) => bush(x, z, k % 2 ? 0x5fae68 : 0x4f9a5c, 0x6fbf78));
-    scatter(18, 6, F, 1.1, (x, z) => { this.add(group(part(G.log, 0x8a5f3c, 0, 0.22, 0), part(G.cap, 0x6fbf78, 0.2, 0.4, 0, 0.7, 0.4, 0.7)), x, z, rnd() * 6); solid(x, z, 0.55); });
-    scatter(70, 4, F, 0.2, (x, z, k) => this.add(group(part(G.stalk, 0x4f9a5c, 0, 0, 0, 1, 1, 1, false), part(G.petal, [0xf2c94c, 0xe58ab0, 0xfdfaf2, 0x8a6fd0][k % 4], 0, 0, 0, 1, 1, 1, false)), x, z));
+    scatter(18, 6, F, 1.1, (x, z) => { put('souche', Math.floor(rnd() * 4), x, z, 1); solid(x, z, 0.55); });
+    scatter(70, 4, F, 0.2, (x, z) => { put('fleur', Math.floor(rnd() * 4) , x, z, 1.1).castShadow = false; });
 
     // Marais : des mares où l'on patauge, des arbres à grosse tête, des roseaux.
     tint(1);
@@ -556,15 +517,14 @@ export class Planet {
     scatter(L === 2 ? 90 : 300, F + 1, M - 1, 0.9, (x, z, k) => {
       // La toundra n'a presque plus d'arbres : quelques sapins rabougris.
       if (L === 2) { pine(x, z, k, 0.9 + rnd() * 0.6); return; }
-      const h = 1.5 + rnd() * 0.9, s = 0.8 + rnd() * 0.35;
-      this.add(group(part(G.trunk, 0x7a6a55, 0, h / 2, 0, 1, h, 1), part(G.ball, k % 2 ? 0x6fa27a : 0x5f946c, 0, h + 0.4, 0, s)), x, z);
+      put('saule', k, x, z, 0.85 + rnd() * 0.45);
       solid(x, z, 0.4);
     });
     scatter(320, F, M, 0.2, (x, z, k) => tuft(x, z, k % 2 ? 0x8fb86a : 0x7fa85a, 2));
-    scatter(260, F, M, 0.2, (x, z) => { const h = 0.8 + rnd() * 0.5; this.add(group(part(G.reed, 0x7fa85a, 0, 0, 0, 1, h, 1, false), part(G.reedTop, 0x7a4a2a, 0, 0, 0, 1, h, 1, false), part(G.reed, 0x8fb86a, 0.12, 0, 0.05, 1, h * 0.7, 1, false)), x, z, rnd() * 6); });
+    scatter(260, F, M, 0.2, (x, z) => { put('roseau', Math.floor(rnd() * 4), x, z, 0.8 + rnd() * 0.4).castShadow = false; });
     scatter(110, F + 1, M, 0.7, (x, z, k) => bush(x, z, k % 2 ? 0x5f946c : 0x4f8a7a, 0x6fa27a));
     scatter(60, F + 1, M, 0.7, (x, z) => rock(x, z, 0x7f8f86));
-    scatter(60, F, M, 0.4, (x, z) => this.add(group(part(G.stem, 0xe9dcc6, 0, 0.13, 0), part(G.cap, 0x8a6fd0, 0, 0.26, 0)), x, z));
+    scatter(60, F, M, 0.4, (x, z) => put('champignon', Math.floor(rnd() * 4), x, z, 0.9 + rnd() * 0.6));
 
     // Dunes : cactus, pierres chaudes, bosses de sable et plaques de sable mou.
     tint(2);
@@ -574,10 +534,7 @@ export class Planet {
     scatter(150, M + 1, D + 4, 1.6, (x, z, k) => { const s = 1.8 + rnd(); this.add(group(flat(part(G.dome, k % 2 ? 0xf0dcae : 0xe6cd96, 0, -0.1, 0, s, s * 0.35, s, false))), x, z); });
     scatter(380, M + 1, D + 4, 0.8, (x, z, k) => {
       if (L === 2) { ice(x, z); return; }
-      const h = 1.0 + rnd() * 1.2;
-      const g = group(part(G.cactus, 0x5f9a6a, 0, h / 2, 0, 1, h, 1));
-      if (k % 2) g.add(part(G.arm, 0x5f9a6a, 0.36, h * 0.55, 0));
-      this.add(g, x, z, rnd() * 6);
+      put('cactus', k, x, z, 0.8 + rnd() * 0.5);
       solid(x, z, 0.4);
     });
     scatter(240, M + 1, D + 4, 0.7, (x, z) => rock(x, z, 0xc9a27a));
@@ -602,10 +559,13 @@ export class Planet {
     // Au bord de la dernière région ouverte, une mer de nuages cache la suite.
     // Elle commence là où l'on est arrêté : on bute dans les nuages, jamais dans le vide.
     {
+      this.puffs = this.puffs.length ? this.puffs : [1, 2, 3, 4, 5].map((k) => cloud(0.95, k));
       const n = Math.round((this.edge * Math.PI * 2) / 1.1);
       for (let k = 0; k < n; k++) {
         const s = 1.0 + rnd() * 0.6, a = (k / n) * Math.PI * 2, r = this.edge - 0.3 + (k % 3) * 1.2 + rnd() * 0.5;
-        this.add(group(part(G.ball, 0xfdfdfd, 0, s * 0.5, 0, s, s, s, false), part(G.ball, 0xeef4f8, 0.5, s * 0.9, 0.9, s * 0.7, s * 0.7, s * 0.7, false)), Math.sin(a) * r, -Math.cos(a) * r, rnd() * 6);
+        const puff = this.puffs[k % 5].clone();
+        puff.scale.setScalar(s);
+        this.add(group(puff), Math.sin(a) * r, -Math.cos(a) * r, rnd() * 6);
       }
     }
 
@@ -633,8 +593,7 @@ export class Planet {
     // Des nuages tournent lentement autour de la planète.
     this.clouds = new THREE.Group();
     for (let k = 0; k < 14; k++) {
-      const s = 1.2 + rnd() * 1.2;
-      const puff = group(part(G.ball, 0xffffff, 0, 0, 0, s, s, s, false), part(G.ball, 0xffffff, s * 0.9, -s * 0.15, 0, s * 0.7, s * 0.7, s * 0.7, false), part(G.ball, 0xf2f8fb, -s * 0.85, -s * 0.2, 0.2, s * 0.6, s * 0.6, s * 0.6, false));
+      const puff = cloud(1.1 + rnd() * 0.9, k + 2);
       const d = new THREE.Vector3().setFromSphericalCoords(R + 7 + rnd() * 3, 0.9 + rnd() * 1.8, rnd() * Math.PI * 2);
       puff.position.copy(d);
       puff.quaternion.setFromUnitVectors(UP, d.clone().normalize());
@@ -891,7 +850,9 @@ export class Planet {
       }
     }
     this.hero.rotation.y = Math.atan2(-this.fx, -this.fz);
-    this.hero.position.y = R + (moving ? Math.abs(Math.sin(this.step * 2.6)) * 0.12 : 0);
+    this.hero.position.y = R + (moving ? Math.abs(Math.sin(this.step * 2.6)) * 0.07 : 0);
+    this.gait += ((moving ? 1 : 0) - this.gait) * Math.min(1, dt * 9);
+    stride(this.hero.userData.body, this.step * 2.6, this.gait, t);
     if (moving || this.zoom > 16) { this.paint(); for (const th of this.things) this.wrap(th); }
 
     // La caméra : de très haut au départ (on voit toute la planète), puis elle plonge derrière le personnage.
@@ -900,9 +861,9 @@ export class Planet {
     this.zoom += (goal - this.zoom) * Math.min(1, dt * (this.zoom > 16 && !this.ended ? 1.6 : 3));
     const z = this.zoom, far = Math.max(0, Math.min(1, (z - 16) / 34));
     // De loin, on regarde la planète entière ; de près, le personnage, un peu en avant de lui.
-    cam.position.set(0, R + z, z * 0.5 * (1 - far));
+    cam.position.set(0, R + z * (0.87 + 0.13 * far), z * 0.68 * (1 - far));
     cam.up.set(0, far > 0.5 ? 0 : 1, far > 0.5 ? -1 : 0);
-    cam.lookAt(0, (R + 0.6) * (1 - far), -1.6 * (1 - far));
+    cam.lookAt(0, (R + 0.6) * (1 - far), -2.0 * (1 - far));
     cam.updateMatrixWorld(true);
 
     // On ramasse ce sur quoi on marche.
@@ -940,9 +901,10 @@ export class Planet {
     // Le soir tombe : la lumière baisse et rougit.
     const n = this.night;
     if (this.sun && this.amb) {
-      this.sun.intensity = 1.7 - n * 1.3;
+      this.sun.intensity = 2.15 - n * 1.7;
       this.sun.color.setHSL(0.11 - n * 0.07, 0.9, 0.82 - n * 0.2);
-      this.amb.intensity = 1.35 - n * 0.8;
+      this.amb.intensity = 1.75 - n * 1.0;
+      this.amb.color.setRGB(0.72 - n * 0.3, 0.69 - n * 0.22, 1);
       this.sun.position.set(9 + n * 10, R + 16 - n * 9, 6);
     }
 

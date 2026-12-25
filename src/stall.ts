@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import { borrow, fit } from './stage';
 import { SPECIES_BY_ID } from './data';
 import type { Family } from './data';
 import { buildPlant } from './plants3d';
-import { artStyle, finish, mat } from './styles';
+import { bake, finish, mat, matMap } from './styles';
+import { buildPerson, carry, passerby, stride } from './people';
+import { ball, box, cloud, css, cyl, jar, painted, tree } from './props';
+import { shade } from './sculpt';
 import type { Harvest } from './sim';
 
 interface Item { h: Harvest; root: THREE.Group; home: THREE.Vector3; sold: boolean }
@@ -25,18 +29,7 @@ const HALF_FOV = 0.42;
 const SEATS = [-0.85, 0, 0.85];
 const TOP = 0.92;
 const CLIENT_Z = -1.3;
-const COATS = [0xe2574c, 0x4f8ad6, 0xf2b441, 0x8a6fd0, 0x3f9d6b, 0xe58ab0, 0x5a6a7a];
-const SKIN = [0xf3c9a5, 0xd9a47a, 0xa8714a, 0xf7dcc0];
-const HAIR = [0x3a2a26, 0x8a5f3c, 0xd9b25a, 0x9a9a9a, 0xb5452e];
-
-function mesh(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, shadow = true): THREE.Mesh {
-  const m = new THREE.Mesh(geo, mat(color));
-  m.position.set(x, y, z);
-  m.castShadow = shadow;
-  m.receiveShadow = true;
-  return m;
-}
-const box = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, shadow = true) => mesh(new THREE.BoxGeometry(w, h, d), c, x, y, z, shadow);
+const WHITE = 0xf8f6ee;
 
 /**
  * L'étal du fleuriste : on est derrière le comptoir, les plantes de la réserve sont posées devant soi
@@ -85,15 +78,7 @@ export class Stall {
   }
 
   open(stock: Harvest[]): void {
-    if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
-      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    }
-    const st = artStyle();
-    this.outline = st.outline ? new OutlineEffect(this.renderer, { defaultThickness: st.outline, defaultColor: [0.03, 0.02, 0.05], defaultAlpha: 1 }) : null;
+    ({ renderer: this.renderer, outline: this.outline } = borrow(this.canvas));
     this.earned = this.served = this.missed = this.combo = 0;
     this.held = this.target = -1;
     this.ended = 0;
@@ -125,12 +110,11 @@ export class Stall {
 
   resize(): void {
     if (!this.renderer) return;
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
-    this.renderer.setSize(w, h, false);
+    const { w, h } = fit(this.canvas);
     this.camera.aspect = w / h;
     this.camera.fov = Math.min(96, (2 * Math.atan(Math.tan(HALF_FOV) / this.camera.aspect) * 180) / Math.PI);
     this.camera.position.set(0, 2.55, 2.15);
-    this.camera.lookAt(0, 1.55, -1.0);
+    this.camera.lookAt(0, 1.5, -1.0);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
@@ -139,33 +123,69 @@ export class Stall {
 
   private build(stock: Harvest[]): void {
     const w = this.world;
-    this.scene.fog = new THREE.Fog(0xcfe6ee, 14, 40);
-    w.add(new THREE.HemisphereLight(0xffffff, 0xd8c7a8, 1.25));
-    const sun = new THREE.DirectionalLight(0xfff1d0, 1.5);
-    sun.position.set(4, 9, 5);
+    this.scene.fog = null;
+    w.add(new THREE.HemisphereLight(0xe4e4ff, 0xd8bcd2, 1.95));
+    const sun = new THREE.DirectionalLight(0xfff0d0, 2.2);
+    sun.position.set(4, 9, 6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.03;
+    Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
     w.add(sun);
-    const flat = (m: THREE.Mesh) => { m.material = (m.material as THREE.Material).clone(); (m.material as THREE.Material).userData.outlineParameters = { visible: false }; m.castShadow = false; return m; };
-    // La place : pavés, trottoir d'en face, façades.
-    w.add(flat(box(60, 0.1, 40, 0xd9cdb8, 0, -0.05, -8)), flat(box(60, 0.12, 3, 0xbfb3a0, 0, 0.01, -9.5)));
-    const fronts = [0xf2d9a8, 0xe9a48a, 0xa8cfe0, 0xf4efe4, 0xcfe0a8, 0xe5b8d0];
-    for (let k = 0; k < 7; k++) {
-      const x = -13.5 + k * 4.5, h = 5 + ((k * 7) % 3) * 0.9, c = fronts[k % fronts.length];
-      w.add(box(4.3, h, 2, c, x, h / 2, -12), box(4.5, 0.35, 2.2, 0xb5654a, x, h + 0.17, -12), box(1.0, 1.9, 0.1, 0x6a4a3a, x - 0.9, 0.95, -10.95, false));
-      for (const wx of [-1.1, 0.4, 1.4]) w.add(box(0.7, 0.9, 0.08, 0x8fc7e0, x + wx, h - 1.5, -10.96, false));
-      if (h > 5.5) for (const wx of [0.4, 1.4]) w.add(box(0.7, 0.9, 0.08, 0x8fc7e0, x + wx, h - 3.0, -10.96, false));
-    }
-    for (const x of [-6.5, 6.5]) {
-      w.add(mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.2, 8), 0x8a5f3c, x, 1.1, -8.2), mesh(new THREE.IcosahedronGeometry(1.3, 0), 0x5fae5a, x, 3.0, -8.2));
-    }
-    // Le comptoir et son auvent rayé.
-    w.add(box(4.2, TOP, 1.25, 0xa9794f, 0, TOP / 2, 0), box(4.4, 0.08, 1.4, 0xd9b27a, 0, TOP + 0.04, 0), box(4.2, 0.1, 0.05, 0xf2c94c, 0, TOP - 0.2, -0.64, false));
-    for (const x of [-2.15, 2.15]) w.add(box(0.1, 3.5, 0.1, 0x8a5f3c, x, 1.75, -0.85));
+    const set = new THREE.Group();
+    w.add(set);
+    // La place pavée, peinte d'un bloc.
+    const square = painted(new THREE.PlaneGeometry(44, 26), 1024, 640, (c) => {
+      c.fillStyle = css(0xe6d8c0); c.fillRect(0, 0, 1024, 640);
+      for (let y = 0; y < 32; y++) for (let x = -1; x < 40; x++) {
+        const v = (x * 7 + y * 13) % 6;
+        c.fillStyle = css([0xf0e4cc, 0xe8d8bc, 0xdccaae, 0xeee0c6, 0xe2d0b4, 0xd8c8b4][(v + 6) % 6]);
+        c.beginPath(); c.roundRect(x * 27 + (y % 2) * 13, y * 20, 25, 18, 5); c.fill(); c.strokeStyle = 'rgba(110,84,90,.35)'; c.lineWidth = 1.4; c.stroke();
+      }
+    }, matMap);
+    square.rotation.x = -Math.PI / 2;
+    square.position.set(0, 0, -5);
+    (square.material as THREE.Material).userData.outlineParameters = { visible: false };
+    w.add(square);
+    // Les façades : volets, jardinières, devantures.
+    const fronts = [0xf6dca8, 0xf0a88e, 0xa8d4e4, 0xf8eedc, 0xcfe4a8, 0xecbcd4, 0xf2c890], shut = [0x4f9a90, 0x5a78b8, 0xd8604a, 0x6fa85a];
     for (let k = 0; k < 9; k++) {
-      w.add(box(0.5, 0.34, 0.05, k % 2 ? 0xfdfaf2 : 0xe2574c, -2 + k * 0.5, 3.3, -0.88, false));
+      const x = -14 + k * 3.5, h = 4.4 + ((k * 7) % 4) * 0.55, c = fronts[(k * 3) % 7], sh = shut[k % 4], z = -11 + (k % 2) * 0.15;
+      set.add(box(3.4, h, 1.6, c, x, h / 2, z - 0.8), box(3.55, 0.16, 1.8, shade(c, 0.35), x, h - 0.1, z - 0.8), box(3.45, 0.5, 0.06, shade(c, -0.12), x, 0.25, z + 0.02, false));
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3.6, 3), mat([0xd8604a, 0xc8703a, 0x7a6ab0][k % 3]));
+      roof.rotation.set(Math.PI / 2, 0, Math.PI / 2); roof.scale.set(0.8, 1, 1.05); roof.position.set(x, h + 0.38, z - 0.8);
+      set.add(roof, box(0.35, 0.9, 0.35, 0xc8785a, x + 1, h + 1.1, z - 0.9));
+      for (const wy of h > 5 ? [h - 1.15, h - 2.5] : [h - 1.25]) for (const wx of [-0.85, 0.85]) {
+        set.add(box(0.62, 0.86, 0.06, WHITE, x + wx, wy, z + 0.02, false), box(0.5, 0.74, 0.08, 0x9fdcf0, x + wx, wy, z + 0.02, false), box(0.04, 0.74, 0.1, WHITE, x + wx, wy, z + 0.02, false), box(0.5, 0.04, 0.1, WHITE, x + wx, wy, z + 0.02, false),
+          box(0.24, 0.86, 0.07, sh, x + wx - 0.45, wy, z + 0.03, false), box(0.24, 0.86, 0.07, sh, x + wx + 0.45, wy, z + 0.03, false), box(0.7, 0.16, 0.2, 0xb0704a, x + wx, wy - 0.53, z + 0.12, false));
+        for (let i = 0; i < 4; i++) set.add(ball(0.09, 0.08, 0.08, [0xf07a9a, 0xe2504a, 0xffffff, 0xf6cf4a][(i + k) % 4], x + wx - 0.24 + i * 0.16, wy - 0.4, z + 0.16, false));
+      }
+      // Rez-de-chaussée : une porte et une devanture sous son store.
+      set.add(box(0.75, 1.6, 0.08, shade(sh, -0.15), x - 1.05, 0.8, z + 0.03, false), box(0.5, 0.6, 0.1, 0xbfe8f4, x - 1.05, 1.15, z + 0.03, false), box(1.6, 1.2, 0.08, WHITE, x + 0.55, 0.95, z + 0.03, false), box(1.45, 1.05, 0.1, 0xb8e8f4, x + 0.55, 0.95, z + 0.03, false));
+      for (let i = 0; i < 6; i++) { const cl = box(0.3, 0.05, 0.6, i % 2 ? WHITE : [0xe2504a, 0x4f9a90, 0xf2b84a][k % 3], x - 0.2 + i * 0.3, 1.78, z + 0.33); cl.rotation.x = 0.5; set.add(cl); }
     }
+    // Fanions d'une façade à l'autre, réverbères, arbres, fontaine.
+    for (let k = 0; k < 26; k++) { const t = (k % 13) / 12, far = k > 12, x = (t - 0.5) * 13; const f = ball(0.13, 0.17, 0.02, [0xe2504a, 0xf2c94c, 0x4fa89a, WHITE, 0x8a7ad0][k % 5], x, (far ? 4.5 : 3.95) - Math.sin(t * Math.PI) * 0.7, far ? -9.6 : -7.2, false); set.add(f); }
+    for (const x of [-3.4, 3.4]) set.add(cyl(0.06, 0.1, 3.1, 0x3a4a5a, x, 1.55, -7.4, 8), cyl(0.17, 0.12, 0.34, 0xffe8a0, x, 3.25, -7.4, 8, false), cyl(0.04, 0.22, 0.18, 0x3a4a5a, x, 3.5, -7.4, 8), cyl(0.16, 0.18, 0.2, 0x3a4a5a, x, 0.1, -7.4, 8));
+    set.add(tree(-5.4, -7.6, 3.6, 0x7cc06a, 3), tree(5.6, -7.8, 3.8, 0xf4b6cc, 5, 0xffffff), cyl(1.05, 1.15, 0.45, 0xcfc6d8, 0, 0.22, -8.1, 20), cyl(0.92, 0.92, 0.06, 0x58c4dc, 0, 0.44, -8.1, 20, false), cyl(0.12, 0.18, 1.0, 0xcfc6d8, 0, 0.8, -8.1, 10), cyl(0.42, 0.14, 0.16, 0xcfc6d8, 0, 1.3, -8.1, 14), ball(0.16, 0.2, 0.16, 0xa8e8f4, 0, 1.5, -8.1, false));
+    // Le comptoir et son auvent rayé.
+    set.add(box(4.2, TOP, 1.25, 0xc08a58, 0, TOP / 2, 0), box(4.4, 0.08, 1.4, 0xe8bc80, 0, TOP + 0.04, 0));
+    for (let k = 0; k < 8; k++) set.add(box(0.5, 0.05, 1.42, k % 2 ? 0xe8bc80 : 0xdfae70, -1.92 + k * 0.55, TOP + 0.062, 0, false));
+    for (const x of [-2.1, 2.1]) set.add(cyl(0.05, 0.05, 3.5, WHITE, x, 1.75, -0.85, 8));
+    for (let k = 0; k < 11; k++) {
+      const col = k % 2 ? WHITE : 0xe2504a, x = -2.1 + k * 0.42, lip = cyl(0.21, 0.21, 0.04, col, x, 3.18, -0.9, 14, false);
+      lip.rotation.x = Math.PI / 2;
+      const top = box(0.42, 0.04, 1.5, col, x, 3.5, -0.2);
+      top.rotation.x = 0.18;
+      top.castShadow = false;
+      const band = box(0.42, 0.2, 0.04, col, x, 3.28, -0.9, false);
+      for (const m of [lip, band, top]) m.receiveShadow = false;
+      set.add(lip, band, top);
+    }
+    set.add(...jar(-1.9, TOP + 0.08, 0.5, 0xf2b84a, 1.1), box(0.4, 0.26, 0.3, 0x5a9a6a, 1.85, TOP + 0.2, 0.45), box(0.42, 0.05, 0.32, 0xe8b840, 1.85, TOP + 0.35, 0.45, false));
+    bake(set);
+    for (let k = 0; k < 3; k++) { const c = cloud(1.6, k + 3); c.position.set(-7 + k * 7, 8.2 + (k % 2) * 1.4, -20); w.add(c); }
     // Les plantes de la réserve, emballées de papier kraft.
     const n = stock.length, perRow = n > 5 ? Math.ceil(n / 2) : n;
     // Une grande réserve se serre sur l'étal pour rester entière à l'écran.
@@ -173,11 +193,11 @@ export class Stall {
     this.items = stock.map((h, i) => {
       const row = i < perRow ? 0 : 1, cnt = row ? n - perRow : perRow, col = row ? i - perRow : i;
       const root = new THREE.Group();
-      root.add(mesh(new THREE.CylinderGeometry(0.17, 0.08, 0.26, 9, 1, true), 0xcaa472, 0, 0.13, 0), mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 9), 0x5a3f2c, 0, 0.2, 0, false));
+      root.add(cyl(0.2, 0.11, 0.26, 0xe0b884, 0, 0.13, 0, 14), cyl(0.21, 0.2, 0.04, 0xf0d0a0, 0, 0.27, 0, 14), cyl(0.17, 0.17, 0.02, 0x5a3f2c, 0, 0.285, 0, 12, false), cyl(0.152, 0.146, 0.035, [0xe2504a, 0x4fa89a, 0xf2b84a, 0x8a7ad0][i % 4], 0, 0.12, 0, 14));
       const plant = buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr);
       plant.scale.setScalar(0.55);
       root.scale.setScalar(0.85 * shrink);
-      plant.position.y = 0.2;
+      plant.position.y = 0.28;
       root.add(plant);
       const home = new THREE.Vector3((col - (cnt - 1) / 2) * gap + (row && cnt < perRow ? 0 : row ? gap / 2 : 0), TOP + 0.08, row ? 0.02 : 0.42);
       root.position.copy(home);
@@ -191,16 +211,9 @@ export class Stall {
     const seats = SEATS.map((_, k) => k).filter((k) => !this.clients.some((c) => c.seat === k));
     if (!seats.length) return;
     const seat = seats[Math.floor(Math.random() * seats.length)];
-    const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    const root = new THREE.Group();
-    const coat = pick(COATS), hair = pick(HAIR);
-    const head = mesh(new THREE.SphereGeometry(0.21, 12, 9), pick(SKIN), 0, 1.42, 0);
-    root.add(mesh(new THREE.CylinderGeometry(0.2, 0.34, 1.2, 10), coat, 0, 0.6, 0), head,
-      mesh(new THREE.SphereGeometry(0.225, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 1.45, -0.03),
-      mesh(new THREE.SphereGeometry(0.025, 6, 5), 0x1b1420, -0.075, 1.44, 0.195, false), mesh(new THREE.SphereGeometry(0.025, 6, 5), 0x1b1420, 0.075, 1.44, 0.195, false));
-    if (Math.random() < 0.4) root.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 12), coat, 0, 1.6, 0), mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.16, 12), coat, 0, 1.68, 0));
+    const root = buildPerson(passerby());
     const dir = Math.random() < 0.5 ? -1 : 1;
-    root.scale.setScalar(1.18);
+    root.scale.multiplyScalar(1.08);
     root.position.set(dir * 5.5, 0, CLIENT_Z - 0.5);
     finish(root);
     this.world.add(root);
@@ -298,7 +311,8 @@ export class Stall {
         c.hop = 1;
         // Le client repart avec sa plante dans les bras.
         c.root.add(it.root);
-        it.root.position.set(0, 0.8, 0.28);
+        carry(c.root);
+        it.root.position.set(0, 0.52, 0.36);
         it.root.scale.setScalar(0.75);
         this.onEvent(c.wish && c.patience / c.max > 0.5 ? 'great' : 'sale', gain);
       } else {
@@ -337,6 +351,7 @@ export class Stall {
 
     for (const c of this.clients) {
       const r = c.root;
+      stride(r, t * 9, c.state === 'wait' || c.hop > 0 ? 0 : 0.8, t);
       if (c.state === 'in') {
         r.position.x += Math.sign(c.x - r.position.x) * Math.min(Math.abs(c.x - r.position.x), dt * 3.2);
         r.position.z += (CLIENT_Z - r.position.z) * Math.min(1, dt * 3);

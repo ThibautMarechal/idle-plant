@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import { borrow, fit } from './stage';
 import { DEFAULT_PROF, GLAZES, PAINT_H, PAINT_W, POT_RINGS, POT_SIZES, PROF_MAX, PROF_MIN } from './data';
 import { BODY_H, craftPot, decodePaint, drawPaint, encodePaint, potGeometry, potModel } from './pots';
 import type { CraftPot } from './pots';
@@ -50,6 +52,7 @@ export class Studio {
   touched = false;
 
   private renderer: THREE.WebGLRenderer | null = null;
+  private outline: OutlineEffect | null = null;
   private world = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   private pivot = new THREE.Group();
@@ -70,7 +73,7 @@ export class Studio {
   private halfH = 0.5;
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.world.add(new THREE.HemisphereLight(0xffffff, 0xcdb89a, 1.5));
+    this.world.add(new THREE.HemisphereLight(0xe8e6ff, 0xd8c0c8, 2.0));
     const sun = new THREE.DirectionalLight(0xfff2dc, 2.1);
     sun.position.set(2.5, 4, 3);
     this.world.add(sun, this.pivot);
@@ -83,10 +86,7 @@ export class Studio {
   // ---------- ouverture ----------
 
   private start(mode: StudioMode): void {
-    if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
-      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    }
+    ({ renderer: this.renderer, outline: this.outline } = borrow(this.canvas));
     this.mode = mode;
     this.pivot.clear();
     this.pivot.rotation.set(0, 0, 0);
@@ -195,8 +195,7 @@ export class Studio {
 
   resize(): void {
     if (!this.renderer) return;
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
-    this.renderer.setSize(w, h, false);
+    const { w, h } = fit(this.canvas);
     const a = w / h;
     // Assez large pour le pot, assez haut pour la plante.
     const half = Math.max(this.halfH * 1.12, this.halfW / a);
@@ -309,6 +308,6 @@ export class Studio {
       this.craft.tex.needsUpdate = true;
       this.dirty = false;
     }
-    this.renderer.render(this.world, this.camera);
+    this.outline!.render(this.world, this.camera);
   };
 }

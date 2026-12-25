@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import { borrow, fit } from './stage';
 import { MUSH_BY_ID } from './data';
 import type { Mushroom } from './data';
-import { artStyle, finish, mat } from './styles';
+import { finish, mat } from './styles';
 import * as sim from './sim';
 import type { MushBedState, State } from './sim';
 
@@ -114,15 +115,7 @@ export class Cellar {
   }
 
   open(): void {
-    if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
-      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    }
-    const st = artStyle();
-    this.outline = st.outline ? new OutlineEffect(this.renderer, { defaultThickness: st.outline, defaultColor: [0.03, 0.02, 0.05], defaultAlpha: 1 }) : null;
+    ({ renderer: this.renderer, outline: this.outline } = borrow(this.canvas));
     this.build();
     this.active = true;
     this.resize();
@@ -147,8 +140,7 @@ export class Cellar {
 
   resize(): void {
     if (!this.renderer) return;
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
-    this.renderer.setSize(w, h, false);
+    const { w, h } = fit(this.canvas);
     this.camera.aspect = w / h;
     this.camera.fov = Math.min(100, (2 * Math.atan(Math.tan(HALF_FOV) / this.camera.aspect) * 180) / Math.PI);
     this.camera.position.set(0, 1.85, 3.2);
@@ -169,7 +161,7 @@ export class Cellar {
   private build(): void {
     const w = this.world;
     this.scene.fog = new THREE.Fog(0x1a1410, 6, 14);
-    w.add(new THREE.HemisphereLight(0xd8c8b0, 0x2a2018, 0.55));
+    w.add(new THREE.HemisphereLight(0xd8c8e8, 0x6a5060, 1.25));
     // Une ampoule au bout de son fil, qui éclaire les bacs d'une lumière chaude.
     const bulb = new THREE.PointLight(0xffc878, 9, 9, 1.4);
     bulb.position.set(0, 2.9, 0.1);

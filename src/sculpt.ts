@@ -169,6 +169,17 @@ export class Sculpt {
     for (let s = 0; s < sides; s++) this.idx.push(cap, L[s], L[(s + 1) % sides]);
   }
 
+  /** Jupe dentelée de sapin : pointe en `y1`, bord en dents de scie autour de `y0`. */
+  skirt(y0: number, y1: number, r: number, n: number, top: Paint, under: number): void {
+    const apex = this.vert(0, y1, 0, this.color(top, 1, 1)), below = this.vert(0, y0 + (y1 - y0) * 0.3, 0, inkColor(under)), mid: number[] = [], rim: number[] = [];
+    for (let i = 0; i < n * 2; i++) {
+      const a = (i / (n * 2)) * Math.PI * 2, out = i % 2 ? 0.74 : 1, x = Math.sin(a), z = Math.cos(a);
+      mid.push(this.vert(x * r * 0.52, y0 + (y1 - y0) * 0.52, z * r * 0.52, this.color(top, 0.55, 1)));
+      rim.push(this.vert(x * r * out, y0 + (i % 2 ? 0.16 : 0) * (y1 - y0), z * r * out, this.color(top, 0, 1)));
+    }
+    for (let i = 0; i < n * 2; i++) { const j = (i + 1) % (n * 2); this.idx.push(apex, mid[i], mid[j], mid[i], rim[i], rim[j], mid[i], rim[j], mid[j], below, rim[j], rim[i]); }
+  }
+
   /** Volume de révolution : liste de [rayon, hauteur] du bas vers le haut. */
   lathe(prof: [number, number][], paint: Paint, sides = 10): void {
     const n = prof.length;

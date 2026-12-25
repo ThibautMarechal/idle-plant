@@ -122,7 +122,7 @@ export function bake(root: THREE.Object3D, far = false): void {
     if (o !== root && Object.keys(o.userData).some((k) => LIVE.has(k))) return;
     const mesh = o as THREE.Mesh, mt = mesh.material as THREE.MeshToonMaterial | undefined;
     if (mesh.isMesh && mt && !mesh.children.length && (mt.userData.bake || mt === paint)) {
-      const key = (mt === paint ? 'fine' : mt.userData.bake) + (mesh.castShadow ? '1' : '0');
+      const key = (mt === paint ? 'fine' : mt.userData.bake) + (mesh.castShadow ? '1' : '0') + (mesh.receiveShadow ? '1' : '0');
       let lot = lots.get(key);
       if (!lot) { lot = { pos: [], nor: [], col: [], idx: [] }; lots.set(key, lot); }
       const g = mesh.geometry, p = g.getAttribute('position'), n = g.getAttribute('normal'), c = g.getAttribute('color'), base = lot.pos.length / 3;
@@ -150,8 +150,8 @@ export function bake(root: THREE.Object3D, far = false): void {
     g.setIndex(lot.idx);
     const mm = far ? distant(kind === 'flat') : kind === 'fine' ? paintMat() : (vertexed[kind as 'flat' | 'soft'] ??= toon({ vertexColors: true }, kind === 'flat'));
     const mesh = new THREE.Mesh(g, mm);
-    mesh.castShadow = key.endsWith('1');
-    mesh.receiveShadow = true;
+    mesh.castShadow = key[4] === '1';
+    mesh.receiveShadow = key[5] === '1';
     mesh.userData.raw = true;
     root.add(mesh);
   }

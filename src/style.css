@@ -498,3 +498,4 @@ body[data-style="bd"] .hudrow .pill { padding: 7px 8px; font-size: 14px; }
 .chip.var { background: #fff; font-weight: 800; }
 .card.testmode { border-style: dashed; }
 .card.testmode.on { background: #fff4c8; }
+.stage { position: absolute; pointer-events: none; display: block; }

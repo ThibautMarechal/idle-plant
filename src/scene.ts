@@ -3,10 +3,12 @@ import { TIER_FIRST, SOILS, BASE_SLOTS, GARDEN_FIRST, GARDEN_INDEX, POT_SIZES, S
 import { buildPlant, buildPot, mat, POT_TOP } from './plants3d';
 import { fitOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } from './sim';
 import type { State } from './sim';
-import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { potModel } from './pots';
 import { artStyle, cloudMat, finish } from './styles';
 import { box } from './props';
+import { onQuality, quality } from './quality';
+import { inkOutline, setup } from './stage';
 import { THEME } from './themes';
 import type { V3 } from './themes';
 
@@ -82,11 +84,9 @@ export class Scene3D {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.outline = new OutlineEffect(this.renderer, { defaultThickness: artStyle().outline, defaultColor: [0.03, 0.02, 0.05], defaultAlpha: 1 });
+    setup(this.renderer);
+    this.outline = inkOutline(this.renderer);
+    onQuality(() => { setup(this.renderer); this.resize(); if (this.lights) { this.lights.sun.shadow.mapSize.setScalar(quality().shadowMap); this.lights.sun.shadow.map?.dispose(); this.lights.sun.shadow.map = null; } });
     this.build();
   }
 
@@ -103,7 +103,7 @@ export class Scene3D {
     this.light = -1;
     sun.position.copy(v3(t.sun[2]));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(quality().shadowMap);
     const sc = sun.shadow.camera, far = 24;
     sc.left = -far; sc.right = far; sc.top = far; sc.bottom = -far; sc.near = 1; sc.far = 34 + far;
     sun.shadow.bias = -0.0006;
