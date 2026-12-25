@@ -7,6 +7,7 @@ import { SPECIES_BY_ID } from './data';
 import * as know from './knowledge';
 import type { Learned, Mark } from './knowledge';
 import { fillPlates } from './plate';
+import { SEEDS, WAKES } from './seeds';
 import type { State } from './sim';
 import { play } from './sound';
 import { $, esc, fillPics, fmt, pic } from './uikit';
@@ -90,6 +91,19 @@ export class Learn {
     }
   }
 
+  /** La graine vient de se réveiller : ce qu'elle avait d'étonnant, et ce qu'elle rapporte. */
+  tellSeed(id: string, l: Learned, first: boolean, done: () => void): void {
+    this.id = id; this.look = null; this.wild = null; this.done = done;
+    const sp = SPECIES_BY_ID[id], d = SEEDS[id];
+    this.show(`<h2>${esc(sp.name)}</h2>${big(id, 'graine')}<div class="ln-out"><p class="ln-why">${first ? 'Du premier coup !' : 'Elle se réveille !'}</p><p class="ln-note">${esc(d.text)}</p>${lesson(l)}<div class="chips center"><span class="chip ok">Elle partira toujours en avance</span></div>${gain(l)}<button class="btn primary big" data-learn="close">Ranger dans son tiroir</button></div>`, 'seed told');
+  }
+  /** Un tiroir déjà rempli : on relit la note. */
+  readSeed(id: string): void {
+    this.id = id; this.look = null; this.wild = null; this.done = () => {};
+    const sp = SPECIES_BY_ID[id], d = SEEDS[id];
+    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, 'graine')}<div class="ln-out"><p class="ln-note">${esc(d.text)}</p><div class="chips center"><span class="chip">Réveillée par : ${esc(WAKES[d.wake].name.toLowerCase())}</span></div><button class="btn primary" data-learn="close">Refermer le tiroir</button></div>`, 'seed told');
+  }
+
   /** Une plante sauvage sans étiquette : trois pages du carnet, une seule est la sienne. */
   identify(id: string, pick: (ok: boolean) => void): void {
     this.id = id; this.look = null; this.done = () => {};
@@ -100,15 +114,15 @@ export class Learn {
   }
 }
 
-/** La page d'une espèce : quatre cases, remplies au fil des découvertes. */
+/** La page d'une espèce : cinq cases, remplies au fil des découvertes. */
 export function pageHtml(s: State, id: string): string {
   const b = BOTANY[id], sp = SPECIES_BY_ID[id];
   const cell = (m: Mark, text: string, draw: string) => {
     const info = know.MARKS.find((x) => x.id === m)!, ok = know.known(s, id, m);
-    return `<div class="obs ${ok ? 'ok' : ''}"><div class="obs-pic">${ok ? draw : pic(m === 'milieu' ? 'globe' : m === 'usage' ? 'bowl' : 'search')}</div><div><b>${info.name}</b><p>${esc(ok ? text : info.how)}</p></div></div>`;
+    return `<div class="obs ${ok ? 'ok' : ''}"><div class="obs-pic">${ok ? draw : pic(m === 'milieu' ? 'globe' : m === 'usage' ? 'bowl' : m === 'graine' ? 'seed' : 'search')}</div><div><b>${info.name}</b><p>${esc(ok ? text : info.how)}</p></div></div>`;
   };
-  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}</i><b>${know.mastered(s, id) ? 'Page complète · vente +25 %' : `${know.marks(s, id)} sur 4${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>
-    ${cell('feuille', b.leafText, big(id, 'feuille'))}${cell('fleur', b.flowerText, big(id, 'fleur'))}${cell('milieu', b.wild, `<span class="obs-ico">${pic('globe')}</span>`)}${cell('usage', b.useText, `<span class="obs-ico">${pic(USE_PIC[b.use])}</span>`)}</div>`;
+  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}</i><b>${know.mastered(s, id) ? 'Page complète · vente +25 %' : `${know.marks(s, id)} sur ${know.MARKS.length}${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>
+    ${cell('feuille', b.leafText, big(id, 'feuille'))}${cell('fleur', b.flowerText, big(id, 'fleur'))}${cell('graine', SEEDS[id].text, big(id, 'graine'))}${cell('milieu', b.wild, `<span class="obs-ico">${pic('globe')}</span>`)}${cell('usage', b.useText, `<span class="obs-ico">${pic(USE_PIC[b.use])}</span>`)}</div>`;
 }
 const USE_PIC: Record<string, string> = { cuisine: 'basket', tisane: 'bowl', parfum: 'flask', teinture: 'palette', soin: 'bowl', matiere: 'box', symbole: 'star', jardin: 'pot', science: 'search' };
 

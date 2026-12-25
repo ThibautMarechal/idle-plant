@@ -159,7 +159,7 @@ export function openMail(s: State): { from: Regular; letter: Letter } | null {
 
 export type Feature = 'packets' | 'market' | 'trek' | 'almanac' | 'atelier' | 'shop' | 'vitrine' | 'jardin' | 'water' | 'cave' | 'zones' | 'season' | 'orders';
 /** Nombre d'espèces fleuries à partir duquel chaque coin de la serre se découvre : jamais plus d'une ou deux nouveautés à la fois. */
-const FROM: Record<Feature, number> = { packets: 0, market: 1, trek: 1, almanac: 2, atelier: 2, zones: 3, shop: 3, vitrine: 4, season: 4, orders: 3, jardin: 6, water: 6, cave: 10 };
+const FROM: Record<Feature, number> = { packets: 0, market: 1, trek: 1, almanac: 2, atelier: 2, zones: 3, shop: 3, vitrine: 4, season: 4, orders: 3, jardin: 6, water: 6, cave: 5 };
 export function unlocked(s: State, f: Feature): boolean {
   if (sim.collection(s).bloomed >= FROM[f] || s.test) return true;
   // Une ancienne partie garde tout ce qu'elle utilisait déjà.

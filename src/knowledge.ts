@@ -1,23 +1,25 @@
 /**
- * Ce que le joueur sait des plantes. Chaque espèce a quatre choses à découvrir, chacune dans une activité différente :
- * la feuille et la fleur à la loupe, le milieu en expédition, l'usage au contact des clients.
+ * Ce que le joueur sait des plantes. Chaque espèce a cinq choses à découvrir, chacune dans une activité différente :
+ * la feuille et la fleur à la loupe, la graine à la cave, le milieu en expédition, l'usage au contact des clients.
  * Savoir rapporte : on vend mieux ce qu'on connaît, et l'on comprend les clients qui décrivent sans nommer.
  */
 import { BOTANY } from './botany';
 import type { Botany } from './botany';
 import { rarityRank, SPECIES, SPECIES_BY_ID } from './data';
 import type { Species } from './data';
+import { SEEDS } from './seeds';
 import type { State } from './sim';
 
-export type Mark = 'feuille' | 'fleur' | 'milieu' | 'usage';
+export type Mark = 'feuille' | 'fleur' | 'graine' | 'milieu' | 'usage';
 export const MARKS: { id: Mark; name: string; icon: string; how: string }[] = [
   { id: 'feuille', name: 'La feuille', icon: '🍃', how: 'Approche-toi de son pot et passe la loupe sur ses feuilles.' },
   { id: 'fleur', name: 'La fleur', icon: '🌸', how: 'Quand elle est fleurie, passe la loupe sur sa fleur.' },
+  { id: 'graine', name: 'La graine', icon: '🌰', how: 'Descends à la cave et trouve ce qui la réveille.' },
   { id: 'milieu', name: 'Où elle vit', icon: '🏞️', how: 'Reconnais-la en expédition, à sa feuille et à sa fleur.' },
   { id: 'usage', name: 'À quoi elle sert', icon: '🏺', how: 'Sers-la à un client qui la décrit : il te dira ce qu\'il en fait.' },
 ];
-const BIT: Record<Mark, number> = { feuille: 1, fleur: 2, milieu: 4, usage: 8 };
-export const FULL = 15;
+const BIT: Record<Mark, number> = { feuille: 1, fleur: 2, milieu: 4, usage: 8, graine: 16 };
+export const FULL = 31;
 
 export const known = (s: State, id: string, m: Mark): boolean => !!((s.know?.[id] ?? 0) & BIT[m]);
 export function marks(s: State, id: string): number { const k = s.know?.[id] ?? 0; return MARKS.filter((m) => k & BIT[m.id]).length; }
@@ -32,7 +34,7 @@ export function totals(s: State): { marks: number; full: number; of: number } {
 }
 export const RANKS: { at: number; name: string }[] = [
   { at: 0, name: 'Curieux des plantes' }, { at: 8, name: 'Herborisant' }, { at: 25, name: 'Apprenti botaniste' }, { at: 60, name: 'Botaniste' },
-  { at: 120, name: 'Conservateur d\'herbier' }, { at: 220, name: 'Explorateur naturaliste' }, { at: 340, name: 'Professeur de botanique' }, { at: 436, name: 'Mémoire des jardins' },
+  { at: 120, name: 'Conservateur d\'herbier' }, { at: 220, name: 'Explorateur naturaliste' }, { at: 380, name: 'Professeur de botanique' }, { at: 545, name: 'Mémoire des jardins' },
 ];
 export function rank(s: State): { name: string; next?: { at: number; name: string }; n: number } {
   const n = totals(s).marks, k = RANKS.filter((r) => n >= r.at).length - 1;
@@ -85,6 +87,18 @@ export const NOTIONS: Notion[] = [
   { id: 'trois', of: 'fleur', title: 'Compter par trois', text: 'Six pièces, c\'est deux fois trois. Les fleurs qui comptent par trois sont presque toujours des monocotylédones, celles aux nervures parallèles.', on: (b, sp) => b.flower[1] === 6 && !['gardenia', 'cephalotus'].includes(sp.id) },
   { id: 'epi', of: 'fleur', title: 'L\'épi et la grappe', text: 'Sur un épi, les fleurs sont collées à la tige. Sur une grappe, chacune a sa petite queue. C\'est la seule différence.', on: (b) => b.flower[2] === 'epi' || b.flower[2] === 'grappe' },
   { id: 'cinq', of: 'fleur', title: 'Compter par cinq', text: 'Quatre ou cinq pièces, ou leurs multiples : c\'est le compte habituel des plantes aux nervures en plume ou en éventail.', on: (b) => [4, 5].includes(b.flower[1]) && b.flower[0] !== 'orchidee' },
+  { id: 'hiver', of: 'graine', title: 'La graine qui compte l\'hiver', text: 'Une graine qui germerait en octobre gèlerait en décembre. Beaucoup attendent donc plusieurs semaines de froid humide. Les jardiniers l\'imitent au réfrigérateur : c\'est la stratification.', on: (_b, sp) => SEEDS[sp.id].wake === 'froid' },
+  { id: 'feu', of: 'graine', title: 'Les filles du feu', text: 'Dans les maquis, un incendie laisse un sol nu et plein de soleil. Certaines graines reconnaissent la fumée, et germent quand la place est libre.', on: (_b, sp) => SEEDS[sp.id].wake === 'fumee' },
+  { id: 'jour', of: 'graine', title: 'Petite graine, grande lumière', text: 'Plus une graine est petite, moins elle a de réserves. Les plus fines ne germent qu\'à la lumière : c\'est la preuve que la surface est toute proche. On ne les enterre jamais.', on: (_b, sp) => SEEDS[sp.id].wake === 'lumiere' },
+  { id: 'profondeur', of: 'graine', title: 'À quelle profondeur ?', text: 'La règle des jardiniers : on couvre une graine de deux à trois fois son épaisseur de terre, pas plus.', on: (_b, sp) => SEEDS[sp.id].wake === 'terre' },
+  { id: 'trempage', of: 'graine', title: 'Boire d\'abord', text: 'Une graine sèche vit au ralenti. Tout commence quand elle boit : elle gonfle, sa peau craque, et la racine sort la première.', on: (_b, sp) => SEEDS[sp.id].wake === 'eau' },
+  { id: 'coque', of: 'graine', title: 'La coque de pierre', text: 'Certaines graines sont si bien fermées que l\'eau n\'y entre pas. Le gel, le sable ou un estomac finissent par les user. Au jardin, un coup de lime suffit.', on: (_b, sp) => SEEDS[sp.id].wake === 'lime' },
+  { id: 'pulpe', of: 'graine', title: 'Pourquoi un fruit est bon', text: 'La chair d\'un fruit empêche souvent la graine de germer trop tôt. L\'animal la mange, voyage, puis dépose la graine toute propre. Le fruit est le prix du transport.', on: (_b, sp) => SEEDS[sp.id].wake === 'eponge' },
+  { id: 'allie', of: 'graine', title: 'L\'orchidée et son champignon', text: 'La graine d\'orchidée n\'emporte aucune réserve. Un champignon du sol entre en elle et lui donne ses premiers sucres. Sans lui, elle ne pousse pas.', on: (_b, sp) => SEEDS[sp.id].wake === 'mycelium' },
+  { id: 'prothalle', of: 'graine', title: 'Les deux vies d\'une fougère', text: 'Une spore ne donne pas une fougère, mais une lame verte pas plus grande qu\'un ongle. C\'est sur elle, dans une goutte d\'eau, que se fait la rencontre d\'où naît la fougère.', on: (_b, sp) => SEEDS[sp.id].wake === 'mousse' },
+  { id: 'clone', of: 'graine', title: 'La même, exactement', text: 'Une graine a deux parents : elle donne une plante nouvelle. Une bouture, un rejet ou un bulbe n\'en a qu\'un : c\'est la même plante, qui recommence.', on: (_b, sp) => SEEDS[sp.id].wake === 'couteau' },
+  { id: 'voyage', of: 'graine', title: 'Voyager sans pattes', text: 'Une aile, un plumet, une houppe de poils : c\'est une graine qui prend le vent. Une chair colorée, c\'est une graine qui attend un oiseau.', on: (_b, sp) => ['aile', 'helice', 'aigrette'].includes(SEEDS[sp.id].shape) },
+  { id: 'fourmi', of: 'graine', title: 'Le taxi des fourmis', text: 'Certaines graines portent un petit morceau gras. Les fourmis les emportent au nid, mangent le gras et jettent la graine, qui germe dans une terre riche.', on: (_b, sp) => sp.id === 'helleborus' || sp.id === 'pensee' },
 ];
 export const NOTION_BY_ID: Record<string, Notion> = Object.fromEntries(NOTIONS.map((n) => [n.id, n]));
 export function notionsOf(id: string, m: Mark): Notion[] { const b = BOTANY[id], sp = SPECIES_BY_ID[id]; return NOTIONS.filter((n) => n.of === m && n.on(b, sp)); }

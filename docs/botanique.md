@@ -3,6 +3,12 @@
 Chaque fiche de `src/botany.ts` (feuille, fleur, milieu, usage) a été écrite puis confrontée à la page ci-dessous le 25 décembre 2026.
 Les erreurs trouvées ont été corrigées. Certains détails d'histoire ou d'usage viennent de la culture botanique générale et ne figurent pas sur ces pages : une relecture par un botaniste reste souhaitable avant une vraie sortie.
 
+## Les graines
+
+Ce qui réveille chaque graine (`src/seeds.ts`) s'appuie sur la [base de germination de Tom Clothier](https://tomclothier.hort.net/page04.html), le [guide de la RHS](https://rhs.org.uk/membership/pdfs/seed-scheme/harvested-seed-germination-requirements.pdf), l'[étude de Moreira et al. sur la fumée](https://pmc.ncbi.nlm.nih.gov/articles/PMC2850801) (lavandes, romarin, thym), une [étude des espèces alpines](https://pmc.ncbi.nlm.nih.gov/articles/PMC3886365), la [fiche Franklinia de l'USDA](https://www.fs.usda.gov/nsl/Wpsm/Franklinia.pdf), la [culture de la liane de jade](https://livingrainforest.org/wp-content/uploads/2018/04/Jade-Vine-Propagation-at-The-Living-Rainforest.pdf), et les pages Wikipédia des orchidées, du lotus, de Lithops, de Monstera, de l'agave bleu, de la jacinthe d'eau et de l'arum titan. Toutes les espèces ne figurent pas dans ces pages : pour les autres, le geste est celui que l'on conseille couramment au jardin, et reste à relire par un botaniste.
+
+## Les fiches
+
 Pages en plus : [Goeppertia orbifolia, Kew](https://powo.science.kew.org/taxon/60461168-2), [Heliamphora](https://en.wikipedia.org/wiki/Heliamphora), [sabre d'argent](https://en.wikipedia.org/wiki/Argyroxiphium_sandwicense_subsp._macrocephalum), [pavot bleu, Butchart Gardens](https://butchartgardens.com/?p=27432), [zinnia dans l'espace](https://www.space.com/31687-zinnia-not-first-flower-in-space.html).
 
 - Echeveria (*Echeveria elegans*) : https://en.wikipedia.org/wiki/Echeveria_elegans

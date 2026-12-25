@@ -4,6 +4,10 @@ import { Cellar } from './cellar';
 import * as sim from './sim';
 import type { State } from './sim';
 import { play } from './sound';
+import { SeedLab } from './wake';
+import type { WakeHost } from './wake';
+import { SPECIES } from './data';
+import { known } from './knowledge';
 import { $, fmt, clock, esc, setText } from './uikit';
 
 /** Ce que la cave demande au reste de l'interface. */
@@ -12,15 +16,18 @@ export interface CaveHost {
   toast(text: string): void;
   buzz(ms: number): void;
   bumpCoins(): void;
-  /** Ouvre la fiche d'achat de la cave, tant qu'elle n'est pas creusée. */
-  openShop(): void;
+  /** La graine réveillée : sa note, puis la main revient au meuble. */
+  tell: WakeHost['tell'];
+  read: WakeHost['read'];
   /** Ferme la fiche ouverte avant de descendre. */
   closeSheet(): void;
 }
 
-/** La cave à champignons : écran 3D, bandeau, étiquettes des bacs et panneau du bas. */
+/** La cave, ses champignons et son meuble à graines : écran 3D, bandeau, étiquettes des bacs et panneau du bas. */
 export class CaveUI {
   private cellar: Cellar;
+  /** Le meuble à graines et son établi. */
+  readonly lab: SeedLab;
   private labelsHtml = '';
   private tip = '';
   private tipAt = 0;
@@ -31,11 +38,13 @@ export class CaveUI {
   get active(): boolean { return this.cellar.active; }
 
   constructor(private host: CaveHost) {
-    $('cave').innerHTML = '<canvas id="cvgl"></canvas><div class="tr-top"><div class="tr-row cv-row"><button class="btn small cv-up" data-act="cave-close">Remonter</button><span class="pill" id="cv-coins"></span><span class="pill" id="cv-time"></span></div></div><div id="cv-labels"></div><p id="cv-hint" class="on"></p><div id="cv-pick"></div>';
+    $('cave').innerHTML = '<canvas id="cvgl"></canvas><div class="tr-top"><div class="tr-row cv-row"><button class="btn small cv-up" data-act="cave-close">Remonter</button><span class="pill" id="cv-coins"></span><span class="pill" id="cv-time"></span></div></div><button id="cv-cab" data-act="cave-seeds"></button><div id="cv-labels"></div><p id="cv-hint" class="on"></p><div id="cv-pick"></div>';
     const c = new Cellar($('cvgl') as HTMLCanvasElement);
     this.cellar = c;
     c.state = () => host.state();
     c.onChange = () => this.hud();
+    this.lab = new SeedLab({ state: () => host.state(), buzz: (ms) => host.buzz(ms), tell: host.tell, read: host.read, changed: () => { this.cellar.repaint(); host.bumpCoins(); } });
+    c.onCabinet = () => { play('page'); this.lab.drawers(); };
     c.onAsk = (i) => { this.picking = i; this.panel(); };
     c.onPick = (i) => {
       const s = host.state(), gain = sim.pickBed(s, i);
@@ -58,7 +67,7 @@ export class CaveUI {
     const s = this.host.state(), h = this.host;
     switch (name) {
       case 'cave-go':
-        if (!s.cave) { h.openShop(); break; }
+        if (sim.openCave(s)) play('level');
         h.closeSheet();
         $('cave').className = 'on';
         this.picking = -1;
@@ -66,16 +75,16 @@ export class CaveUI {
         this.cellar.open();
         this.panel();
         break;
-      case 'cave-buy':
-        if (sim.buyCave(s)) { play('level'); h.buzz(30); this.act('cave-go', ''); }
-        else h.toast('Pas assez de pièces.');
+      case 'cave-seeds':
+        play('page');
+        this.lab.drawers();
         break;
       case 'cave-close':
         this.cellar.close();
         $('cave').className = '';
         break;
       case 'cave-bed':
-        if (sim.buyCaveBed(s)) { play('craft'); h.buzz(20); this.say('Nouveau bac installé sur l\'étagère.'); this.panel(); }
+        if (sim.buyCaveBed(s)) { play('craft'); h.buzz(20); this.say('Nouveau bac installé.'); this.panel(); }
         else h.toast('Pas assez de pièces.');
         break;
       case 'cave-seed':
@@ -123,6 +132,10 @@ export class CaveUI {
     if (!t.active || !c) return;
     setText('cv-coins', `🪙 ${fmt(s.coins)}`);
     setText('cv-time', sim.isNight(s) ? `🌑 Nuit` : `☀️ Nuit dans ${clock(Math.max(0, sim.untilNight(s)))}`);
+    const wait = SPECIES.filter((sp) => s.disc[sp.id]?.seen && !known(s, sp.id, 'graine')).length, cab = $('cv-cab'), at = t.cabinetScreen();
+    setText('cv-cab', wait ? `${wait} graine${wait > 1 ? 's' : ''} à réveiller` : 'Les graines');
+    cab.classList.toggle('hot', wait > 0);
+    cab.style.left = at.x + 'px'; cab.style.top = at.y + 'px';
     const labels = c.beds.map((b, i) => {
       if (!b) return `<div class="cvl empty" data-i="${i}"><small>Bac vide</small><small>À semer</small></div>`;
       const m = MUSH_BY_ID[b.m], nm = m.name.replace(/^Champignon de /, '');

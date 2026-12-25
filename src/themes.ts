@@ -69,7 +69,7 @@ const pavillon: Theme = {
       { act: 'packets', label: '🎁 Sachets', at: at(135, 1.5, 1.35, 4.7), spot: 0, r: 0.5 },
       { act: 'trek', label: '🥾 Expédition', at: at(135, -1.3, 1.15, 4.6), spot: 0, r: 0.6 },
       { act: 'water', label: '💧 Arrosage', at: at(90, 0, 2.64, 4.75), spot: 0, r: 0.5 },
-      { act: 'cave', label: '🍄 Cave', at: at(315, 0, 0.1, 3.0), spot: 0, r: 0.6 },
+      { act: 'cave', label: 'Cave', at: at(315, 0, 0.1, 3.0), spot: 0, r: 0.6 },
       { act: 'door', label: '🚪', at: at(135, 0, 1.7, 5.0), spot: -1, r: 0.9 },
       { act: 'gext1', label: '🔒 Potager', at: fromGarden(45, 0, 1.1, P.pots), spot: 1, r: 0.9 },
       { act: 'gext2', label: '🔒 Rocaille', at: fromGarden(225, 0, 1.1, P.pots), spot: 1, r: 0.9 },

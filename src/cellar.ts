@@ -1,15 +1,20 @@
 import * as THREE from 'three';
 import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { borrow, fit } from './stage';
-import { MUSH_BY_ID } from './data';
+import { MUSH_BY_ID, SPECIES } from './data';
+import { known } from './knowledge';
+import { plate } from './plate';
+import { painted } from './props';
 import type { Mushroom } from './data';
-import { finish, mat } from './styles';
+import { finish, mat, matMap } from './styles';
 import * as sim from './sim';
 import type { MushBedState, State } from './sim';
 
-/** Emplacements des bacs : trois caisses au sol devant soi, trois de plus sur l'étagère du fond. */
-const SPOTS: [number, number, number][] = [[-1.05, 0, 0.35], [0, 0, 0.35], [1.05, 0, 0.35], [-1.05, 1.05, -0.75], [0, 1.05, -0.75], [1.05, 1.05, -0.75]];
-const HALF_FOV = 0.56;
+/** Emplacements des bacs : deux rangées de caisses au sol, au pied du meuble à graines. */
+const SPOTS: [number, number, number][] = [[0, 0, 1.0], [-1.05, 0, 1.0], [1.05, 0, 1.0], [-1.05, 0.34, 0.12], [0, 0.34, 0.12], [1.05, 0.34, 0.12]];
+/** Le meuble à graines : dix tiroirs de large, onze de haut, un par espèce. */
+const COLS = 10, ROWS = 11, CAB = { x: 0, y: 2.62, z: -0.98, w: 3.1, h: 2.5 };
+const HALF_FOV = 0.45;
 
 interface Bed { root: THREE.Group; key: string; shrooms: THREE.Object3D[]; soil: THREE.Mesh[]; fly: number; flyGroup: THREE.Group | null }
 
@@ -20,6 +25,9 @@ function mesh(geo: THREE.BufferGeometry, color: number, x: number, y: number, z:
   m.receiveShadow = true;
   return m;
 }
+const cyl = (a: number, b: number, h: number, c: number, x: number, y: number, z: number) => mesh(new THREE.CylinderGeometry(a, b, h, 14), c, x, y, z);
+const cone = (r: number, h: number, c: number, x: number, y: number, z: number) => mesh(new THREE.ConeGeometry(r, h, 8), c, x, y, z);
+const ball = (r: number, c: number, x: number, y: number, z: number) => mesh(new THREE.SphereGeometry(r, 12, 8), c, x, y, z);
 const box = (w: number, h: number, d: number, c: number, x: number, y: number, z: number, shadow = true) => mesh(new THREE.BoxGeometry(w, h, d), c, x, y, z, shadow);
 
 /** Petit générateur pseudo-aléatoire : chaque bac garde la même disposition d'une image à l'autre. */
@@ -75,7 +83,7 @@ function shroom(m: Mushroom, r: () => number): THREE.Group {
 }
 
 /**
- * La cave : on descend sous la serre, devant des bacs de fumier, des bottes de paille et des bûches.
+ * La cave : on descend sous la serre, devant le grand meuble à graines, des bacs de fumier, des bottes de paille et des bûches.
  * Elle pousse surtout la nuit. On y brumise en gardant le doigt sur un bac, on cueille en le balayant.
  * L'état vit dans la partie (`s.cave`) : la scène ne fait que le montrer et rapporter les gestes.
  */
@@ -89,6 +97,8 @@ export class Cellar {
   onClear: (i: number) => void = () => {};
   onHint: (i: number, text: string) => void = () => {};
   onChange: () => void = () => {};
+  /** On a touché le meuble à graines. */
+  onCabinet: () => void = () => {};
   state: () => State = () => ({}) as State;
 
   private renderer: THREE.WebGLRenderer | null = null;
@@ -98,6 +108,7 @@ export class Cellar {
   private camera = new THREE.PerspectiveCamera(70, 1, 0.1, 60);
   private beds: Bed[] = [];
   private mist: { m: THREE.Mesh; life: number; v: THREE.Vector3 }[] = [];
+  private front: THREE.Mesh | null = null;
   private raf = 0;
   private last = 0;
   private down: { x: number; y: number; t: number; bed: number; cut: Set<number> } | null = null;
@@ -143,8 +154,8 @@ export class Cellar {
     const { w, h } = fit(this.canvas);
     this.camera.aspect = w / h;
     this.camera.fov = Math.min(100, (2 * Math.atan(Math.tan(HALF_FOV) / this.camera.aspect) * 180) / Math.PI);
-    this.camera.position.set(0, 1.85, 3.2);
-    this.camera.lookAt(0, 1.12, -0.3);
+    this.camera.position.set(0, 2.3, 4.1);
+    this.camera.lookAt(0, 1.95, -0.3);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
@@ -156,6 +167,32 @@ export class Cellar {
     return { x: a.x, y: a.y, unit: Math.abs(b.x - a.x) };
   }
 
+  /** Le haut du meuble à graines à l'écran, pour y poser son étiquette. */
+  cabinetScreen(): { x: number; y: number } { return this.screen(new THREE.Vector3(0, CAB.y + CAB.h / 2 + 0.2, CAB.z)); }
+  /** Repeint les tiroirs quand la collection a changé. */
+  repaint(): void {
+    const tex = this.front && ((this.front.material as THREE.MeshToonMaterial).map as THREE.CanvasTexture), c = (tex?.image as HTMLCanvasElement | undefined)?.getContext('2d');
+    if (!tex || !c) return;
+    this.paintDrawers(c);
+    tex.needsUpdate = true;
+  }
+  private paintDrawers(c: CanvasRenderingContext2D): void {
+    const s = this.state(), w = 1000 / COLS, h = 810 / ROWS;
+    c.fillStyle = '#5a3520'; c.fillRect(0, 0, 1000, 810);
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const x = (i % COLS) * w, y = Math.floor(i / COLS) * h, sp = SPECIES[i], got = !!sp && known(s, sp.id, 'graine'), seen = !!sp && !!s.disc[sp.id]?.seen;
+      c.lineWidth = 5; c.strokeStyle = '#2b2118';
+      c.fillStyle = got ? '#d99a56' : seen ? '#c28248' : '#a46a3c';
+      c.beginPath(); c.roundRect(x + 5, y + 5, w - 10, h - 10, 7); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,240,200,.25)'; c.fillRect(x + 10, y + 9, w - 20, 5);
+      if (got) { c.fillStyle = '#fff6dc'; c.lineWidth = 3; c.beginPath(); c.roundRect(x + 19, y + 10, 62, 53, 5); c.fill(); c.stroke(); c.drawImage(plate(sp.id, 'graine', 110), x + 24, y + 10, 52, 52); }
+      else {
+        if (seen) { c.fillStyle = '#f0dca8'; c.lineWidth = 3; c.beginPath(); c.roundRect(x + 27, y + 15, 46, 20, 4); c.fill(); c.stroke(); }
+        c.fillStyle = '#f6b92e'; c.lineWidth = 3; c.beginPath(); c.arc(x + w / 2, y + (seen ? 49 : 39), 7, 0, 7); c.fill(); c.stroke();
+      }
+    }
+  }
+
   // ---------- décor ----------
 
   private build(): void {
@@ -163,41 +200,66 @@ export class Cellar {
     this.scene.fog = new THREE.Fog(0x1a1410, 6, 14);
     this.scene.background = new THREE.Color(0x2a1c12);
     w.add(new THREE.HemisphereLight(0xd8c8e8, 0x6a5060, 1.25));
-    // Une ampoule au bout de son fil, qui éclaire les bacs d'une lumière chaude.
-    const bulb = new THREE.PointLight(0xffc878, 9, 9, 1.4);
-    bulb.position.set(0, 2.9, 0.1);
+    // Une lanterne pendue sur le côté, qui éclaire le meuble et les bacs d'une lumière chaude.
+    const bulb = new THREE.PointLight(0xffc878, 9, 11, 1.2);
+    bulb.position.set(-0.9, 3.4, 1.5);
     bulb.castShadow = true;
     bulb.shadow.mapSize.set(512, 512);
     this.bulb = bulb;
     w.add(bulb);
-    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
-    glass.position.set(0, 2.9, 0.1);
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
+    glass.position.set(-1.86, 2.75, 0.2);
     glass.userData.raw = true;
-    w.add(glass, box(0.015, 0.9, 0.015, 0x2b2118, 0, 3.4, 0.1, false), box(0.09, 0.08, 0.09, 0x3b2a20, 0, 3.0, 0.1, false));
-    // Voûte de pierre et sol de terre battue.
-    w.add(box(12, 0.1, 10, 0x4a3a2c, 0, -0.05, 0, false));
-    w.add(box(7, 4.5, 0.3, 0x7a6a58, 0, 2.2, -1.6));
-    for (const x of [-3.2, 3.2]) w.add(box(0.3, 4.5, 6, 0x6e5f4f, x, 2.2, 0.6));
-    for (let r = 0; r < 9; r++) for (let c = 0; c < 8; c++) {
-      const sx = -3 + c * 0.82 + (r % 2) * 0.41, sy = 0.2 + r * 0.42;
-      w.add(box(0.74, 0.36, 0.05, [0x8a7a66, 0x7f6f5c, 0x958470][(r + c) % 3], sx, sy, -1.43, false));
+    const post = (y: number) => [-0.11, 0.11].flatMap((a) => [-0.11, 0.11].map((b) => box(0.025, 0.32, 0.025, 0x3b2a20, -1.86 + a, y, 0.2 + b, false)));
+    w.add(glass, ...post(2.75), cyl(0.17, 0.19, 0.05, 0x5a4030, -1.86, 2.57, 0.2), cone(0.21, 0.16, 0x5a4030, -1.86, 2.99, 0.2), box(0.015, 1.2, 0.015, 0x2b2118, -1.86, 3.6, 0.2, false));
+    // Dalles usées, murs de pierre et voûte à nervures.
+    w.add(box(12, 0.1, 10, 0x5a4634, 0, -0.05, 0, false));
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) w.add(box(1.02, 0.05, 0.86, [0x8a765e, 0x7d6a54, 0x957f66][(r * 2 + c) % 3], -2.7 + c * 1.08 + (r % 2) * 0.5, 0, -0.9 + r * 0.92, false));
+    w.add(box(7, 6, 0.3, 0x7a6a58, 0, 2.9, -1.6));
+    for (const x of [-3.0, 3.0]) w.add(box(0.3, 6, 6, 0x6e5f4f, x, 2.9, 0.6));
+    for (let r = 0; r < 13; r++) for (let c = 0; c < 8; c++) {
+      const sx = -2.9 + c * 0.82 + (r % 2) * 0.41, sy = 0.2 + r * 0.42;
+      if (Math.abs(sx) < 1.2 && sy < 3.7) continue;
+      w.add(box(0.74, 0.36, 0.05, [0x8f7d68, 0x83715e, 0x9a8670][(r * 3 + c) % 3], sx, sy, -1.43, false));
+    }
+    for (const z of [-1.2]) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.17, 6, 22, Math.PI), mat(0xb09a80));
+      rib.position.set(0, 2.75, z); rib.scale.y = 0.82; rib.castShadow = true;
+      w.add(rib);
+      for (const x of [-2.55, 2.55]) w.add(box(0.36, 2.75, 0.36, 0xa08b72, x, 1.37, z), box(0.5, 0.18, 0.5, 0xb09a80, x, 2.72, z));
     }
     // Le soupirail : un carré de ciel, bleu le jour, nuit noire le soir.
     this.sky = new THREE.MeshBasicMaterial({ color: 0x9fd6ee });
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), this.sky);
-    sky.position.set(1.7, 3.45, -1.38);
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.46), this.sky);
+    sky.position.set(0, 4.42, -1.36);
     sky.userData.raw = true;
-    w.add(sky, box(1.05, 0.08, 0.1, 0x3b2a20, 1.7, 3.71, -1.36, false), box(1.05, 0.08, 0.1, 0x3b2a20, 1.7, 3.19, -1.36, false));
-    for (const x of [1.25, 1.7, 2.15]) w.add(box(0.05, 0.5, 0.1, 0x3b2a20, x, 3.45, -1.36, false));
+    w.add(sky, box(1.18, 0.1, 0.14, 0x3b2a20, 0, 4.7, -1.34, false), box(1.18, 0.1, 0.14, 0x3b2a20, 0, 4.14, -1.34, false));
+    for (const x of [-0.54, 0, 0.54]) w.add(box(0.06, 0.5, 0.1, 0x3b2a20, x, 4.42, -1.32, false));
     this.moon = new THREE.PointLight(0x9fb8ff, 0, 6, 1.5);
-    this.moon.position.set(1.7, 3.2, -1.0);
+    this.moon.position.set(0, 4.1, -0.7);
     w.add(this.moon);
-    // L'étagère du fond, pour les bacs en plus.
-    w.add(box(3.4, 0.08, 0.8, 0x7a5236, 0, 1.0, -0.75), box(3.4, 0.08, 0.8, 0x7a5236, 0, 2.3, -0.95));
-    for (const x of [-1.65, 1.65]) w.add(box(0.08, 2.4, 0.08, 0x5a3c28, x, 1.2, -0.4), box(0.08, 2.4, 0.08, 0x5a3c28, x, 1.2, -1.2));
-    // Bocaux et outils sur l'étagère du haut, un arrosoir brumisateur au sol.
-    for (let k = 0; k < 5; k++) w.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 8), [0xc9b48a, 0x9fb8a0, 0xb5654a][k % 3], -1.3 + k * 0.6, 2.45, -0.95));
-    w.add(mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.3, 10), 0x5f9a8a, 2.3, 0.15, 0.9), mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.35, 5), 0x3b2a20, 2.3, 0.45, 0.9));
+    // Le meuble à graines : corniche, montants, comptoir, et une seule grande façade peinte de tiroirs.
+    const { y: cy, z: cz, w: cw, h: ch } = CAB, oak = 0x9a6238, dark = 0x6e4226;
+    w.add(box(cw + 0.2, ch + 0.12, 0.34, dark, 0, cy, cz - 0.2), box(cw + 0.42, 0.14, 0.5, oak, 0, cy + ch / 2 + 0.1, cz - 0.14), box(cw + 0.28, 0.08, 0.44, 0xb87a48, 0, cy + ch / 2 + 0.2, cz - 0.16));
+    for (const x of [-1, 1]) w.add(box(0.13, ch + 0.1, 0.42, oak, x * (cw / 2 + 0.07), cy, cz - 0.13));
+    w.add(box(cw + 0.46, 0.12, 0.8, 0xb87a48, 0, cy - ch / 2 - 0.06, cz + 0.12), box(cw + 0.2, 1.2, 0.5, dark, 0, 0.62, cz - 0.1));
+    for (let k = 0; k < 4; k++) w.add(box(0.7, 0.86, 0.04, oak, -1.17 + k * 0.78, 0.66, cz + 0.17), ball(0.035, 0xf6b92e, -1.17 + k * 0.78 + (k % 2 ? -0.24 : 0.24), 0.7, cz + 0.22));
+    this.front = painted(new THREE.PlaneGeometry(cw, ch), 1000, 810, (c) => this.paintDrawers(c), matMap);
+    this.front.position.set(0, cy, cz - 0.02);
+    w.add(this.front);
+    // Sur le comptoir, de quoi réveiller les graines ; au plafond, des bouquets qui sèchent.
+    const top = cy - ch / 2;
+    w.add(cyl(0.12, 0.1, 0.24, 0x9adcf5, -1.3, top + 0.12, cz + 0.32), cyl(0.13, 0.13, 0.03, 0xe8f8ff, -1.3, top + 0.24, cz + 0.32), cyl(0.15, 0.11, 0.12, 0x5a4a52, -0.92, top + 0.06, cz + 0.34), ball(0.05, 0xf4682f, -0.92, top + 0.14, cz + 0.34), box(0.26, 0.1, 0.18, 0xffd23f, 0.95, top + 0.05, cz + 0.36), cyl(0.16, 0.13, 0.08, 0xb9793a, 1.32, top + 0.04, cz + 0.34), ball(0.11, 0x6fb552, 1.28, top + 0.1, cz + 0.34), ball(0.08, 0x8ccc68, 1.4, top + 0.09, cz + 0.36));
+    for (const [x, c] of [[-1.05, 0x9b7fd0], [-0.72, 0xe8a03a], [0.75, 0xd8607a], [1.08, 0x86a85a]] as const) {
+      w.add(box(0.012, 0.5, 0.012, 0x2b2118, x, 4.38, -0.3, false));
+      for (let k = 0; k < 5; k++) { const b = cone(0.055, 0.42, k % 2 ? c : 0x7f9a52, x + (k - 2) * 0.05, 3.98, -0.3 + (k % 2) * 0.05); b.rotation.set(Math.PI, 0, (k - 2) * 0.16); w.add(b); }
+    }
+    // Une échelle pour les tiroirs du haut, un seau et des sacs dans les coins.
+    for (const e of [-0.2, 0.2]) { const p = box(0.07, 3.5, 0.07, 0xc99556, 1.98 + e, 1.72, -0.42); p.rotation.x = -0.14; w.add(p); }
+    for (let k = 0; k < 9; k++) w.add(box(0.42, 0.05, 0.08, 0xb07a45, 1.98, 0.3 + k * 0.36, -0.24 - k * 0.05));
+    w.add(cyl(0.2, 0.16, 0.34, 0x5f9a8a, -2.0, 0.17, 0.9), ball(0.26, 0xd9c49a, -2.05, 0.24, -0.1), ball(0.2, 0xcbb488, -2.2, 0.2, 0.35));
+    // Le gradin qui porte la deuxième rangée de bacs.
+    w.add(box(3.3, 0.34, 0.78, 0x8a5a38, 0, 0.17, 0.12), box(3.4, 0.05, 0.84, 0xa9794f, 0, 0.33, 0.12));
     finish(w);
     this.beds = SPOTS.map(() => ({ root: new THREE.Group(), key: '', shrooms: [], soil: [], fly: 0, flyGroup: null }));
     for (const b of this.beds) w.add(b.root);
@@ -292,6 +354,10 @@ export class Cellar {
     const r = this.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
+  private onCab(p: { x: number; y: number }): boolean {
+    const a = this.screen(new THREE.Vector3(-CAB.w / 2 - 0.2, CAB.y + CAB.h / 2 + 0.3, CAB.z)), b = this.screen(new THREE.Vector3(CAB.w / 2 + 0.2, CAB.y - CAB.h / 2 - 0.15, CAB.z + 0.3));
+    return p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y;
+  }
   private bedAt(p: { x: number; y: number }): number {
     const n = this.state().cave?.beds.length ?? 0;
     let best = -1, bestD = Infinity;
@@ -338,6 +404,7 @@ export class Cellar {
     if (!quick) { this.onChange(); return; }
     const s = this.state(), c = s.cave;
     if (d.bed <= -2) { this.onHint(-2 - d.bed, 'buy'); return; }
+    if (d.bed === -1 && this.onCab(d)) { this.onCabinet(); return; }
     if (d.bed < 0 || !c) return;
     const b = c.beds[d.bed];
     if (!b) this.onAsk(d.bed);
@@ -409,7 +476,7 @@ export class Cellar {
     });
     for (const g of this.glows) g.intensity = (1 - light) * 2.2 + 0.4;
     if (this.sky) this.sky.color.setHSL(0.56, 0.55 * light + 0.2, 0.12 + 0.6 * light);
-    if (this.bulb) this.bulb.intensity = 7 + Math.sin(t * 13) * 0.15;
+    if (this.bulb) this.bulb.intensity = 15 + Math.sin(t * 13) * 0.15;
     if (this.moon) this.moon.intensity = (1 - light) * 1.2;
     this.mist = this.mist.filter((p) => {
       p.life -= dt;

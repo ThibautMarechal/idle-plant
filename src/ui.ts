@@ -1,4 +1,4 @@
-import { CAVE_PRICE, SOILS, GEAR, GEAR_IDS, BIOMES, LAND_BIOMES, LANDS, GARDEN_EXT, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, PAINTS, POT_SIZES, RARITIES, rarityRank, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
+import { SOILS, GEAR, GEAR_IDS, BIOMES, LAND_BIOMES, LANDS, GARDEN_EXT, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, PAINTS, POT_SIZES, RARITIES, rarityRank, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Family } from './data';
 import type { Scene3D } from './scene';
 import { buildPlant } from './plants3d';
@@ -204,7 +204,8 @@ export class UI {
       toast: (text) => this.toast(text),
       buzz: (ms) => this.buzz(ms),
       bumpCoins: () => this.bumpCoins(),
-      openShop: () => this.open('cave'),
+      tell: (id, l, first, done) => { this.learn.tellSeed(id, l, first, done); this.refresh(true); },
+      read: (id) => this.learn.readSeed(id),
       closeSheet: () => this.close(),
     });
     $('tools').innerHTML = ([['shears', 'scissors'], ['basket', 'basket'], ['can', 'can'], ['glove', 'glove']] as const).map(([t, k]) => `<button class="tool off" data-tool="${t}" data-pic="${k}"></button>`).join('');
@@ -235,7 +236,7 @@ export class UI {
       unlock();
       this.pointerDown = true;
       sx = e.clientX; sy = e.clientY;
-      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic, #care, #learn');
+      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic, #care, #learn, #wake');
       panning = false;
       if (!onScene || this.tool) return;
       const from = local(e.clientX, e.clientY);
@@ -1476,8 +1477,8 @@ nextPot(): number {
       else if (h.act === 'atelier') { alert = kilnDone; txt = kilnDone ? '🏺 Pot cuit !' : kilnOn ? `🔥 ${clock(s.kiln!.left)}` : h.label; }
       else if (h.act === 'cave') {
         const ripe = s.cave ? s.cave.beds.filter((b) => b && b.prog >= 1 && !sim.mushRotten(b)).length : 0;
-        alert = ripe > 0 || (!s.cave && s.coins >= CAVE_PRICE);
-        txt = !s.cave ? `🔒 Cave · ${fmt(CAVE_PRICE)} 🪙` : ripe ? `🍄 ${ripe} à cueillir` : sim.isNight(s) ? '🍄 Cave · ça pousse' : '🍄 Cave';
+        alert = ripe > 0 || !s.cave;
+        txt = !s.cave ? 'Une trappe !' : ripe ? `🍄 ${ripe} à cueillir` : sim.isNight(s) ? 'Cave · ça pousse' : 'Cave';
       }
       else if (h.act === 'trek') { alert = rest <= 0; txt = rest > 0 ? `🥾 Demain · ${clock(rest)}` : '🥾 Partir'; }
       else if (h.act === 'water') {

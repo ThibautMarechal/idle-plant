@@ -1,9 +1,9 @@
 import type { Journey } from './journey';
 import type { Nursery, Quiz, Root } from './extras';
-import { grants, knowMult, totals, WISH_BY_ID, wishFor } from './knowledge';
+import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledge';
 import type { Wish } from './knowledge';
 import { REGULARS, REGULAR_IDS } from './story';
-import { TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_PRICE, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
+import { TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
 
 /** `vr` : variante, 0 normale, 1 panachée, 2 dorée. */
@@ -946,14 +946,14 @@ export const MUSH_KEEP = 480;
 export const MUSH_ROT = 1500;
 /** Cueillis de nuit, ils sont plus frais et se vendent mieux. */
 export const NIGHT_PICK = 1.25;
-export function buyCave(s: State): boolean {
-  if (s.cave || s.coins < CAVE_PRICE) return false;
-  s.coins -= CAVE_PRICE;
-  s.cave = { beds: [null, null, null], got: {}, total: 0 };
+/** La trappe s'ouvre : la cave n'a d'abord qu'un seul bac. */
+export function openCave(s: State): boolean {
+  if (s.cave) return false;
+  s.cave = { beds: [null], got: {}, total: 0 };
   return true;
 }
 export function caveBedPrice(s: State): number | null {
-  const k = (s.cave?.beds.length ?? 3) - 3;
+  const k = (s.cave?.beds.length ?? 1) - 1;
   return CAVE_BEDS[k] ?? null;
 }
 export function buyCaveBed(s: State): boolean {
@@ -1128,6 +1128,8 @@ export function buyPrestige(s: State, rng: Rng = Math.random) {
   return grant(s, rollSeeds(s, rng, undefined, true));
 }
 
+/** L'avance d'une graine que l'on sait réveiller. */
+export const AWAKE = 0.2;
 export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.random): boolean {
   const slot = s.slots[i];
   if (!slot.pot || slot.plant || !(s.seeds[id] > 0) || potSize(slot) < sizeOf(SPECIES_BY_ID[id])) return false;
@@ -1135,7 +1137,9 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   s.seeds[id]--;
   if (s.seeds[id] === 0) delete s.seeds[id];
   const vr = rollVariant(rng() / (1 + 0.2 * root(s, 'chance')));
-  slot.plant = { sp: id, prog: 0, water: 1, pests: 0, q: 50, vr };
+  // On sait réveiller cette graine : elle part avec de l'avance, et plus belle.
+  const awake = known(s, id, 'graine');
+  slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: 1, pests: 0, q: awake ? 60 : 50, vr };
   s.stats.planted++;
   return true;
 }
@@ -1477,6 +1481,7 @@ export const QUESTS: Quest[] = [
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].family === 'arbustes') },
   { id: 'clear2', text: 'Ravive l\'île du phare, dans le marais', reward: 250, done: (s) => !!s.journey?.read.w1 },
   { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
+  { id: 'wake', text: 'Réveille une graine à la cave', reward: 60, done: (s) => Object.keys(s.know ?? {}).some((id) => known(s, id, 'graine')) },
   { id: 'page1', text: 'Complète la page d\'une plante', reward: 150, done: (s) => totals(s).full >= 1 },
   { id: 'gear', text: 'Installe un équipement dans la serre', reward: 100, done: (s) => Object.values(s.upgrades).some(Boolean) },
   { id: 'variant', text: 'Fais fleurir une variante rare', reward: 150, done: (s) => collection(s).variants >= 1 },

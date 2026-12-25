@@ -548,7 +548,8 @@ describe('cave à champignons', () => {
   it('pousse surtout la nuit, se cueille en trois volées et pourrit si on attend', () => {
     const s = sim.newState(0);
     s.coins = 5000;
-    expect(sim.buyCave(s)).toBe(true);
+    expect(sim.openCave(s)).toBe(true);
+    s.cave!.beds = [null, null, null];
     expect(s.cave!.beds.length).toBe(3);
     expect(sim.seedBed(s, 0, 'pleurote')).toBe(false); // il faut d'abord des cueillettes
     expect(sim.seedBed(s, 0, 'paris')).toBe(true);
@@ -577,7 +578,7 @@ describe('cave à champignons', () => {
   it('le support sèche et brumiser le remouille', () => {
     const s = sim.newState(0);
     s.coins = 5000;
-    sim.buyCave(s);
+    sim.openCave(s);
     sim.seedBed(s, 0, 'paris');
     const b = s.cave!.beds[0]!;
     sim.advance(s, 600 * 1000, () => 0.5);

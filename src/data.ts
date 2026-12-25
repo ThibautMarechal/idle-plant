@@ -735,8 +735,7 @@ export const MUSHROOMS: Mushroom[] = [
   { id: 'morille', name: 'Morille', latin: 'Morchella esculenta', bed: 'terre', grow: 2400, price: 300, value: 900, need: 50, cap: 0xa8844f, stem: 0xefe2c8, shape: 'morel', text: 'La reine du printemps, alvéolée comme une éponge. Capricieuse.' },
 ];
 export const MUSH_BY_ID = Object.fromEntries(MUSHROOMS.map((m) => [m.id, m])) as Record<MushId, Mushroom>;
-/** La cave elle-même, puis chaque bac en plus (elle en a trois au départ). */
-export const CAVE_PRICE = 1500;
-export const CAVE_BEDS = [800, 2500, 6000];
+/** Le prix de chaque bac en plus : la cave n'en a qu'un au départ. */
+export const CAVE_BEDS = [200, 600, 1500, 3000, 6000];
 /** Une bûche ou une botte donne trois volées avant d'être épuisée. */
 export const MUSH_FLUSHES = 3;

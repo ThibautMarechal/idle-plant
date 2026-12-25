@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOTANY } from '../src/botany';
 import { SPECIES } from '../src/data';
 import * as k from '../src/knowledge';
+import { clue, SEEDS, WAKES } from '../src/seeds';
 import * as sim from '../src/sim';
 
 const seq = (n: number) => () => { n = (n * 48271 + 11) % 2147483647; return (n % 100003) / 100003; };
@@ -14,6 +15,25 @@ describe('savoir', () => {
       for (const t of [b.leafText, b.flowerText, b.wild, b.useText]) { expect(t.length, `${sp.id} : ${t}`).toBeGreaterThan(10); expect(t.length, `${sp.id} : ${t}`).toBeLessThan(165); expect(t.endsWith('.'), t).toBe(true); }
     }
     expect(Object.keys(BOTANY).length).toBe(SPECIES.length);
+  });
+  it('chaque espèce a sa graine, et chaque outil réveille au moins trois espèces', () => {
+    const used: Record<string, number> = {};
+    for (const sp of SPECIES) {
+      const d = SEEDS[sp.id];
+      expect(d, sp.id).toBeTruthy();
+      expect(d.text.length, sp.id).toBeGreaterThan(20); expect(d.text.length, `${sp.id} : ${d.text}`).toBeLessThan(165); expect(/[.»]$/.test(d.text), d.text).toBe(true);
+      expect(clue(sp.id).length).toBeGreaterThan(20);
+      used[d.wake] = (used[d.wake] ?? 0) + 1;
+    }
+    expect(Object.keys(SEEDS).length).toBe(SPECIES.length);
+    for (const w of Object.keys(WAKES)) expect(used[w], w).toBeGreaterThan(2);
+  });
+  it('une graine que l\'on sait réveiller part en avance', () => {
+    const s = sim.newState(0), i = s.slots.findIndex((x) => x.pot);
+    s.seeds = { basilic: 2 };
+    k.learn(s, 'basilic', 'graine');
+    expect(sim.plantSeed(s, i, 'basilic')).toBe(true);
+    expect(s.slots[i].plant!.prog).toBe(sim.AWAKE);
   });
   it('la loupe pose toujours une question à réponse unique', () => {
     const rng = seq(5);
@@ -43,7 +63,8 @@ describe('savoir', () => {
     expect(k.learn(s, 'basilic', 'feuille').fresh).toBe(false);
     const seeds = s.seeds.basilic ?? 0, before = sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 });
     k.learn(s, 'basilic', 'fleur'); k.learn(s, 'basilic', 'milieu');
-    expect(k.learn(s, 'basilic', 'usage').full).toBe(true);
+    expect(k.learn(s, 'basilic', 'usage').full).toBe(false);
+    expect(k.learn(s, 'basilic', 'graine').full).toBe(true);
     expect(s.seeds.basilic).toBe(seeds + 2);
     expect(sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 })).toBeGreaterThan(before);
   });

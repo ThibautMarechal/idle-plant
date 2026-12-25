@@ -95,6 +95,28 @@ const scenarios = {
     await page.evaluate(() => document.querySelector('#learn [data-learn=close]').click());
     await until(page, () => window.picked);
   },
+  async 'la cave : ouvrir un tiroir, se tromper, puis réveiller la graine'({ page, context }) {
+    await readComic(page);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await page.evaluate(() => { const g = grainier; g.sim.discOf(g.state, 'gentiane').seen = true; g.ui.act('cave-go', ''); });
+    await until(page, () => document.querySelector('#cv-cab').textContent.includes('réveiller'));
+    await page.evaluate(() => { document.querySelector('#cv-cab').click(); document.querySelector('[data-wake="open:gentiane"]').click(); });
+    const hold = async (tool) => {
+      await page.waitForTimeout(400);
+      const [x, y, dx, dy] = await page.evaluate((t) => { const b = document.querySelector(`#wake [data-tool=${t}]`).getBoundingClientRect(), d = grainier.ui.cave.lab.dish; return [b.x + b.width / 2, b.y + b.height / 2, d.x, d.y]; }, tool);
+      await touch('touchStart', x, y);
+      await touch('touchMove', dx, dy);
+    };
+    await hold('eau');
+    await until(page, () => document.querySelector('.wk-say.no'));
+    await touch('touchEnd');
+    await hold('froid');
+    await until(page, () => grainier.state.know?.gentiane === 16);
+    await touch('touchEnd');
+    await page.evaluate(() => document.querySelector('#learn [data-learn=close]').click());
+    await until(page, () => document.querySelector('[data-wake="read:gentiane"]'));
+  },
   async 'chaque panneau s\'ouvre et tient dans l\'écran'({ page }) {
     await readComic(page);
     await page.evaluate(() => { for (const id of grainier.ids) Object.assign(grainier.sim.discOf(grainier.state, id), { seen: true, bloomed: true, bestQ: 80 }); grainier.state.coins = 1e6; });

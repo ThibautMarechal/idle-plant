@@ -5,6 +5,8 @@
 import { BOTANY } from './botany';
 import type { Bloom, Botany, FlowerForm } from './botany';
 import { SPECIES_BY_ID } from './data';
+import { SEEDS } from './seeds';
+import type { Seed } from './seeds';
 
 type C = CanvasRenderingContext2D;
 const INK = '#3b2a20';
@@ -261,19 +263,59 @@ const PORTS: Record<Exclude<Bloom, 'seule'>, (c: C, green: string, tiny: (x: num
   boule: (c, green, tiny) => { line(c, [0, 0.95, 0, -0.2], green, 0.045); for (let i = 0; i < 22; i++) { const a = i * 2.4, r = 0.075 * Math.sqrt(21 - i); tiny(Math.sin(a) * r, -0.35 + Math.cos(a) * r, 0.075); } },
 };
 
+// ---------- la graine ----------
+
+/** Une graine seule, pointe en haut, dans un rayon d'environ 1. */
+function kernel(c: C, w: number, h: number, col: number): void {
+  c.beginPath(); c.moveTo(0, -h); c.bezierCurveTo(w * 1.15, -h * 0.55, w * 1.15, h, 0, h); c.bezierCurveTo(-w * 1.15, h, -w * 1.15, -h * 0.55, 0, -h); c.closePath(); ink(c, hex(col));
+  c.beginPath(); c.ellipse(-w * 0.34, 0, w * 0.13, h * 0.38, 0.12, 0, TAU); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
+}
+function roots(c: C, y: number): void { for (const x of [-0.26, -0.09, 0.09, 0.26]) line(c, [x * 0.6, y, x * 1.2, y + 0.2, x * 1.1, y + 0.42], '#b8946a', 0.045); }
+export function drawSeed(c: C, s: Seed, leafCol: number): void {
+  const col = s.color, green = hex(leafCol), light = hex(col, 0.4);
+  const put = (list: readonly (readonly [number, number, number, number])[], fn: () => void) => list.forEach(([x, y, a, k]) => spin(c, x, y, a, k, fn));
+  switch (s.shape) {
+    case 'poudre': case 'spore': {
+      // Une pincée de poussière, et un seul grain vu dans un verre grossissant.
+      for (let i = 0; i < 150; i++) { const a = i * 2.4, r = 0.062 * Math.sqrt(i); dot(c, -0.22 + Math.sin(a) * r, 0.34 + Math.cos(a) * r * 0.55, 0.016 + (i % 3) * 0.006, i % 4 ? hex(col) : hex(col, -0.35), 0); }
+      dot(c, 0.36, -0.36, 0.46, '#fffdf4', 0.045); line(c, [0.02, -0.04, -0.12, 0.2], INK, 0.03);
+      if (s.shape === 'spore') { spin(c, 0.36, -0.36, 0.3, 0.27, () => { c.beginPath(); c.ellipse(0, 0, 0.9, 0.72, 0, 0, TAU); ink(c, hex(col), 0.1); line(c, [-0.55, 0, 0, 0.2, 0.55, 0], hex(col, -0.4), 0.09); for (let i = 0; i < 9; i++) dot(c, Math.sin(i * 2.1) * 0.55, Math.cos(i * 1.7) * 0.42, 0.06, light, 0); }); }
+      else if (s.wake === 'mycelium') spin(c, 0.36, -0.36, 0.6, 0.36, () => { c.beginPath(); c.moveTo(0, -1.05); c.bezierCurveTo(0.42, -0.4, 0.42, 0.4, 0, 1.05); c.bezierCurveTo(-0.42, 0.4, -0.42, -0.4, 0, -1.05); ink(c, hex(col, 0.35), 0.06); for (const x of [-0.12, 0.12]) line(c, [x * 0.4, -0.8, x * 2, 0, x * 0.4, 0.8], hex(col, -0.4), 0.04); dot(c, 0, 0, 0.2, hex(col, -0.35), 0.05); });
+      else spin(c, 0.36, -0.36, 0.5, 0.36, () => kernel(c, 0.5, 0.8, col));
+      break;
+    }
+    case 'grain': put([[-0.42, -0.28, 0.4, 1], [0.38, -0.36, -0.5, 1], [0, 0.12, 0.2, 1.15], [-0.46, 0.52, -0.8, 1], [0.46, 0.5, 0.9, 1]], () => kernel(c, 0.24, 0.24, col)); break;
+    case 'ovale': put([[-0.42, -0.2, -0.5, 1], [0.4, -0.3, 0.6, 1], [0.02, 0.42, 1.5, 1.1]], () => kernel(c, 0.24, 0.42, col)); break;
+    case 'raye': put([[-0.46, 0.05, -0.35, 1], [0.44, -0.1, 0.4, 1], [0, 0.2, 0.05, 1.1]], () => { kernel(c, 0.3, 0.66, col); for (const x of [-0.17, 0, 0.17]) line(c, [x * 0.3, -0.5, x * 1.2, 0, x * 0.9, 0.52], '#f2ead8', 0.05); }); break;
+    case 'croissant': put([[-0.4, -0.28, 0.2, 1], [0.42, -0.1, 2.4, 1], [-0.08, 0.5, 4.2, 1]], () => { c.beginPath(); c.moveTo(-0.34, 0.2); c.bezierCurveTo(-0.34, -0.42, 0.34, -0.42, 0.34, 0.2); c.bezierCurveTo(0.2, -0.08, -0.2, -0.08, -0.34, 0.2); c.closePath(); ink(c, hex(col)); for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) line(c, [Math.sin(a) * 0.24, -0.02 - Math.cos(a) * 0.2, Math.sin(a) * 0.36, -0.02 - Math.cos(a) * 0.32], INK, 0.028); }); break;
+    case 'aiguille': put([[-0.5, 0, -0.35, 1], [-0.16, 0.1, 0.1, 1], [0.18, -0.06, 0.45, 1], [0.5, 0.1, 0.12, 1]], () => { kernel(c, 0.07, 0.62, col); }); break;
+    case 'aile': put([[-0.4, -0.2, -0.3, 1], [0.42, 0.1, 0.5, 1]], () => { c.beginPath(); c.moveTo(0, 0.5); c.bezierCurveTo(-0.52, 0.3, -0.42, -0.85, 0.05, -0.8); c.bezierCurveTo(0.5, -0.7, 0.44, 0.3, 0, 0.5); ink(c, '#f4e2bc'); for (const x of [-0.2, 0, 0.2]) line(c, [x * 0.4, 0.2, x * 1.1, -0.3, x * 1.2, -0.62], 'rgba(120,80,40,.5)', 0.02); spin(c, 0, 0.26, 0, 1, () => kernel(c, 0.18, 0.26, col)); }); break;
+    case 'helice': for (const e of [-1, 1]) { c.save(); c.scale(e, 1); c.beginPath(); c.moveTo(0.06, -0.2); c.bezierCurveTo(0.4, -0.75, 1.0, -0.5, 0.98, 0.1); c.bezierCurveTo(0.95, 0.5, 0.6, 0.35, 0.2, 0.18); c.closePath(); ink(c, '#f0b88c'); for (let i = 0; i < 5; i++) line(c, [0.24, 0, 0.5, -0.2 + i * 0.06, 0.74 + i * 0.04, -0.34 + i * 0.15], 'rgba(130,60,40,.5)', 0.02); spin(c, 0.17, 0.02, 0.4, 1, () => kernel(c, 0.18, 0.24, col)); c.restore(); } line(c, [0, 0.05, 0, 0.75], '#8a5a3c', 0.06); break;
+    case 'aigrette': put([[-0.34, 0.1, -0.35, 1], [0.38, 0.2, 0.4, 0.9]], () => { for (let i = 0; i < 13; i++) { const a = (i / 12 - 0.5) * 1.9; line(c, [0, 0.1, Math.sin(a) * 0.3, -0.36, Math.sin(a) * 0.62, 0.02 - Math.cos(a) * 0.98], i % 2 ? '#cfc8ba' : '#f8f4e8', 0.035); if (/chaque bout/.test(s.text)) line(c, [0, 0.62, Math.sin(a) * 0.3, 0.8, Math.sin(a) * 0.5, 0.6 + Math.cos(a) * 0.42], i % 2 ? '#cfc8ba' : '#f8f4e8', 0.03); } spin(c, 0, 0.36, Math.PI, 1, () => kernel(c, 0.13, 0.32, col)); }); break;
+    case 'noyau': kernel(c, 0.66, 0.78, col); for (const x of [-0.34, 0, 0.34]) line(c, [x * 0.5, -0.5, x * 1.3, 0, x * 0.9, 0.52], hex(col, -0.35), 0.03); break;
+    case 'arille': dot(c, 0, 0.08, 0.78, hex(col), 0.04); dot(c, -0.34, -0.3, 0.12, 'rgba(255,255,255,.5)', 0); c.beginPath(); c.ellipse(0.12, 0.12, 0.46, 0.5, 0, 0, TAU); ink(c, light); spin(c, 0.12, 0.14, 0.3, 1, () => kernel(c, 0.27, 0.38, 0x3a2a24)); break;
+    case 'bulbe': roots(c, 0.62); c.beginPath(); c.moveTo(0, -0.75); c.bezierCurveTo(0.12, -0.35, 0.72, -0.2, 0.62, 0.28); c.bezierCurveTo(0.54, 0.74, -0.54, 0.74, -0.62, 0.28); c.bezierCurveTo(-0.72, -0.2, -0.12, -0.35, 0, -0.75); ink(c, hex(col)); for (const x of [-0.7, -0.3, 0.1, 0.5]) line(c, [0, -0.6, x * 0.9, -0.1, x * 0.6, 0.56], hex(col, -0.35), 0.026); line(c, [0, -0.72, 0.02, -0.95], green, 0.12); break;
+    case 'rejet': roots(c, 0.36); for (const [a, k] of [[-1.25, 0.8], [1.25, 0.8], [-0.7, 0.95], [0.7, 0.95], [0, 1.05]] as const) spin(c, 0, 0.42, a, k, () => { c.beginPath(); c.moveTo(-0.1, 0); c.bezierCurveTo(-0.26, -0.4, -0.14, -0.85, 0, -1.1); c.bezierCurveTo(0.14, -0.85, 0.26, -0.4, 0.1, 0); c.closePath(); ink(c, hex(col)); line(c, [0, -0.1, 0, -0.85], light, 0.03); }); break;
+    case 'racine': c.beginPath(); c.roundRect(-0.85, -0.02, 1.6, 0.36, 0.17); ink(c, hex(col)); for (const x of [-0.6, -0.3, 0, 0.3, 0.56]) { line(c, [x, 0, x + 0.03, 0.32], hex(col, -0.35), 0.03); line(c, [x, 0.32, x - 0.06, 0.55, x + 0.04, 0.8], '#b8946a', 0.04); } for (const [x, k] of [[-0.42, 0.7], [0.5, 1]] as const) spin(c, x, 0.02, 0.1, k, () => { c.beginPath(); c.moveTo(-0.12, 0); c.bezierCurveTo(-0.16, -0.4, -0.04, -0.7, 0.04, -0.86); c.bezierCurveTo(0.14, -0.6, 0.18, -0.3, 0.12, 0); c.closePath(); ink(c, green); }); break;
+    default: c.save(); c.translate(0, 0.12); c.scale(0.86, 0.86); line(c, [0.08, 0.98, -0.02, 0.2, 0, -0.55], INK, 0.17); line(c, [0.08, 0.98, -0.02, 0.2, 0, -0.55], hex(col, -0.25), 0.11); for (const [y, a, k] of [[0.3, -1.05, 0.72], [0.06, 1.05, 0.8], [-0.3, -0.85, 0.72], [-0.5, 0.35, 0.72]] as const) spin(c, 0, y, a, k, () => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-0.36, -0.3, -0.26, -0.8, 0, -1); c.bezierCurveTo(0.26, -0.8, 0.36, -0.3, 0, 0); ink(c, hex(col)); line(c, [0, -0.06, 0, -0.8], light, 0.03); }); line(c, [-0.02, 1.02, 0.2, 0.94], INK, 0.045); c.restore();
+  }
+}
+
 /** La vraie couleur de la fleur, quand la teinte de l'espèce dans la serre est celle de son fruit, de son piège ou de sa feuille. */
 const BLOOM: Record<string, number> = { olivier: 0xfbf6e0, citronnier: 0xfdfaf0, myrtille: 0xf2b8b8, cephalotus: 0xf4efd8, heliamphora: 0xfbe6ea, erable: 0x9a2f4a, nepenthes: 0x9a6a3a };
 
 /** Une planche prête à poser dans la page : la feuille ou la fleur d'une espèce. */
 const cache = new Map<string, HTMLCanvasElement>();
-export function plate(id: string, part: 'feuille' | 'fleur', size = 260): HTMLCanvasElement {
+export type Part = 'feuille' | 'fleur' | 'graine';
+export function plate(id: string, part: Part, size = 260): HTMLCanvasElement {
   const key = `${id}:${part}:${size}`, old = cache.get(key);
   if (old) return old;
   const el = document.createElement('canvas'), sp = SPECIES_BY_ID[id];
   el.width = el.height = size;
   const c = el.getContext('2d')!;
   c.translate(size / 2, size / 2); c.scale(size * 0.45, size * 0.45);
-  if (part === 'feuille') drawLeaf(c, BOTANY[id], sp.leaf); else drawFlower(c, BOTANY[id], BLOOM[id] ?? sp.flower, sp.leaf);
+  if (part === 'graine') drawSeed(c, SEEDS[id], sp.leaf);
+  else if (part === 'feuille') drawLeaf(c, BOTANY[id], sp.leaf); else drawFlower(c, BOTANY[id], BLOOM[id] ?? sp.flower, sp.leaf);
   if (cache.size > 90) cache.clear();
   cache.set(key, el);
   return el;
@@ -282,7 +324,7 @@ export function plate(id: string, part: 'feuille' | 'fleur', size = 260): HTMLCa
 export function fillPlates(root: ParentNode): void {
   for (const n of root.querySelectorAll<HTMLElement>('[data-plate]')) {
     if (n.firstElementChild) continue;
-    const [id, part] = n.dataset.plate!.split(':'), src = plate(id, part as 'feuille' | 'fleur'), el = document.createElement('canvas');
+    const [id, part] = n.dataset.plate!.split(':'), src = plate(id, part as Part), el = document.createElement('canvas');
     el.width = src.width; el.height = src.height; el.getContext('2d')!.drawImage(src, 0, 0);
     n.append(el);
   }

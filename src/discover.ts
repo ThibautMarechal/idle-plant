@@ -13,5 +13,5 @@ export const DISCOVER: { id: Feature; title: string; icon: string; text: string;
   { id: 'vitrine', title: 'La vitrine', icon: '🏛️', text: 'Expose tes plus belles plantes : les visiteurs laissent des pièces, même en ton absence.', deg: 315 },
   { id: 'jardin', title: 'Le jardin', icon: '🌳', text: 'Derrière la porte, trois emplacements en plein air. Leur climat suit les saisons.', deg: 135 },
   { id: 'water', title: 'L\'arrosage', icon: '💧', text: 'Trop de pots à arroser ? Une cuve et un goutte-à-goutte s\'en chargent.', deg: 90 },
-  { id: 'cave', title: 'La trappe', icon: '🍄', text: 'Sous la serre, une cave fraîche et noire. L\'endroit rêvé pour des champignons.', deg: 315 },
+  { id: 'cave', title: 'La trappe', icon: '🌰', text: 'Sous la serre, une vieille cave et un meuble de cent dix tiroirs. Chacun attend sa graine. Un bac de terreau servira aux champignons.', deg: 315 },
 ];
