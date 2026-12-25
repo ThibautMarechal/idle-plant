@@ -93,8 +93,8 @@ describe('histoire', () => {
   it('les lieux se découvrent un à un', () => {
     const count = (n: number) => journey.FEATURES.filter((f) => journey.unlocked(grown(n), f)).length;
     expect(count(0)).toBe(1);
-    for (let n = 1; n <= 12; n++) expect(count(n) - count(n - 1)).toBeLessThanOrEqual(3);
-    expect(count(12)).toBe(journey.FEATURES.length);
+    for (let n = 1; n <= 16; n++) expect(count(n) - count(n - 1)).toBeLessThanOrEqual(1);
+    expect(count(16)).toBe(journey.FEATURES.length);
   });
 });
 

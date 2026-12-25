@@ -41,7 +41,7 @@ export function rank(s: State): { name: string; next?: { at: number; name: strin
   return { name: RANKS[k].name, next: RANKS[k + 1], n };
 }
 
-export interface Learned { fresh: boolean; coins: number; full: boolean; seeds: number; rank?: string; notion?: Notion }
+export interface Learned { fresh: boolean; coins: number; full: boolean; seeds: number; rank?: string; prize?: number; notion?: Notion }
 /** Note une découverte. Une page complète rend deux graines de l'espèce. */
 export function learn(s: State, id: string, m: Mark): Learned {
   const before = rank(s).name, had = known(s, id, m), k = (s.know ??= {});
@@ -49,10 +49,13 @@ export function learn(s: State, id: string, m: Mark): Learned {
   k[id] = (k[id] ?? 0) | BIT[m];
   const sp = SPECIES_BY_ID[id], full = k[id] === FULL, coins = (full ? 60 : 15) * (1 + rarityRank(sp.rarity)), after = rank(s).name;
   s.coins += coins;
+  // Monter de rang : une bourse et un sachet, connus d'avance.
+  const prize = after === before ? 0 : 100 * RANKS.findIndex((r) => r.name === after);
+  if (prize) { s.coins += prize; s.packets++; }
   if (full) s.seeds[id] = (s.seeds[id] ?? 0) + 2;
   const notion = notionsOf(id, m).find((n) => !s.notions?.includes(n.id));
   if (notion) (s.notions ??= []).push(notion.id);
-  return { fresh: true, coins, full, seeds: full ? 2 : 0, rank: after === before ? undefined : after, notion };
+  return { fresh: true, coins, full, seeds: full ? 2 : 0, rank: after === before ? undefined : after, prize, notion };
 }
 
 // ---------- les mots de la botanique ----------

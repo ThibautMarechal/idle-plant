@@ -2,6 +2,7 @@
  * L'établi de la cave. On ouvre un tiroir, on lit d'où vient la graine, et on lui fait à la main
  * ce que la nature lui ferait : l'hiver, le feu, le ventre d'un oiseau. On ne perd jamais une graine en se trompant.
  */
+import { LIVE } from './focus';
 import { BOTANY } from './botany';
 import { SPECIES, SPECIES_BY_ID } from './data';
 import { objectPic } from './icons';
@@ -103,7 +104,7 @@ export class SeedLab {
     this.id = id;
     this.k = this.grown = this.wrong = this.shake = 0;
     this.bits = [];
-    const el = $('wake'), sp = SPECIES_BY_ID[id], s = this.host.state(), lab = !s.cave?.total;
+    const el = $('wake'), sp = SPECIES_BY_ID[id], s = this.host.state(), lab = LIVE.mushrooms && !s.cave?.total;
     el.innerHTML = `<canvas class="wk-dish"></canvas><div class="wk-top"><h2>${esc(sp.name)}</h2><button class="round close" data-wake="back">✕</button></div>
       <div class="wk-say"><p>${esc(clue(id))}</p><small>${esc(BOTANY[id].wild)}</small></div>
       <div class="cr-tray wk-tray">${TOOLS.map((t) => `<button class="obj${t === 'mycelium' && lab ? ' off' : ''}" data-tool="${t}">${pic(WAKES[t].pic)}<b>${WAKES[t].name}</b></button>`).join('')}</div>`;
@@ -128,7 +129,7 @@ export class SeedLab {
   private inside(): boolean { return Math.hypot(this.at.x - this.dish.x, this.at.y - this.dish.y) < this.dish.r * 1.05; }
 
   private grab(t: Wake, e: PointerEvent): void {
-    if (t === 'mycelium' && !this.host.state().cave?.total) { this.say('Fais d\'abord pousser un champignon dans un bac de la cave : ses vieux terreaux nourrissent ce petit monde.'); play('tap'); return; }
+    if (LIVE.mushrooms && t === 'mycelium' && !this.host.state().cave?.total) { this.say('Fais d\'abord pousser un champignon dans un bac de la cave : ses vieux terreaux nourrissent ce petit monde.'); play('tap'); return; }
     $('wake').setPointerCapture(e.pointerId);
     this.tool = t; this.stay = this.cut = 0;
     this.at = this.local(e);
@@ -152,6 +153,8 @@ export class SeedLab {
     if (this.tool === 'couteau') { this.cut += d; if (this.cut > this.dish.r * 0.9) this.k = 1; }
   }
   private drop(): void {
+    // Relâché loin de la graine sans avoir servi : on rappelle le geste.
+    if (this.tool && !this.inside() && !this.k && !this.stay) this.say('Glisse-le sur la graine et garde le doigt dessus.');
     this.tool = '';
     this.ghost?.remove();
     this.ghost = null;

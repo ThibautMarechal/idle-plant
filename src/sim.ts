@@ -2,6 +2,7 @@ import type { Journey } from './journey';
 import type { Nursery, Quiz, Root } from './extras';
 import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledge';
 import type { Wish } from './knowledge';
+import { LIVE } from './focus';
 import { REGULARS, REGULAR_IDS } from './story';
 import { TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
@@ -313,7 +314,7 @@ export function root(s: State, k: Root): number {
 }
 export function saleValue(s: State, h: Harvest): number {
   const sp = SPECIES_BY_ID[h.sp];
-  return Math.max(1, Math.round(sp.value * qualityMult(h.q) * VARIANT_MULT[h.vr ?? 0] * (1 + 0.08 * root(s, 'nom')) * knowMult(s, h.sp) * s.market[sp.family].p));
+  return Math.max(1, Math.round(sp.value * qualityMult(h.q) * VARIANT_MULT[h.vr ?? 0] * (1 + 0.08 * root(s, 'nom')) * knowMult(s, h.sp) * (LIVE.market ? s.market[sp.family].p : 1)));
 }
 
 export function potPrice(s: State): number {
@@ -367,7 +368,7 @@ export function tankOf(s: State): number {
 }
 /** Le goutte-à-goutte arrose-t-il cet emplacement en ce moment ? */
 export function dripOn(s: State, i: number): boolean {
-  return s.upgrades.water && !s.dry?.[zoneIndexOfSlot(i)] && tankOf(s) >= 1;
+  return s.upgrades.water && (!LIVE.tank || (!s.dry?.[zoneIndexOfSlot(i)] && tankOf(s) >= 1));
 }
 /** Un coup de levier de la pompe à bras : un arrosage de plus dans la cuve. */
 export const PUMP_STROKE = 1;
@@ -403,7 +404,7 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
   s.bugAcc += dt;
   const bugKill = s.upgrades.bugs && s.bugAcc >= 8;
   if (s.bugAcc >= 8) s.bugAcc = 0;
-  const night = isNight(s);
+  const night = isNight(s), crawl = Object.values(s.disc).filter((d) => d.bloomed).length >= 5;
   s.slots.forEach((slot, i) => {
     const p = slot.plant;
     if (!p) return;
@@ -411,7 +412,7 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
     const fit = fitOf(sp, zoneClimate(s, zoneOfSlot(i))) * soilFit(sp, soilOf(slot));
     // La nuit, la terre sèche deux fois moins vite. Le goutte-à-goutte puise dans la cuve dès qu'un pot a soif.
     p.water = Math.max(0, p.water - (dt / waterLast(sp)) * (night ? 0.5 : 1));
-    if (p.water < 0.2 && dripOn(s, i)) { p.water = 1; s.tank = tankOf(s) - 1; }
+    if (p.water < 0.2 && dripOn(s, i)) { p.water = 1; if (LIVE.tank) s.tank = tankOf(s) - 1; }
     const wet = p.water > 0;
     if (p.prog < 1) {
       // Jamais de plante morte : sans eau ou infestée, elle tourne au ralenti.
@@ -419,7 +420,7 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
       const first = firstBoost(s), speed = growSpeed(s, i);
       p.prog = Math.min(1, p.prog + (dt / sp.grow) * speed);
       // À mi-croissance, la plante fait des pousses folles : une taille la relance.
-      if (!p.cut && p.prog >= 0.45 && p.prog < 1) p.cut = 1;
+      if (LIVE.prune && !p.cut && p.prog >= 0.45 && p.prog < 1) p.cut = 1;
       const target = 100 * fit * (wet ? 1 : 0.6) * (p.pests > 0 ? 0.5 : 1);
       p.q += (target - p.q) * Math.min(1, (dt / sp.grow) * 2.2 * first);
       if (p.prog >= 1) {
@@ -437,8 +438,9 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
       p.q = Math.max(10, p.q - dt * 0.05);
     }
     if (p.pests === 0 && p.prog > 0.15) {
-      const rate = (offline ? 0.25 : 1) * (1.6 - fit) / 260;
-      if (rng() < 1 - Math.exp(-rate * dt)) p.pests = 3;
+      // Une seule visite à la fois, jamais pendant l'absence, et pas avant de connaître quelques plantes.
+      if (offline || !crawl || s.slots.some((x) => x.plant && x.plant.pests > 0)) return;
+      if (rng() < 1 - Math.exp(-dt * (1.6 - fit) / 1500)) p.pests = 1;
     } else if (p.pests > 0 && bugKill) {
       p.pests--;
     }
@@ -497,9 +499,9 @@ export function advance(s: State, now: number, rng: Rng = Math.random): number {
     s.marketAcc += h;
     while (s.marketAcc >= MARKET_TICK) {
       s.marketAcc -= MARKET_TICK;
-      marketTick(s, rng);
+      if (LIVE.market) marketTick(s, rng);
     }
-    s.newsIn -= h;
+    if (LIVE.market) s.newsIn -= h;
     if (s.newsIn <= 0) {
       s.newsIn += NEWS_EVERY * (0.8 + rng() * 0.4);
       fireNews(s, now - dt * 1000, rng);
@@ -512,9 +514,6 @@ export function advance(s: State, now: number, rng: Rng = Math.random): number {
     s.visitors += (total / 20) * s.showcase.filter(Boolean).length * (0.5 + rng());
   }
   s.seasonT = (s.seasonT ?? 0) + Math.min(total, SEASON_LENGTH);
-  // Une expédition par journée : on repart au prochain lever du jour.
-  if (s.trek) s.trek.rest = s.trek.day === dayOf(s) ? Math.min(s.trek.rest, untilDawn(s)) : 0;
-  if (s.trek && s.trek.rest > 0 && s.trek.done <= FIRST_TREKS) s.trek.rest = Math.max(0, s.trek.rest - total);
   // Atelier : l'argile se dépose toute seule, le four cuit, les commandes passent.
   if (s.clay < clayCap(s)) {
     s.clayAcc += total;
@@ -579,6 +578,7 @@ export function levelOf(s: State): { level: number; into: number; span: number }
 }
 /** Ajoute de l'expérience. Chaque niveau gagné offre des pièces, de l'argile et un sachet, et sera fêté par l'interface. */
 export function gainXp(s: State, n: number): void {
+  if (!LIVE.levels) return;
   s.xp = (s.xp ?? 0) + n;
   s.level = s.level ?? 1;
   while (s.xp >= xpNeed(s.level + 1)) {
@@ -862,12 +862,6 @@ export function trekOf(s: State): NonNullable<State['trek']> {
   while (t.open.length < BIOMES.length) t.open.push(false);
   return t;
 }
-/** Les premières sorties s'enchaînent vite : quelques minutes de repos au lieu d'une journée. */
-export const FIRST_TREKS = 3;
-const FIRST_REST = 240;
-function trekRest(s: State): number {
-  return trekOf(s).done < FIRST_TREKS ? Math.min(FIRST_REST, untilDawn(s)) : untilDawn(s);
-}
 export function basketCap(s: State): number {
   return BASKETS[trekOf(s).basket].cap;
 }
@@ -931,11 +925,12 @@ export interface TrekSetup { dark?: boolean; time: number; speed: number; cap: n
 /** Durée d'une sortie, vitesse de marche et effets de tout l'équipement. */
 export function trekSetup(s: State): TrekSetup {
   const v = (k: GearId) => GEAR[k].v[gearLv(s, k)];
-  return { dark: isNight(s), time: TREK_TIME + v('lantern'), speed: v('boots'), cap: basketCap(s), slow: v('machete'), ease: v('gloves'), loot: v('shovel'), compass: v('compass'), gear: { ...trekOf(s).gear } };
+  return { dark: trekNight(s), time: TREK_TIME + v('lantern'), speed: v('boots'), cap: basketCap(s), slow: v('machete'), ease: v('gloves'), loot: v('shovel'), compass: v('compass'), gear: { ...trekOf(s).gear } };
 }
 /** La nuit, on ne part pas sans lanterne. */
-export function trekDarkBlocked(s: State): boolean {
-  return isNight(s) && gearLv(s, 'lantern') === 0;
+/** On marche de nuit seulement avec une lanterne : sans elle, on part au petit matin. */
+export function trekNight(s: State): boolean {
+  return isNight(s) && gearLv(s, 'lantern') > 0;
 }
 // ---------- cave à champignons ----------
 
@@ -951,6 +946,11 @@ export function openCave(s: State): boolean {
   if (s.cave) return false;
   s.cave = { beds: [null], got: {}, total: 0 };
   return true;
+}
+/** Les bacs de champignons à montrer. Endormis, ils ne restent que tant qu'il y pousse encore quelque chose. */
+export function caveBeds(s: State): (MushBedState | null)[] {
+  const beds = s.cave?.beds ?? [];
+  return LIVE.mushrooms || beds.some(Boolean) ? beds : [];
 }
 export function caveBedPrice(s: State): number | null {
   const k = (s.cave?.beds.length ?? 1) - 1;
@@ -1043,7 +1043,7 @@ export function buyBasket(s: State): boolean {
  * quatre trouvailles lointaines, exotiques le plus souvent, parfois légendaires (2).
  */
 export function trekFinds(s: State, b: number, rng: Rng): { id: string; hidden: boolean; tier: number }[] {
-  if (!trekOf(s).open[b] || trekOf(s).rest > 0) return [];
+  if (!trekOf(s).open[b]) return [];
   const all = biomePool(b);
   const out: { id: string; hidden: boolean; tier: number }[] = [];
   for (let i = 0; i < 18; i++) {
@@ -1083,16 +1083,14 @@ export function planetFinds(s: State, rng: Rng, land = landOf(s)): { id: string;
 }
 /**
  * Retour d'expédition : le panier (limité à sa taille) devient des graines, plus une graine
- * par coupe parfaite (`bonus`), et il faut se reposer avant de repartir.
+ * par coupe parfaite (`bonus`). On repart quand on veut.
  */
 export function trekEnd(s: State, ids: string[], bonus: string[] = [], loot: { clay: number; coins: number } = { clay: 0, coins: 0 }): { id: string; isNew: boolean }[] {
   const t = trekOf(s);
-  if (t.rest > 0) return [];
   // Ce qu'on a ramassé en chemin : de l'argile pour l'atelier, quelques pièces.
   s.clay = Math.max(s.clay, Math.min(clayCap(s), s.clay + loot.clay));
   s.coins += loot.coins;
   t.day = dayOf(s);
-  t.rest = trekRest(s);
   t.done++;
   const kept = ids.slice(0, basketCap(s));
   gainXp(s, kept.length * 2);
@@ -1201,7 +1199,7 @@ export function prune(s: State, i: number): boolean {
 export function squash(s: State, i: number): boolean {
   const p = s.slots[i].plant;
   if (!p || p.pests <= 0) return false;
-  p.pests--;
+  p.pests = 0;
   return true;
 }
 
@@ -1215,7 +1213,7 @@ function sell(s: State, h: Harvest, mult = 1): number {
   s.stats.bestMult = Math.max(s.stats.bestMult, m.p);
   discOf(s, h.sp).sold++;
   // L'offre du joueur pèse (légèrement) sur le cours de la famille.
-  m.p = clamp(m.p - 0.025, PRICE_MIN, PRICE_MAX);
+  if (LIVE.market) m.p = clamp(m.p - 0.025, PRICE_MIN, PRICE_MAX);
   return gain;
 }
 
@@ -1461,43 +1459,31 @@ export const QUESTS: Quest[] = [
   { id: 'bloom1', text: 'Fais fleurir ta première plante', reward: 20, done: (s) => collection(s).bloomed >= 1 },
   { id: 'look', text: 'Observe une plante à la loupe', reward: 20, done: (s) => totals(s).marks >= 1 },
   { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
-  { id: 'move', text: 'Déplace un pot en le glissant', reward: 20, done: (s) => s.moved >= 1 },
-  { id: 'trek1', text: 'Pars en expédition', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
-  { id: 'compost', text: 'Composte une graine en trop', reward: 20, done: (s) => s.composted >= 1 },
-  { id: 'craft', text: 'Façonne un pot à l\'atelier', reward: 30, done: (s) => s.stats.crafted >= 1 },
-  { id: 'bloom3', text: 'Ajoute 3 espèces à l\'almanach', reward: 50, done: (s) => collection(s).bloomed >= 3 },
+  { id: 'bloom2', text: 'Fais fleurir une deuxième espèce', reward: 20, done: (s) => collection(s).bloomed >= 2 },
+  { id: 'trek1', text: 'Pars reconnaître des plantes dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
+  { id: 'bloom3', text: 'Fais fleurir 3 espèces', reward: 50, done: (s) => collection(s).bloomed >= 3 },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
   { id: 'look8', text: 'Note 8 découvertes dans ton carnet', reward: 80, done: (s) => totals(s).marks >= 8 },
+  { id: 'wake', text: 'Réveille une graine à la cave', reward: 60, done: (s) => Object.keys(s.know ?? {}).some((id) => known(s, id, 'graine')) },
   { id: 'zone1', text: 'Aménage une nouvelle zone de la serre', reward: 60, done: (s) => s.zonesOpen.filter(Boolean).length >= 3 },
-  { id: 'show', text: 'Expose une plante en fleur dans la vitrine', reward: 60, done: (s) => s.showcase.some(Boolean) },
-  { id: 'paint', text: 'Peins un pot au pinceau', reward: 40, done: (s) => s.stats.painted >= 1 },
+  { id: 'bloom6', text: 'Fais fleurir 6 espèces', reward: 100, done: (s) => collection(s).bloomed >= 6 },
   { id: 'order', text: 'Livre la commande d\'un client', reward: 80, done: (s) => s.stats.orders >= 1 },
-  { id: 'star3', text: 'Obtiens un spécimen d\'exposition ⭐⭐⭐', reward: 80, done: (s) => Object.values(s.disc).some((d) => starsOf(d) >= 3) },
-  { id: 'bloom6', text: 'Ajoute 6 espèces à l\'almanach', reward: 100, done: (s) => collection(s).bloomed >= 6 },
+  { id: 'page1', text: 'Complète la page d\'une plante', reward: 150, done: (s) => totals(s).full >= 1 },
   { id: 'rare', text: 'Fais fleurir une plante rare', reward: 120,
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].rarity !== 'commun') },
-  { id: 'cutting', text: 'Bouture une plante en fleur', reward: 60, done: (s) => s.stats.cuttings >= 1 },
   { id: 'shrub', text: 'Fais fleurir un arbuste', reward: 200,
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].family === 'arbustes') },
   { id: 'clear2', text: 'Ravive l\'île du phare, dans le marais', reward: 250, done: (s) => !!s.journey?.read.w1 },
-  { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
-  { id: 'wake', text: 'Réveille une graine à la cave', reward: 60, done: (s) => Object.keys(s.know ?? {}).some((id) => known(s, id, 'graine')) },
-  { id: 'page1', text: 'Complète la page d\'une plante', reward: 150, done: (s) => totals(s).full >= 1 },
-  { id: 'gear', text: 'Installe un équipement dans la serre', reward: 100, done: (s) => Object.values(s.upgrades).some(Boolean) },
-  { id: 'variant', text: 'Fais fleurir une variante rare', reward: 150, done: (s) => collection(s).variants >= 1 },
+  { id: 'star3', text: 'Obtiens une plante trois étoiles ⭐⭐⭐', reward: 80, done: (s) => Object.values(s.disc).some((d) => starsOf(d) >= 3) },
   { id: 'zone2', text: 'Aménage toute la serre', reward: 150, done: (s) => s.zonesOpen.slice(0, ZONES.length).every(Boolean) },
-  { id: 'stars20', text: 'Cumule 20 étoiles dans l\'almanach', reward: 250, done: (s) => collection(s).stars >= 20 },
-  { id: 'bloom10', text: 'Ajoute 10 espèces à l\'almanach', reward: 300, done: (s) => collection(s).bloomed >= 10 },
-  { id: 'show4', text: 'Remplis la vitrine', reward: 300, done: (s) => s.showcase.every(Boolean) },
-  { id: 'bloom20', text: 'Ajoute 20 espèces à l\'almanach', reward: 600, done: (s) => collection(s).bloomed >= 20 },
-  { id: 'harmony', text: 'Accorde un pot à sa plante 💚', reward: 150, done: (s) => s.slots.some(harmony) },
-  { id: 'bloom30', text: 'Ajoute 30 espèces à l\'almanach', reward: 700, done: (s) => collection(s).bloomed >= 30 },
+  { id: 'bloom10', text: 'Fais fleurir 10 espèces', reward: 300, done: (s) => collection(s).bloomed >= 10 },
+  { id: 'look30', text: 'Note 30 découvertes dans ton carnet', reward: 300, done: (s) => totals(s).marks >= 30 },
+  { id: 'bloom20', text: 'Fais fleurir 20 espèces', reward: 600, done: (s) => collection(s).bloomed >= 20 },
+  { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
+  { id: 'bloom30', text: 'Fais fleurir 30 espèces', reward: 700, done: (s) => collection(s).bloomed >= 30 },
   { id: 'clear3', text: 'Ravive le jardin d\'Odile, au bout des dunes', reward: 500, done: (s) => !!s.journey?.read.w2 },
-  { id: 'extra', text: 'Installe une suspension pour gagner un emplacement', reward: 150, done: (s) => !!s.extra?.some(Boolean) },
-  { id: 'contest', text: 'Remporte un palier du concours de saison', reward: 120, done: (s) => (s.contest?.claimed ?? 0) >= 1 || (s.stats.contests ?? 0) >= 1 },
   { id: 'page10', text: 'Complète 10 pages de ton carnet', reward: 800, done: (s) => totals(s).full >= 10 },
-  { id: 'stars60', text: 'Cumule 60 étoiles dans l\'almanach', reward: 800, done: (s) => collection(s).stars >= 60 },
-  { id: 'disc14', text: 'Complète l\'almanach', reward: 1000, done: (s) => collection(s).bloomed >= SPECIES.length },
+  { id: 'disc14', text: 'Fais fleurir toutes les espèces du carnet', reward: 1000, done: (s) => collection(s).bloomed >= SPECIES.length },
 ];
 
 export function currentQuest(s: State): Quest | null {

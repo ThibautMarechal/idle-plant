@@ -37,15 +37,16 @@ export class TrekUI {
     // Chaque famille se cueille d'un geste différent, plus exigeant quand la plante est rare.
     this.trek.onPick = (id) => {
       // Une plante dont on ignore d'où elle vient n'a pas d'étiquette : il faut d'abord la reconnaître.
-      if (!known(this.on.state(), id, 'milieu')) this.on.learn().identify(id, () => gather(id)); else gather(id);
+      if (!known(this.on.state(), id, 'milieu')) this.on.learn().identify(id, (ok) => gather(id, ok)); else gather(id, true);
     };
-    const gather = (id: string) => {
+    // Reconnue, elle est à toi quoi qu'il arrive : l'adresse n'ajoute qu'une graine.
+    const gather = (id: string, sure: boolean) => {
       const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
       $('pick').className = 'on';
       $('pk-title').innerHTML = `${esc(sp.name)}<small>${PICK_TEXT[kind].title}</small>`;
       $('pk-hint').textContent = PICK_TEXT[kind].hint;
       play('tap');
-      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(score); }, this.trek.ease);
+      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(sure ? Math.max(1, score) : score); }, this.trek.ease);
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
@@ -164,7 +165,7 @@ export class TrekUI {
       const sp = SPECIES_BY_ID[t.nearId];
       html = t.nearHidden ? '<b>Un fourré…</b>' : known(this.on.state(), sp.id, 'milieu') ? `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}` : `<b>🔍 Plante inconnue</b>${rarTag(sp)}`;
       hint = t.picking ? '' : t.nearHidden ? 'Frotte le fourré du doigt pour écarter ses branches.' : t.full ? 'Ton panier est plein : rentre à la serre.' : known(this.on.state(), sp.id, 'milieu') ? 'Touche la plante pour la cueillir.' : 'Touche la plante pour l\'examiner.';
-      px(lab, r.x, r.y);
+      px(lab, Math.max(90, Math.min($('trek').clientWidth - 90, r.x)), r.y);
     } else if (t.full) hint = 'Ton panier est plein : rentre à la serre.';
     if (t.lost) hint = 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.';
     if (html !== this.label) { this.label = html; lab.innerHTML = html; lab.className = html ? 'on' : ''; }

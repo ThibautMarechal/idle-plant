@@ -215,7 +215,7 @@ export class Scene3D {
     crate.visible = false;
     // Goutteur de l'arrosage automatique, accroché au bord du pot.
     const drip = new THREE.Group();
-    drip.add(box(0.04, 0.5, 0.04, 0xc98a4a, -0.47, 0.3, 0), box(0.16, 0.04, 0.04, 0xc98a4a, -0.41, 0.56, 0), box(0.05, 0.07, 0.05, 0x5a9fd4, -0.33, 0.53, 0));
+    drip.add(box(0.05, 0.1, 0.05, 0x5a9fd4, -0.33, 0.53, 0));
     drip.visible = false;
     root.add(drip);
     let hanger: THREE.Group | null = null;
@@ -397,7 +397,7 @@ export class Scene3D {
       v.crate.visible = !open && i < BASE_SLOTS;
       if (v.hanger) v.hanger.visible = open;
       v.marker.visible = !slot.pot && open;
-      v.drip.visible = slot.pot && s.upgrades.water && !s.dry?.[zoneIndexOfSlot(i)];
+      v.drip.visible = slot.pot && s.upgrades.water;
       // Le pot : taille, émail et motif viennent de l'atelier ; sans dessin, c'est le pot du décor.
       const pd = slot.pd;
       const scale = slot.pot ? POT_SIZES[(pd?.size ?? 1) - 1].scale : 1;
@@ -468,7 +468,10 @@ export class Scene3D {
 
   /** S'approche d'un pot (-1 pour reculer) : la plante remplit l'écran, le reste de la serre recule derrière elle. */
   focus(i: number): void {
-    if (i < 0 && this.near0 >= 0) { this.near0 = -1; this.carried = null; this.aim = { ...this.kept }; this.pannedAt = this.now; }
+    if (i < 0 && this.near0 >= 0) {
+      // On recule dans le coin du pot qu'on regardait, pas dans celui d'où l'on venait.
+      const b = this.slots[this.near0].base, [sx, , sz] = this.theme.fp.spots[this.spot], yaw = this.near(Math.round(Math.atan2(b.x - sx, -(b.z - sz)) / STEP) * STEP);
+      this.near0 = -1; this.carried = null; this.aim = { ...this.kept, yaw }; this.pannedAt = this.now; }
     else if (i >= 0) { if (this.near0 < 0) this.kept = { ...this.aim, zoom: 1 }; this.near0 = i; }
   }
   get focused(): number { return this.near0; }

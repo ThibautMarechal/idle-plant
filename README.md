@@ -1,8 +1,8 @@
 # Le Grainier
 
-Jeu idle de plantes : on sème, on soigne, on vend au bon moment. Le document de design complet est dans [docs/design.md](docs/design.md).
+Un jeu pour apprendre les plantes en s'amusant. Le document de design complet est dans [docs/design.md](docs/design.md).
 
-On se tient au milieu d'une verrière octogonale, en 3D, dessinée façon bande dessinée. On sème, on soigne, on vend au bon moment, et chaque geste se fait au doigt : modeler et peindre les pots, bouturer, polliniser, cueillir en expédition. Dehors, une brume a endormi la planète : on la fait reculer en replantant neuf clairières, et chacune rend une page du carnet de Mélisse. Tout tourne dans le navigateur, sans serveur ni publicité, hors ligne, avec une sauvegarde locale.
+On se tient au milieu d'une verrière octogonale, en 3D, dessinée façon bande dessinée. On ouvre un sachet, on sème, on observe à la loupe, puis on part reconnaître les mêmes plantes dehors et on les trouve pour les clients qui les décrivent. Chaque geste se fait au doigt. Dehors, une brume a endormi la planète : on la fait reculer en replantant neuf clairières, et chacune rend une page du carnet de Mélisse. Tout tourne dans le navigateur, sans serveur ni publicité, hors ligne, avec une sauvegarde locale.
 
 ## Lancer le jeu
 
@@ -23,6 +23,7 @@ npm run single   # le jeu en un seul fichier : dist/le-grainier.html
 
 Les règles ne dépendent pas de l'écran ; tout le reste les affiche ou les pilote.
 
+- Priorité : `focus.ts` liste ce qui est endormi pour garder le jeu simple (cours du marché, concours, niveaux et trophées, cuve, taille, champignons, question du jour). Les données restent dans la partie ; remettre `true` suffit à réveiller un système.
 - Règles : `data.ts` (catalogue), `sim.ts` (croissance, marché, achats, cave, sauvegarde), `story.ts` (textes et planches), `journey.ts` (clairières, habitués, découverte progressive), `extras.ts` (pépiniériste, alertes, question du jour, papillons, transmission de la serre).
 - Savoir : `botany.ts` (feuille, fleur, milieu et usage des 109 espèces, sources dans `docs/botanique.md`), `seeds.ts` (la graine de chaque espèce et ce qui la réveille), `knowledge.ts` (découvertes, leçons, questions, demandes des clients), `plate.ts` (planches dessinées d'après les traits), `learn.ts` (loupe, plante inconnue, page de l'espèce). Une nouvelle espèce doit avoir sa fiche, un test le vérifie.
 - Image : `styles.ts` (encre, trame, matériaux), `sculpt.ts`, `plants3d.ts`, `flowers.ts`, `props.ts`, `people.ts`, `themes.ts`, `pavilion.ts`, `scene.ts` (la verrière), `stage.ts` (le moteur 3D partagé par les autres scènes), `quality.ts` (détail ajusté au téléphone).

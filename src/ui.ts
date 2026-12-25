@@ -31,6 +31,7 @@ import { prefs, savePrefs } from './prefs';
 import { chooseQuality } from './quality';
 import { Visitor } from './visitor';
 import { DISCOVER } from './discover';
+import { LIVE } from './focus';
 import type { State } from './sim';
 
 import type { SoilId } from './data';
@@ -40,29 +41,21 @@ import { sheetHtml, paintTarget } from './sheets';
 /** Pour chaque objectif : où emmener le joueur quand il le touche, et quoi lui dire. */
 const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
-  plant: { tip: 'Glisse une graine de la barquette sur un pot vide, ou touche un pot vide.' },
+  plant: { tip: 'Touche un pot vide, puis glisse une graine dessus.' },
   bloom1: { tip: 'Arrose ta plante et laisse-la pousser : elle fleurit toute seule.' },
+  look: { tip: 'Touche une plante déjà grande, puis prends la loupe.' },
   store: { tip: 'Touche ta plante en fleur, puis « Réserve » ou « Vendre ».' },
-  trek1: { sheet: 'trek', tip: 'Choisis un coin à visiter, puis pars avant la nuit.' },
-  clear1: { sheet: 'almanac', tip: 'Emporte dans ton panier les trois plantes demandées, puis suis l\'aiguille violette jusqu\'à la clairière.' },
+  trek1: { sheet: 'trek', tip: 'Approche une plante inconnue, compare-la à ton carnet, et reviens avec elle.' },
+  clear1: { sheet: 'almanac', tip: 'Garde en réserve les trois plantes demandées, puis suis l\'aiguille violette jusqu\'à la clairière.' },
   clear2: { sheet: 'almanac', tip: 'La clairière du marais demande trois plantes de plus.' },
   clear3: { sheet: 'almanac', tip: 'La clairière des dunes demande trois plantes de plus.' },
-  move: { tip: 'Pose le doigt sur un pot et fais-le glisser vers un autre emplacement.' },
-  compost: { sheet: 'packets', tip: 'Dans « Mes graines », transforme une graine en engrais.' },
-  craft: { sheet: 'atelier', tip: 'Choisis une taille, modèle le pot au tour, puis défourne-le.' },
-  zone1: { tip: 'Touche un cadenas dans la serre pour aménager une zone.' },
+  wake: { tip: 'Descends à la cave et ouvre un tiroir qui attend sa graine.' },
+  zone1: { tip: 'Touche un cadenas dans la serre pour aménager un coin.' },
   zone2: { tip: 'Touche chaque cadenas de la serre pour tout aménager.' },
-  show: { tip: 'Touche une plante en fleur, puis « Exposer ».' },
-  show4: { tip: 'Expose quatre plantes en fleur dans la vitrine.' },
-  paint: { tip: 'Touche un pot dans la serre, puis « Peindre ».' },
-  order: { tip: 'La commande est affichée en bas : fais fleurir la bonne famille, puis « Livrer ».' },
-  cutting: { tip: 'Touche une plante en fleur, puis « Bouturer ».' },
-  cross: { tip: 'Touche une plante en fleur, puis « Croiser », et choisis sa partenaire.' },
+  order: { tip: 'Touche le visage du client pour savoir ce qu\'il cherche, puis « Livrer » sur la bonne plante.' },
+  page1: { sheet: 'almanac', tip: 'Feuille, fleur, graine, milieu, usage : cinq cases à remplir pour une même plante.' },
+  cross: { tip: 'Touche une plante en fleur, puis « Détails » et « Croiser ».' },
   shrub: { sheet: 'atelier', tip: 'Les arbustes demandent un pot moyen ou grand : tourne-en un.' },
-  gear: { sheet: 'shop', tip: 'Installe un équipement de la boutique.' },
-  extra: { sheet: 'shop', tip: 'Les suspensions sont dans « Agrandir la serre ».' },
-  contest: { sheet: 'season', tip: 'Fais fleurir les familles de la saison.' },
-  harmony: { tip: 'Peins le fond d\'un pot dans la couleur marquée 💚 pour sa plante.' },
 };
 
 /** Une graine fermée, dessinée au trait. */
@@ -208,7 +201,7 @@ export class UI {
       read: (id) => this.learn.readSeed(id),
       closeSheet: () => this.close(),
     });
-    $('tools').innerHTML = ([['shears', 'scissors'], ['basket', 'basket'], ['can', 'can'], ['glove', 'glove']] as const).map(([t, k]) => `<button class="tool off" data-tool="${t}" data-pic="${k}"></button>`).join('');
+    $('tools').innerHTML = ([['basket', 'basket'], ['can', 'can']] as const).map(([t, k]) => `<button class="tool off" data-tool="${t}" data-pic="${k}"></button>`).join('');
     fillPics($('tools'));
     $('tools').querySelectorAll<HTMLElement>('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => {
       this.tool = b.dataset.tool!;
@@ -322,6 +315,8 @@ export class UI {
       this.scene.zoomBy(Math.exp(-e.deltaY * 0.0016));
     }, { passive: true });
     for (const ev of ['pointercancel', 'pointerleave']) app.addEventListener(ev, (e) => { fingers.delete((e as PointerEvent).pointerId); this.dropTool(); this.dews.end(); this.pointerDown = false; this.holdAt = null; if (this.drag >= 0) { this.endDrag(); this.refresh(true); } });
+    // Le clic qui suit un écran qu'on vient d'ouvrir ou de fermer sous le doigt ne vise pas ce qui apparaît derrière.
+    app.addEventListener('click', (e) => { if (Date.now() - this.changedAt < 350 && e.isTrusted && !(e.target as HTMLElement).closest('#learn')) { e.stopPropagation(); e.preventDefault(); } }, true);
     app.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
       if (t && !t.hasAttribute('disabled')) this.act(t.dataset.act!, t.dataset.arg ?? '');
@@ -554,7 +549,7 @@ export class UI {
   /** Un coin de la serre se découvre : on le dit une fois, en une phrase, et la vue s'y tourne. */
   private foundAt = 0;
   private discover(): void {
-    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 35000) return;
+    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 90000) return;
     const s = this.s, h = (s.hints ??= {});
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
@@ -566,7 +561,6 @@ export class UI {
       this.saidAt = Date.now();
     m.className = 'on night place';
       play('rare');
-      if (d.deg !== undefined) this.scene.face(d.deg);
       return;
     }
   }
@@ -721,7 +715,10 @@ export class UI {
       case 'paintshelf': this.paintAt = { where: 'shelf', k: n }; this.openStudio('paint'); break;
       case 'wheel': this.studio.size = n; this.openStudio('wheel'); break;
       case 'admire': this.viewSlot = this.arg; this.openStudio('view'); break;
-      case 'st-close': this.closeStudio(); break;
+      case 'st-close':
+        // Un dessin commencé ne se perd pas d'un doigt qui glisse.
+        if (this.studio.mode === 'paint' && this.studio.touched && Date.now() - this.leaveAt > 4000) { this.leaveAt = Date.now(); this.toast('Ton dessin n\'est pas posé. « Terminer » le garde, touche encore la croix pour l\'abandonner.'); break; }
+        this.closeStudio(); break;
       case 'st-size': this.studio.size = n; this.studioTools(); break;
       case 'st-reset': this.studio.resetWheel(); break;
       case 'st-fire':
@@ -781,8 +778,6 @@ export class UI {
         break;
       }
       case 'trek-go': {
-        if (sim.trekDarkBlocked(s)) { this.toast('Il fait nuit noire : il te faut une lanterne pour partir.'); break; }
-        if (!sim.planetFinds(s, Math.random).length) { this.toast('Repose-toi encore un peu avant de repartir.'); break; }
         this.close();
         this.out.go();
         break;
@@ -881,10 +876,16 @@ export class UI {
     $('sheet').querySelector('.sh-body')?.scrollTo(0, 0);
   }
 
-  /** Le premier pot vide où une graine en réserve peut pousser, ou -1. */
-nextPot(): number {
+  /** Les espèces du dernier sachet ouvert : on les propose en premier au semis. */
+  drawn: string[] = [];
+  /** Le pot vide où la meilleure graine du moment sera le plus à l'aise, ou -1. À égalité, le plus proche. */
+  nextPot(): number {
     const ok = this.s.slots.map((_, i) => i).filter((i) => { const sl = this.s.slots[i]; return sl.pot && !sl.plant && sim.slotOpen(this.s, i) && this.care.sowable(i).length > 0; });
-    return ok.sort((a, b) => Math.abs(this.scene.bearing({ slot: a })) - Math.abs(this.scene.bearing({ slot: b })))[0] ?? -1;
+    const best = (i: number) => {
+      const can = this.care.sowable(i), own = can.filter((id) => this.drawn.includes(id)), c = sim.zoneClimate(this.s, sim.zoneOfSlot(i));
+      return (own.length ? 1 : 0) + Math.max(...(own.length ? own : can).map((id) => sim.fitOf(SPECIES_BY_ID[id], c)));
+    };
+    return ok.sort((a, b) => best(b) - best(a) || Math.abs(this.scene.bearing({ slot: a })) - Math.abs(this.scene.bearing({ slot: b })))[0] ?? -1;
   }
 
   /** La fleur est partie : des pétales volent, et l'on propose tout de suite de ressemer. */
@@ -894,11 +895,13 @@ nextPot(): number {
     this.burst(i, 'petale');
     this.buzz(25);
     if (this.care.slot !== i) { this.close(); return; }
-    if (this.care.sowable(i).length) this.open('seed', i);
-    else { this.care.follow(); this.care.refresh(); }
+    // On reste devant ce pot : il propose aussitôt une nouvelle graine.
+    this.open('seed', i);
   }
 
   private saidAt = 0;
+  /** Dernier passage de la vue rapprochée à autre chose, au lever du doigt. */
+  changedAt = 0;
   private doneAt = 0;
   /** Objectif atteint : la récompense vient toute seule, sans bouton. */
   private claim(): void {
@@ -956,6 +959,7 @@ nextPot(): number {
     st.resize();
   }
 
+  private leaveAt = 0;
   private closeStudio(): void {
     this.studio.close();
     $('studio').className = '';
@@ -1022,6 +1026,7 @@ nextPot(): number {
   private stallEnd(): void {
     if (!this.stall.active) return;
     const { earned, served, missed, left } = this.stall;
+    if (!served && !missed) { this.stall.close(); $('stall').className = ''; this.stallHtml = ''; this.refresh(true); return; }
     this.stall.close();
     $('stall').className = '';
     this.stallHtml = '';
@@ -1282,6 +1287,7 @@ nextPot(): number {
   private showPacket(got: { id: string; isNew: boolean }[], chained = false): void {
     this.close();
     this.pack = got;
+    this.drawn = [...new Set([...got.map((g) => g.id), ...(chained ? this.drawn : [])])];
     this.flipped = 0;
     const m = $('modal'), n = got.length;
     // Le nombre de colonnes suit le nombre de graines : tout tient à l'écran, même après une grosse cueillette.
@@ -1436,8 +1442,8 @@ nextPot(): number {
     this.layout();
     // Outils à promener : visibles seulement quand ils servent à plusieurs plantes d'un coup. Pour une seule, on la touche.
     const count = (f: (p: sim.Plant, i: number) => boolean) => s.slots.filter((sl, i) => sl.plant && f(sl.plant, i)).length;
-    const thirsty = count((p, i) => p.prog < 1 && p.water < 0.5 && !sim.dripOn(s, i)), bugs = count((p) => p.pests > 0), ripe = count((p) => p.prog >= 1), shaggy = count((p) => p.cut === 1 && p.prog < 1);
-    const show: Record<string, boolean> = { shears: shaggy > 1, basket: ripe > 1, can: thirsty > 1, glove: bugs > 1 };
+    const thirsty = count((p, i) => p.prog < 1 && p.water < 0.5 && !sim.dripOn(s, i)), ripe = count((p) => p.prog >= 1);
+    const show: Record<string, boolean> = { basket: ripe > 1, can: thirsty > 1 };
     for (const b of $('tools').children) { const t = (b as HTMLElement).dataset.tool!; b.classList.toggle('off', !show[t] && this.tool !== t); }
     if (!this.tool && this.kind === 'none') {
       // Chaque geste est expliqué une seule fois, au moment où il devient utile.
@@ -1450,12 +1456,12 @@ nextPot(): number {
       tip('can', thirsty > 1, 'Plusieurs plantes ont soif : promène l\'arrosoir au-dessus d\'elles.');
       tip('basket', ripe > 1, 'Passe le panier sur les fleurs : elles filent en réserve d\'un seul geste.');
       tip('door', s.zonesOpen[GARDEN_INDEX] && s.slots.some((sl) => sl.pot), 'Pour sortir un pot au jardin, glisse-le sur la porte et tiens-le là un instant.');
-      tip('cavenight', sim.isNight(s) && !!s.cave, 'C\'est la nuit : à la cave, tes champignons poussent trois fois plus vite.');
+      tip('cavenight', LIVE.mushrooms && sim.isNight(s) && !!s.cave, 'C\'est la nuit : à la cave, tes champignons poussent trois fois plus vite.');
       tip('night', sim.isNight(s), 'La nuit tombe. Tout ralentit, sauf les plantes nocturnes.');
       tip('land', !sim.landOpen(s, 1) && sim.collection(s).bloomed >= 20, 'Un autre continent t\'attend : fais fleurir 25 espèces pour qu\'Ama t\'y emmène.');
     }
     if (this.held && !this.comic.active) { const text = this.held; this.held = ''; this.toast(text); }
-    for (const f of extras.ringing(s)) { this.toast(`🔔 ${FAMILIES[f].icon} Les ${FAMILIES[f].name.toLowerCase()} montent à ×${s.market[f].p.toFixed(2).replace('.', ',')}. C'est le moment de vendre !`); play('good'); }
+    if (LIVE.market) for (const f of extras.ringing(s)) { this.toast(`🔔 ${FAMILIES[f].icon} Les ${FAMILIES[f].name.toLowerCase()} montent à ×${s.market[f].p.toFixed(2).replace('.', ',')}. C'est le moment de vendre !`); play('good'); }
     // Emplacements
     s.slots.forEach((slot, i) => {
       const el = this.slotEls[i], badge = el.firstElementChild as HTMLElement, p = slot.plant, open = sim.slotOpen(s, i);
@@ -1485,8 +1491,7 @@ nextPot(): number {
     // Les étiquettes du décor disent ce qui s'y passe : sachet prêt, four en cours, repos avant la prochaine sortie.
     const pwait = Math.max(0, Math.ceil(s.packetIn));
     const kilnOn = !!s.kiln, kilnDone = kilnOn && s.kiln!.left <= 0;
-    const rest = sim.trekOf(s).rest;
-    const marketHot = FAMILY_IDS.some((f) => s.market[f].p >= 1.25) && s.stock.length > 0;
+    const marketHot = LIVE.market && FAMILY_IDS.some((f) => s.market[f].p >= 1.25) && s.stock.length > 0;
     this.hotEls.forEach((el, k) => {
       const h = THEME.fp.hot[k];
       let txt = h.label, alert = false;
@@ -1497,14 +1502,10 @@ nextPot(): number {
         txt = n < got ? '' : n === got ? `🔒 ${GARDEN_EXT[n].name} · ${fmt(GARDEN_EXT[n].price)} 🪙` : `🔒 ${GARDEN_EXT[n].name}`;
         alert = n === got && s.coins >= GARDEN_EXT[n].price;
       }
-      else if (h.act === 'packets') { alert = s.packets > 0; txt = alert ? 'À ouvrir !' : `Sachet dans ${clock(pwait)}`; }
+      else if (h.act === 'packets') { alert = false; txt = s.packets > 0 ? '' : `Sachet dans ${clock(pwait)}`; }
       else if (h.act === 'atelier') { alert = kilnDone; txt = kilnDone ? '🏺 Pot cuit !' : kilnOn ? `🔥 ${clock(s.kiln!.left)}` : h.label; }
-      else if (h.act === 'cave') {
-        const ripe = s.cave ? s.cave.beds.filter((b) => b && b.prog >= 1 && !sim.mushRotten(b)).length : 0;
-        alert = ripe > 0 || !s.cave;
-        txt = !s.cave ? 'Une trappe !' : ripe ? `🍄 ${ripe} à cueillir` : sim.isNight(s) ? 'Cave · ça pousse' : 'Cave';
-      }
-      else if (h.act === 'trek') { alert = rest <= 0; txt = rest > 0 ? `🥾 Demain · ${clock(rest)}` : '🥾 Partir'; }
+      else if (h.act === 'cave') { alert = !s.cave; txt = !s.cave ? 'Une trappe !' : h.label; }
+      else if (h.act === 'water' && !LIVE.tank) txt = s.upgrades.water ? '' : h.label;
       else if (h.act === 'water') {
         const left = sim.tankOf(s), cap = sim.tankCap(s);
         alert = s.upgrades.water && left < 1;
@@ -1512,11 +1513,14 @@ nextPot(): number {
       }
       else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length ? `💐 Étal · ${s.stock.length}` : h.label; }
       const need = HOT_FEATURE[h.act] ?? (h.act.startsWith('gext') ? 'jardin' : null);
+      // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
+      const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need));
       if (need && !journey.unlocked(s, need)) txt = '';
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
       sp.classList.toggle('ready', alert);
-      el.style.display = txt ? '' : 'none';
+      sp.toggleAttribute('hidden', !txt);
+      el.style.display = txt || quiet ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
       el.hidden = s.zonesOpen[r] || !journey.unlocked(s, 'zones');
@@ -1536,10 +1540,12 @@ nextPot(): number {
     let info = '';
     if (this.crossing >= 0) info = '<div class="ticker"><span>Avec quelle fleur la croiser ?</span><button class="btn small" data-act="cancelmove">Annuler</button></div>';
     else if (this.scene.zoomed) info = '<button class="round zback" data-act="view" data-arg="-1">⤢</button>';
-    const lv = sim.levelOf(s), ct = sim.contestOf(s), night = sim.isNight(s);
-    const prize = !!sim.CONTEST[ct.claimed] && ct.blooms >= sim.CONTEST[ct.claimed].need;
-    const ready = sim.TROPHIES.filter((x) => sim.trophyReady(s, x)).length;
-    const hud = `<div class="hudrow"><button class="purse" data-act="nav" data-arg="trophies"><span class="medal" style="--p:${Math.round(100 * lv.into / lv.span)}%"><b>${lv.level}</b></span>${pic('coin')}<b id="amt"></b>${ready ? '<i class="dot"></i>' : ''}</button><span class="gap"></span>${journey.unlocked(s, 'season') ? `<button class="hbtn" data-act="nav" data-arg="season" aria-label="Saison">${pic(night ? 'moon' : 'sun')}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot"></i>' : ''}</button>` : ''}${journey.unlocked(s, 'almanac') ? `<button class="hbtn" data-act="nav" data-arg="almanac" aria-label="Carnet">${pic('book')}</button>` : `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`}</div>${info}`;
+    const night = sim.isNight(s), rk = know.rank(s), from = know.RANKS.filter((r) => rk.n >= r.at).pop()!.at;
+    // La bourse, l'heure, et le carnet avec ce qu'il reste à découvrir avant le prochain rang.
+    const book = journey.unlocked(s, 'almanac')
+      ? `<button class="hbtn book" data-act="nav" data-arg="almanac" aria-label="Carnet, ${rk.n} découvertes">${pic('book')}<small>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''}</small><i class="ring" style="--p:${rk.next ? Math.round((100 * (rk.n - from)) / (rk.next.at - from)) : 100}%"></i></button>`
+      : `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`;
+    const hud = `<div class="hudrow"><span class="purse">${pic('coin')}<b id="amt"></b></span><span class="gap"></span>${journey.unlocked(s, 'season') ? `<button class="hbtn" data-act="nav" data-arg="season" aria-label="Saison">${pic(night ? 'moon' : 'sun')}<small>${Math.floor(sim.hourOf(s))} h</small></button>` : ''}${book}</div>${info}`;
     if (hud !== this.lastHud && (force || !this.lastHud || !this.pointerDown)) { $('hud').innerHTML = hud; fillPics($('hud')); this.lastHud = hud; }
     this.count();
     this.care.refresh();

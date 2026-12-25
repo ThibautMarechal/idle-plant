@@ -63,11 +63,11 @@ const pavillon: Theme = {
     spots: [[0, 0, 0], at(135, 0, 0, P.out)],
     hot: [
       { act: 'atelier', label: '🏺 Atelier', at: at(45, -0.5, 1.5, 4.4), spot: 0, r: 0.8 },
-      { act: 'almanac', label: '📖 Almanach', at: at(45, 0.85, 1.3, 4.15), spot: 0, r: 0.45 },
+      { act: 'almanac', label: '', at: at(45, 0.85, 1.3, 4.15), spot: 0, r: 0.45 },
       { act: 'shop', label: '🛒 Boutique', at: at(225, -0.7, 0.95, 4.4), spot: 0, r: 0.8 },
-      { act: 'market', label: '📈 Marché', at: at(225, 1.05, 1.5, 4.5), spot: 0, r: 0.7 },
+      { act: 'market', label: '💐 Étal', at: at(225, 1.05, 1.5, 4.5), spot: 0, r: 0.7 },
       { act: 'packets', label: '🎁 Sachets', at: at(135, 1.5, 1.35, 4.7), spot: 0, r: 0.5 },
-      { act: 'trek', label: '🥾 Expédition', at: at(135, -1.3, 1.15, 4.6), spot: 0, r: 0.6 },
+      { act: 'trek', label: '🥾 Partir', at: at(135, -1.3, 1.15, 4.6), spot: 0, r: 0.6 },
       { act: 'water', label: '💧 Arrosage', at: at(90, 0, 2.64, 4.75), spot: 0, r: 0.5 },
       { act: 'cave', label: 'Cave', at: at(315, 0, 0.1, 3.0), spot: 0, r: 0.6 },
       { act: 'door', label: '🚪', at: at(135, 0, 1.7, 5.0), spot: -1, r: 0.9 },
@@ -76,7 +76,7 @@ const pavillon: Theme = {
     ],
   },
   slots: [...P.zoneDeg.flatMap((d) => [-1.15, 0, 1.15].map((lx): V3 => at(d, lx, P.bench, P.pots - (lx ? 0.12 : 0)))),
-    ...P.zoneDeg.map((d): V3 => at(d, 0, 2.8, 3.3)),
+    ...P.zoneDeg.map((d): V3 => at(d, 0, 3.35, 4.2)),
     ...[-1.15, 0, 1.15].map((lx): V3 => at(135, lx, 0.7, P.out + P.pots - (lx ? 0.12 : 0))),
     // Parcelles du jardin : à gauche puis à droite de là où l'on se tient.
     ...[45, 225].flatMap((d) => [-1.15, 0, 1.15].map((lx): V3 => fromGarden(d, lx, 0.7, P.pots - (lx ? 0.12 : 0)))),
@@ -116,7 +116,7 @@ function grow(t: Theme, k: number): void {
     add(room);
   };
 }
-grow(pavillon, 1.4);
+grow(pavillon, 1.62);
 
 /** Le seul décor du jeu : la verrière octogonale, vue de l'intérieur. */
 export const THEME = pavillon;

@@ -15,7 +15,7 @@ export const at = (deg: number, lx: number, y: number, dist: number): V3 => {
   const a = (deg * Math.PI) / 180;
   return [lx * Math.cos(a) + dist * Math.sin(a), y, lx * Math.sin(a) - dist * Math.cos(a)];
 };
-export const P = { A: 5.0, pots: 4.3, bench: 0.78, zoneDeg: [0, 90, 180, 270], showDeg: 315, out: 9.6, tier: 0.07, tierAt: 2.72, step: 0.38 };
+export const P = { A: 5.0, pots: 4.3, bench: 0.78, zoneDeg: [0, 90, 180, 270], showDeg: 315, out: 9.6, tier: 0.07, tierAt: 2.86, step: 0.62 };
 
 const WHITE = 0xf8f6ee, CREAM = 0xf2e4c8, WOOD = 0xb98456, HONEY = 0xe0b070, DARK = 0x8a5f42, BRASS = 0xe8b840, TEAL = 0x4f9a90;
 const S = 2 * P.A * Math.tan(Math.PI / 8) + 0.06;
@@ -123,19 +123,6 @@ function shadeCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void 
   const { A } = P, w = (S - 0.1) / 9;
   for (let k = 0; k < 9; k++) wall(0, box(w - 0.02, 3.2, 0.07, k % 2 ? 0x5fa79c : 0x579d93, (k - 4) * w, 2.22, -A + 0.04, false));
   wall(0, box(S - 0.1, 0.12, 0.1, 0x3f7f78, 0, 1.2, -A + 0.09, false), box(S - 0.1, 0.12, 0.1, 0x3f7f78, 0, 3.5, -A + 0.09, false), ...bench(0x9a7050, DARK));
-  // Étagère : pots en attente, lanterne, bocaux.
-  for (const e of [-1, 1]) wall(0, box(1.0, 0.06, 0.34, WOOD, e * 1.45, 2.66, -A + 0.26), box(0.05, 0.22, 0.24, DARK, e * 1.45 - 0.36, 2.53, -A + 0.2, false), box(0.05, 0.22, 0.24, DARK, e * 1.45 + 0.36, 2.53, -A + 0.2, false));
-  wall(0, ...potStack(-1.72, 2.69, -A + 0.26, 3, 0.85), ...jar(-1.32, 2.69, -A + 0.26, 0xf2b84a), ...jar(-1.1, 2.69, -A + 0.26, 0xd86a5a), lantern(1.7, 2.69, -A + 0.26), ...jar(1.36, 2.69, -A + 0.26, 0x8fc45a), ...jar(1.15, 2.69, -A + 0.26, 0xb08ae0));
-  // Planches d'herbier encadrées.
-  for (const [x, col] of [[-0.42, 0xe2604f], [0.42, 0x8a6ad0]] as const) {
-    const s = new Sculpt();
-    s.place(x, 1.95, -A + 0.13, 0, 0, 0, 1, () => {
-      s.tube([V(0, 0, 0), V(0.02, 0.2, 0), V(0, 0.36, 0)], 0.012, 0.01, 0x5f8f4a, 4);
-      for (let i = 0; i < 4; i++) s.place(0, 0.06 + i * 0.06, 0, 0, 0, (i % 2 ? 1 : -1) * 1.0, 1, () => s.leaf({ len: 0.15, w: 0.07, paint: grad(0x4f8a4a, 0x7fb86a), seg: 3 }));
-      for (let i = 0; i < 6; i++) s.place(0, 0.4, 0.01, 0, 0, i * 1.047, 1, () => s.leaf({ len: 0.1, w: 0.07, shape: 'spoon', paint: col, seg: 3 }));
-    });
-    wall(0, box(0.62, 0.78, 0.04, 0xc79a4a, x, 2.15, -A + 0.09, false), box(0.52, 0.68, 0.02, 0xfaf2dc, x, 2.15, -A + 0.115, false), s.mesh(false));
-  }
   // Store rayé, tendu juste au-dessus de l'établi : ses pots sont vraiment à l'ombre.
   const cloth = new THREE.Group(), n = 9, sw = 4.05 / n;
   for (let k = 0; k < n; k++) {
@@ -174,11 +161,10 @@ function pondCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Ad
   for (const [x, z] of [[-0.95, -3.58], [0.97, -3.56]]) s.place(x, 0.47, z, 0, 0, 0, 1, () => { for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) s.place(0, 0, 0, i * 0.785 + r * 0.4, 1.0 - r * 0.45, 0, 1, () => s.leaf({ len: 0.15, w: 0.07, shape: 'ovate', bend: -0.4, paint: grad(0xffffff, x > 0 ? 0xf6a8c8 : 0xf6d8ea), seg: 3 })); s.ball(0, 0.04, 0, 0.035, 0.03, 0.035, 0xf6c84a, 3); });
   for (let i = 0; i < 9; i++) { const x = (i % 2 ? 1.2 : -1.32) + ((i * 37) % 10) * 0.012, h = 0.42 + (i % 4) * 0.07; s.place(x, 0.4, -3.46 + (i % 3) * 0.05, i, 0.06 + (i % 3) * 0.05, 0, 1, () => { s.leaf({ len: h, w: 0.05, shape: 'spike', bend: 0.25, paint: grad(0x4f8f4a, 0x9acb6a), seg: 5 }); if (i % 3 === 0) { s.tube([V(0, 0, 0), V(0, h * 1.05, 0)], 0.01, 0.01, 0x7a9a4a, 4); s.ball(0, h * 0.98, 0, 0.035, 0.11, 0.035, 0x7a4a30, 5); } }); }
   wall(90, s.mesh());
-  // Bec verseur en cuivre, entre deux pots, et son tuyau qui monte jusqu'au cadran de la cuve.
+  // Bec verseur en cuivre, entre deux pots.
   const copper = 0xd8804a, bx = 0.575, beak = cyl(0.045, 0.045, 1.1, copper, bx, 0.98, -4.3, 8);
   beak.rotation.x = Math.PI / 2;
-  wall(90, beak, cyl(0.05, 0.05, 0.24, copper, bx, 0.88, -3.77, 8), cyl(0.04, 0.04, 1.68, copper, bx, 1.8, -A + 0.16, 8), cyl(0.04, 0.04, 0.6, copper, 0.29, 2.64, -A + 0.16, 8, false),
-    ...(() => { const d = cyl(0.27, 0.27, 0.08, 0xfaf4e4, 0, 2.64, -A + 0.2, 20); d.rotation.x = Math.PI / 2; const n = box(0.03, 0.2, 0.03, 0xe2504a, 0.05, 2.7, -A + 0.27, false); n.rotation.z = -0.5; return [d, n]; })(), arch(0.27, 0.035, BRASS, 0, 2.64, -A + 0.24, Math.PI * 2));
+  wall(90, beak, cyl(0.05, 0.05, 0.24, copper, bx, 0.88, -3.77, 8));
   const jet = cyl(0.035, 0.05, 0.36, 0xa8e8f4, bx, 0.6, -3.77, 8, false);
   jet.userData.live = true;
   jet.userData.jet = true;
@@ -186,7 +172,7 @@ function pondCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Ad
   // Buée sur la vitre, et grandes feuilles tropicales qui retombent de part et d'autre.
   wall(90, ...pane(S - 0.2, 2.0, 0, 1.75, -A + 0.08, [], 0.26));
   const t = new Sculpt();
-  for (const e of [-1, 1]) for (let k = 0; k < 5; k++) {
+  for (const e of [-1, 1]) for (let k = 0; k < 3; k++) {
     const x = e * (1.98 - k * 0.2), y = 3.75 - (k % 3) * 0.26 - (k > 2 ? 0.05 : 0);
     t.tube([V(x, 3.85, -A + 0.25), V(x + e * 0.02, y - 0.05, -A + 0.42), V(x - e * 0.03, y - 0.28, -A + 0.5)], 0.014, 0.01, 0x5f8a4a, 4);
     t.place(x - e * 0.03, y - 0.26, -A + 0.5, e * (0.25 - k * 0.12), 2.75, e * 0.2, 1, () => t.blade(0.36 - k * 0.025, (a) => { const c = Math.cos(a), q = Math.abs(Math.atan2(Math.sin(a), c)); return (0.72 + 0.32 * Math.max(0, c) ** 5 - 0.36 * Math.max(0, -c) ** 10) * (q > 0.4 && q < 2.4 ? 1 - 0.32 * Math.max(0, Math.cos(q * 9)) ** 3 : 1); }, (p, side) => new THREE.Color(side < 0.1 && p < 0.9 ? 0x9ad890 : k % 2 ? 0x3f8f58 : 0x55a866).lerp(new THREE.Color(0x7fcf7a), p * 0.3), 36, 0.1, 0.03));
@@ -220,24 +206,13 @@ function doorCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
 
 function rackCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Add): void {
   const { A } = P;
-  wall(180, ...bench(0xe6cfa0, 0x7aa8a0), ...potStack(-1.35, 0.23, -4.35, 4), ...potStack(-0.95, 0.23, -4.3, 2), sack(0.1, -4.35, 0xe8d8b0, 0.72), sack(0.6, -4.4, 0xd8b88a, 0.66, 0.5), crate(1.25, 0.23, -4.35, 0.7, 0.32, 0.5));
-  // Un vantail entrouvert et des fanions qui claquent : il y a toujours de l'air près de la porte.
+  wall(180, ...bench(0xe6cfa0, 0x7aa8a0), ...potStack(-1.35, 0.23, -4.35, 4), crate(1.25, 0.23, -4.35, 0.7, 0.32, 0.5));
+  // Un vantail entrouvert : il y a toujours de l'air près de la porte.
   const vent = new THREE.Group();
   vent.add(box(1.36, 0.06, 0.06, WHITE, 0, 0, 0, false), box(1.36, 0.06, 0.06, WHITE, 0, -0.95, 0, false), box(0.06, 0.95, 0.06, WHITE, -0.65, -0.48, 0, false), box(0.06, 0.95, 0.06, WHITE, 0.65, -0.48, 0, false), ...pane(1.3, 0.9, 0, -0.48, 0, [[-0.3, 0.8]], 0.3));
   vent.position.set(1.38, 2.9, -A - 0.05);
   vent.rotation.x = 0.6;
   wall(180, vent);
-  const cols = [0xe2604f, 0xf2c94c, 0x4fa89a, 0xf6efdc, 0x8a7ad0];
-  for (let k = 0; k < 11; k++) {
-    const t = k / 10, flag = new THREE.Group(), sh = new THREE.Shape();
-    sh.moveTo(-0.13, 0); sh.lineTo(0.13, 0); sh.lineTo(0, -0.3); sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.015, bevelEnabled: false });
-    const m = new THREE.Mesh(g, mat(cols[k % 5]));
-    flag.add(m);
-    flag.position.set(...at(180, -1.75 + t * 3.5, 3.6 - Math.sin(t * Math.PI) * 0.28, 4.72));
-    flag.userData.flutter = k;
-    add(flag);
-  }
   wall(180, vine([V(2.05, 0.7, -A + 0.2), V(2.0, 1.7, -A + 0.18), V(2.06, 2.8, -A + 0.18), V(1.95, 3.7, -A + 0.2)], 0x6fb45c, 0.17, { seed: 31, flower: 0xffffff }));
 }
 
@@ -276,9 +251,6 @@ function workshop(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
     // Le tour, avec un pot en cours.
     cyl(0.26, 0.26, 0.05, 0xb0a8b8, 0.18, 0.99, -4.4, 20), cyl(0.06, 0.1, 0.1, 0x7a7280, 0.18, 0.93, -4.4, 10), cyl(0.18, 0.12, 0.26, 0xd89a78, 0.18, 1.14, -4.4, 16), cyl(0.2, 0.2, 0.05, 0xe0a888, 0.18, 1.28, -4.4, 16),
     ...potStack(0.5, 0.28, -4.45, 3, 0.8), ...potStack(1.0, 0.28, -4.45, 2, 0.9));
-  // Étagère d'émaux suspendue.
-  wall(45, box(1.5, 0.05, 0.28, WOOD, 0.95, 2.3, -4.82), box(0.03, 0.6, 0.03, BRASS, 0.3, 2.6, -4.72, false), box(0.03, 0.6, 0.03, BRASS, 1.6, 2.6, -4.72, false),
-    ...[0xe2604f, 0xf2b84a, 0x4fa89a, 0x5a78d8, 0xb08ae0].flatMap((c, k) => jar(0.42 + k * 0.27, 2.33, -4.82, c, 0.95)));
   // Le carnet : grand livre ouvert sur un lutrin.
   const book = new THREE.Group();
   book.add(box(0.74, 0.03, 0.52, 0x9a3f3a, 0, 0, 0, false), box(0.34, 0.035, 0.46, 0xfdf6e0, -0.175, 0.03, 0, false), box(0.34, 0.035, 0.46, 0xf6ecd0, 0.175, 0.03, 0, false), box(0.02, 0.04, 0.46, 0xd8c8a0, 0, 0.035, 0, false), box(0.05, 0.02, 0.62, 0xe2c04a, 0.08, 0.055, 0.06, false));
@@ -312,14 +284,15 @@ function shopCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
   top.rotation.x = 0.32;
   g.add(top);
   g.position.set(-0.72, 0, -4.5);
-  wall(225, g, sack(0.36, -4.5, 0xe8d8b0, 0.95), sack(0.56, -4.05, 0xd8a878, 0.7, 0.6), 
+  wall(225, g, 
     // Ardoise sur chevalet.
     box(1.12, 0.92, 0.05, WOOD, 1.2, 1.5, -4.5), box(0.98, 0.78, 0.06, 0x35524e, 1.2, 1.5, -4.49, false), box(0.06, 1.95, 0.06, DARK, 0.72, 0.95, -4.6), box(0.06, 1.95, 0.06, DARK, 1.68, 0.95, -4.6));
-  // Une courbe à la craie.
-  const s = new Sculpt();
-  s.tube([V(0.82, 1.32, -4.45), V(0.95, 1.42, -4.45), V(1.08, 1.36, -4.45), V(1.24, 1.58, -4.45), V(1.38, 1.5, -4.45), V(1.56, 1.74, -4.45)], 0.013, 0.013, 0xf6e27a, 4);
-  s.tube([V(0.8, 1.22, -4.45), V(1.6, 1.22, -4.45)], 0.009, 0.009, 0xf4f0e4, 4);
-  s.tube([V(0.8, 1.22, -4.45), V(0.8, 1.8, -4.45)], 0.009, 0.009, 0xf4f0e4, 4);
+  // Une fleur à la craie : ce que les clients viennent chercher.
+  const s = new Sculpt(), chalk = 0xf4f0e4;
+  s.tube([V(1.2, 1.18, -4.45), V(1.22, 1.36, -4.45), V(1.2, 1.54, -4.45)], 0.013, 0.013, 0xa8d89a, 4);
+  s.tube([V(1.21, 1.3, -4.45), V(1.34, 1.38, -4.45), V(1.42, 1.34, -4.45)], 0.011, 0.011, 0xa8d89a, 4);
+  s.tube([V(1.21, 1.26, -4.45), V(1.08, 1.33, -4.45), V(1.0, 1.29, -4.45)], 0.011, 0.011, 0xa8d89a, 4);
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3, c = Math.cos(a), d = Math.sin(a); s.tube([V(1.2 + c * 0.05, 1.62 + d * 0.05, -4.45), V(1.2 + c * 0.13 - d * 0.05, 1.62 + d * 0.13 + c * 0.05, -4.45), V(1.2 + c * 0.2, 1.62 + d * 0.2, -4.45), V(1.2 + c * 0.13 + d * 0.05, 1.62 + d * 0.13 - c * 0.05, -4.45), V(1.2 + c * 0.05, 1.62 + d * 0.05, -4.45)], 0.011, 0.011, i % 2 ? 0xf6e27a : chalk, 4); }
   wall(225, s.mesh(false));
 }
 

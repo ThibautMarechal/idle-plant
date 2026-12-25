@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
+import { LIVE } from '../src/focus';
 import * as sim from '../src/sim';
 import * as journey from '../src/journey';
+import { learn } from '../src/knowledge';
 import { CLEARINGS } from '../src/story';
 
 function rngOf(seed: number): sim.Rng {
@@ -11,6 +13,10 @@ function rngOf(seed: number): sim.Rng {
     return a / 4294967296;
   };
 }
+
+// Les systèmes endormis restent testés : on les réveille le temps d'un essai.
+const asleep = { ...LIVE };
+afterEach(() => { Object.assign(LIVE, asleep); });
 
 /** Met en terre ce que demande une clairière, puis lève la brume. */
 function revive(s: sim.State, b: number): void {
@@ -162,6 +168,7 @@ describe('simulation', () => {
   });
 
   it('une longue absence ne tue rien et le marché reste dans sa fourchette', () => {
+    LIVE.market = true;
     const s = sim.newState(0);
     s.seeds.echeveria = 1;
     sim.plantSeed(s, 10, 'echeveria');
@@ -176,6 +183,7 @@ describe('simulation', () => {
   });
 
   it('vendre rapporte selon le cours et fait baisser ce cours', () => {
+    LIVE.market = true;
     const s = sim.newState(0);
     s.slots[10].plant = { sp: 'boston', prog: 1, water: 1, pests: 0, q: 100, vr: 0 };
     s.market.fougeres.p = 1.5;
@@ -183,6 +191,28 @@ describe('simulation', () => {
     expect(gain).toBe(Math.round(14 * 1.5 * 1.5));
     expect(s.coins).toBe(50 + gain);
     expect(s.market.fougeres.p).toBeLessThan(1.5);
+  });
+
+  it('recentré : prix fixes, chenille rare et seule, arrosage sans cuve, rang récompensé', () => {
+    const s = sim.newState(0);
+    s.market.fougeres.p = 1.5;
+    s.slots[10].plant = { sp: 'boston', prog: 1, water: 1, pests: 0, q: 100, vr: 0 };
+    expect(sim.saleValue(s, s.slots[10].plant)).toBe(21);
+    s.tank = 0; s.upgrades.water = true;
+    expect(sim.dripOn(s, 10)).toBe(true);
+    const grow = (n: number) => { s.slots.forEach((sl, i) => { sl.pot = true; if (i < n) sl.plant = { sp: 'olivier', prog: 0.2, water: 1, pests: 0, q: 80, vr: 0 }; }); };
+    grow(8);
+    for (let k = 1; k < 60; k++) sim.advance(s, k * 5000, () => 0.0001);
+    expect(s.slots.some((x) => x.plant?.pests)).toBe(false);
+    for (const sp of SPECIES.slice(0, 6)) sim.discOf(s, sp.id).bloomed = true;
+    for (let k = 60; k < 80; k++) sim.advance(s, k * 5000, () => 0.0001);
+    expect(s.slots.filter((x) => x.plant?.pests).length).toBe(1);
+    const coins = s.coins, packets = s.packets;
+    let paid = 0, rank = 0;
+    for (const sp of SPECIES.slice(0, 8)) { const l = learn(s, sp.id, 'feuille'); paid += l.coins; rank += l.prize ?? 0; }
+    expect(rank).toBe(100);
+    expect(s.coins).toBe(coins + paid + rank);
+    expect(s.packets).toBe(packets + 1);
   });
 
   it('la réserve a une capacité limitée', () => {
@@ -201,6 +231,7 @@ describe('simulation', () => {
   });
 
   it('taille : demandée à mi-croissance, elle accélère la suite', () => {
+    LIVE.prune = true;
     const s = sim.newState(0);
     const i = s.slots.findIndex((sl) => sl.pot);
     s.slots[i].plant = { sp: 'thym', prog: 0.5, water: 1, pests: 0, q: 50, vr: 0 };
@@ -296,6 +327,7 @@ describe('simulation', () => {
   });
 
   it('niveau : l\'expérience fait monter de niveau et récompense', () => {
+    LIVE.levels = true;
     const s = sim.newState(0);
     const coins = s.coins, packets = s.packets;
     sim.gainXp(s, sim.xpNeed(3));
@@ -351,7 +383,7 @@ describe('simulation', () => {
     expect(sim.zoneClimate(s, sim.zoneOfSlot(16)).temp).toBeLessThan(spring);
   });
 
-  it('expédition : trouvailles du milieu, panier limité, puis repos', () => {
+  it('expédition : trouvailles du milieu, panier limité, et on repart quand on veut', () => {
     const s = sim.newState(0);
     let k = 0;
     const rng = () => ((k += 0.137) % 1);
@@ -365,19 +397,6 @@ describe('simulation', () => {
     const got = sim.trekEnd(s, ids, [ids[0]]);
     expect(got.length).toBe(sim.basketCap(s) + 1);
     expect(Object.values(s.seeds).reduce((a, b) => a + b, 0)).toBe(5);
-    expect(sim.trekFinds(s, 0, rng).length).toBe(0);
-    // Les trois premières sorties s'enchaînent après quatre minutes de repos.
-    sim.advance(s, 200 * 1000);
-    expect(sim.trekFinds(s, 0, rng).length).toBe(0);
-    sim.advance(s, 241 * 1000);
-    expect(sim.trekFinds(s, 0, rng).length).toBe(18);
-    // Ensuite, une seule par journée de jeu : on repart au lever du jour suivant.
-    s.trek!.done = 5;
-    s.seeds = {};
-    sim.trekEnd(s, []);
-    sim.advance(s, 700 * 1000);
-    expect(sim.trekFinds(s, 0, rng).length).toBe(0);
-    sim.advance(s, 3601 * 1000);
     expect(sim.trekFinds(s, 0, rng).length).toBe(18);
     s.coins = 2000;
     expect(sim.buyBasket(s)).toBe(true);
@@ -456,6 +475,7 @@ describe('jour, nuit et arrosage automatique', () => {
     expect(sim.isNight(s)).toBe(false);
   });
   it('puise dans la cuve, s\'arrête quand elle est vide ou la vanne fermée, et se remplit à l\'aube', () => {
+    LIVE.tank = true;
     const s = sim.newState(0);
     s.slots[7].plant = { sp: 'calathea', prog: 0.1, water: 0.1, pests: 0, q: 50, vr: 0 };
     s.upgrades.water = true;

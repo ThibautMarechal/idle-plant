@@ -46,7 +46,7 @@ describe.skipIf(!process.env.BALANCE)('rythme de jeu', () => {
       });
       // Expéditions : quatre cueillettes moyennes, et la clairière dès que ses trois plantes sont prêtes.
       const trek = sim.trekOf(s);
-      if (journey.unlocked(s, 'trek') && trek.rest <= 0 && !sim.trekDarkBlocked(s)) {
+      if (journey.unlocked(s, 'trek') && t % 900 === 0) {
         const goal = journey.nextClearing(s), land = goal >= 0 ? Math.floor(goal / 3) : 0;
         if (goal >= 0 && !trek.open[goal]) sim.openBiome(s, goal);
         const at = trek.open[land * 3] ? land : 0;

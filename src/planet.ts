@@ -465,10 +465,12 @@ export class Planet {
       const key = `${f.ring}-${f.tier}`;
       const k = count[key] = (count[key] ?? -1) + 1;
       const n = list.filter((o) => o.ring === f.ring && o.tier === f.tier).length;
-      const a = (k / n) * Math.PI * 2 + f.tier * 0.9 + f.ring * 0.4 + (rnd() - 0.5) * 0.6;
+      // Les trois premières se voient dès la porte : on sait tout de suite quoi faire dehors.
+      const door = f.ring === 0 && f.tier === 0 && k < 3;
+      const a = door ? (k - 1) * 0.62 + (rnd() - 0.5) * 0.12 : (k / n) * Math.PI * 2 + f.tier * 0.9 + f.ring * 0.4 + (rnd() - 0.5) * 0.6;
       const r0 = f.ring ? RINGS[f.ring - 1] : 0, span = RINGS[f.ring] - r0;
       // Près de la serre, les plantes communes sont à deux pas ; les paliers rares touchent le bord de la région.
-      const r = f.ring === 0 && f.tier === 0 ? 7 + rnd() * 14 : r0 + span * (tierPart[f.tier][0] + rnd() * (tierPart[f.tier][1] - tierPart[f.tier][0]));
+      const r = door ? 7.5 + (k % 2) * 1.5 : f.ring === 0 && f.tier === 0 ? 7 + rnd() * 14 : r0 + span * (tierPart[f.tier][0] + rnd() * (tierPart[f.tier][1] - tierPart[f.tier][0]));
       const inner = new THREE.Group();
       const plant = buildPlant(SPECIES_BY_ID[f.id], 4, 1, 0);
       plant.scale.setScalar(1.25);

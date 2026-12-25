@@ -1,6 +1,6 @@
 // Jeu hors ligne : la page vient du réseau quand il y en a, sinon de la dernière visite.
 // Les fichiers d'assets/ portent leur empreinte dans leur nom : une fois en cache, ils ne changent plus.
-const CACHE = 'grainier-3-3-1';
+const CACHE = 'grainier-3-4';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {

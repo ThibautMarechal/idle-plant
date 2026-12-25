@@ -121,7 +121,7 @@ export class CaveUI {
       box.className = 'on';
       return;
     }
-    const p = sim.caveBedPrice(s);
+    const p = sim.caveBeds(s).length ? sim.caveBedPrice(s) : null;
     box.innerHTML = p !== null ? `<button class="btn small cv-more" data-act="cave-bed" ${s.coins >= p ? '' : 'disabled'}>Bac en plus · ${fmt(p)} 🪙</button>` : '';
     box.className = '';
   }
@@ -130,13 +130,15 @@ export class CaveUI {
   private hud(): void {
     const t = this.cellar, s = this.host.state(), c = s.cave;
     if (!t.active || !c) return;
+    const beds = sim.caveBeds(s);
     setText('cv-coins', `🪙 ${fmt(s.coins)}`);
+    ($('cv-time') as HTMLElement).hidden = !beds.length;
     setText('cv-time', sim.isNight(s) ? `🌑 Nuit` : `☀️ Nuit dans ${clock(Math.max(0, sim.untilNight(s)))}`);
     const wait = SPECIES.filter((sp) => s.disc[sp.id]?.seen && !known(s, sp.id, 'graine')).length, cab = $('cv-cab'), at = t.cabinetScreen();
     setText('cv-cab', wait ? `${wait} graine${wait > 1 ? 's' : ''} à réveiller` : 'Les graines');
     cab.classList.toggle('hot', wait > 0);
     cab.style.left = at.x + 'px'; cab.style.top = at.y + 'px';
-    const labels = c.beds.map((b, i) => {
+    const labels = beds.map((b, i) => {
       if (!b) return `<div class="cvl empty" data-i="${i}"><small>Bac vide</small><small>À semer</small></div>`;
       const m = MUSH_BY_ID[b.m], nm = m.name.replace(/^Champignon de /, '');
       if (sim.mushRotten(b)) return `<div class="cvl rot" data-i="${i}"><small>${esc(nm)}</small><small>Pourri, à vider</small></div>`;
@@ -145,7 +147,7 @@ export class CaveUI {
     }).join('');
     const box = $('cv-labels');
     if (labels !== this.labelsHtml) { this.labelsHtml = labels; box.innerHTML = labels; }
-    c.beds.forEach((b, i) => {
+    beds.forEach((b, i) => {
       const el = box.children[i] as HTMLElement | undefined;
       if (!el) return;
       const r = t.bedScreen(i);
@@ -156,9 +158,9 @@ export class CaveUI {
       if (pg) pg.style.width = Math.round(b.prog * 100) + '%';
       if (wt) wt.style.width = Math.round(b.wet * 100) + '%';
     });
-    const ripe = c.beds.some((b) => b && b.prog >= 1 && !sim.mushRotten(b)), dry = c.beds.some((b) => b && b.wet < 0.2 && b.prog < 1);
+    const ripe = beds.some((b) => b && b.prog >= 1 && !sim.mushRotten(b)), dry = beds.some((b) => b && b.wet < 0.2 && b.prog < 1);
     const fresh = Date.now() - this.tipAt < 2600;
-    const hint = fresh ? this.tip : t.mode === 'mist' ? '💦 Brumisation…' : ripe ? 'Balaie un bac mûr du doigt pour cueillir.' : dry ? 'Un bac a soif : garde le doigt dessus pour le brumiser.' : c.beds.every((b) => !b) ? 'Touche un bac vide pour y semer du blanc de champignon.' : sim.isNight(s) ? 'La nuit, les champignons poussent trois fois plus vite.' : '';
+    const hint = fresh ? this.tip : t.mode === 'mist' ? '💦 Brumisation…' : ripe ? 'Balaie un bac mûr du doigt pour cueillir.' : dry ? 'Un bac a soif : garde le doigt dessus pour le brumiser.' : !beds.length ? (wait ? 'Touche le meuble : une graine attend dans son tiroir.' : '') : beds.every((b) => !b) ? 'Touche un bac vide pour y semer du blanc de champignon.' : sim.isNight(s) ? 'La nuit, les champignons poussent trois fois plus vite.' : '';
     setText('cv-hint', hint);
     $('cv-hint').className = hint ? 'on' : '';
   }

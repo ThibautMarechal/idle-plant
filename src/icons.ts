@@ -332,7 +332,7 @@ export function photo(obj: THREE.Object3D, size = 240): HTMLCanvasElement | null
   scene.add(sun, obj);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
   const box = new THREE.Box3().setFromObject(obj), mid = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
-  const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.15, d = r / Math.tan((cam.fov * Math.PI) / 360);
+  const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.27, d = r / Math.tan((cam.fov * Math.PI) / 360);
   cam.position.set(mid.x + d * 0.45, mid.y + d * 0.28, mid.z - d * 0.85);
   cam.lookAt(mid);
   const c = develop(scene, cam, size, size);

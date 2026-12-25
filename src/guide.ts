@@ -44,14 +44,12 @@ export class Guide {
     switch (q.id) {
       case 'open': return { el: $('alerts').querySelector<HTMLElement>('[data-act=free]') };
       case 'plant': return slot(this.ui.nextPot());
-      case 'bloom1': case 'bloom3': return ripe() ?? slot(s.slots.findIndex((sl, i) => sl.plant && (sl.plant.pests > 0 || (sl.plant.water < 0.5 && !sim.dripOn(s, i))))) ?? slot(this.ui.nextPot());
+      case 'bloom1': case 'bloom2': case 'bloom3': return ripe() ?? slot(s.slots.findIndex((sl, i) => sl.plant && (sl.plant.pests > 0 || (sl.plant.water < 0.5 && !sim.dripOn(s, i))))) ?? slot(this.ui.nextPot());
       case 'look': return ripe() ?? slot(s.slots.findIndex((sl) => (sl.plant?.prog ?? 0) >= 0.35));
-      case 'store': case 'show': case 'cutting': return ripe();
-      case 'move': return slot(s.slots.findIndex((sl, i) => sl.pot && sim.slotOpen(s, i)));
-      case 'trek1': case 'clear1': case 'clear2': case 'clear3': return sim.trekOf(s).rest > 0 ? null : hot('trek');
-      case 'craft': case 'shrub': return hot('atelier');
-      case 'gear': case 'extra': return hot('shop');
-      case 'compost': return hot('packets');
+      case 'store': return ripe();
+      case 'wake': return hot('cave');
+      case 'trek1': case 'clear1': case 'clear2': case 'clear3': return hot('trek');
+      case 'shrub': return hot('atelier');
       case 'order': return { el: $('alerts').querySelector<HTMLElement>('[data-act=orderinfo]') };
       default: return null;
     }

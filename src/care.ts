@@ -2,7 +2,7 @@
  * La vue rapprochée d'un pot. On n'y remplit pas un formulaire : on pose une graine sur la terre, on incline l'arrosoir,
  * on cueille la fleur et on la porte où l'on veut. Toucher un objet fait la même chose, en un peu moins bien.
  */
-import { GARDEN_INDEX, POT_SIZES, RARITIES, SOILS, SPECIES_BY_ID, STAGES } from './data';
+import { POT_SIZES, RARITIES, SOILS, SPECIES_BY_ID, STAGES } from './data';
 import type { Species } from './data';
 import { objectPic } from './icons';
 import * as journey from './journey';
@@ -33,10 +33,11 @@ export class Care {
   /** La loupe : ce qu'elle cherche, et depuis combien de temps elle est bien placée. */
   private lens: { el: HTMLCanvasElement; mark: 'feuille' | 'fleur'; k: number; auto: boolean } | null = null;
   private dripAt = 0;
-  private later = 0;
+  /** Toutes les graines, ou seulement celles qu'on conseille. */
+  private all = false;
 
   constructor(private ui: UI) {
-    $('care').innerHTML = '<div class="cr-zone"></div><div class="cr-plate"></div><div class="cr-say"></div><div class="cr-tube"><i></i><b></b></div><div class="cr-tray"></div><button class="round cr-back" data-act="close" aria-label="Reculer">✕</button>';
+    $('care').innerHTML = '<div class="cr-zone"></div><div class="cr-plate"></div><div class="cr-say"></div><button class="cr-bug" aria-label="Chasser la chenille"></button><div class="cr-tube"><i></i><b></b></div><div class="cr-tray"></div><button class="round cr-back" data-act="close" aria-label="Reculer">✕</button>';
     const el = $('care');
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -45,9 +46,9 @@ export class Care {
   }
 
   open(mode: CareMode, i: number): void {
-    clearTimeout(this.later);
     this.cancel();
     this.mode = mode;
+    this.all = false;
     this.slot = i;
     this.tray = this.plate = '';
     $('care').className = 'on ' + mode;
@@ -61,7 +62,6 @@ export class Care {
   hide(on: boolean): void { $('care').classList.toggle('away', on); }
   close(): void {
     if (!this.mode) return;
-    clearTimeout(this.later);
     this.cancel();
     this.mode = '';
     this.slot = -1;
@@ -71,24 +71,6 @@ export class Care {
   }
   private q(sel: string): HTMLElement { return $('care').querySelector<HTMLElement>(sel)!; }
 
-  /** Après un semis ou une cueillette, on enchaîne sur le pot voisin qui attend quelque chose, tant qu'il y en a un. */
-  follow(): void {
-    const i = this.slot, s = this.ui.s, z = sim.zoneIndexOfSlot(i);
-    clearTimeout(this.later);
-    this.later = window.setTimeout(() => {
-      if (!this.mode || this.slot !== i || this.held || this.flower) return;
-      const want = (k: number): CareMode | '' => {
-        const sl = s.slots[k];
-        if (!sl.pot || !sim.slotOpen(s, k) || this.ui.scene.slotRect(k).x < -9000 && k !== i && sim.zoneIndexOfSlot(k) === GARDEN_INDEX) return '';
-        if (!sl.plant) return this.sowable(k).length ? 'seed' : '';
-        return sl.plant.prog >= 1 ? 'harvest' : '';
-      };
-      // D'abord le même coin de la serre, puis le plus proche.
-      const next = s.slots.map((_, k) => k).filter((k) => want(k) !== '').sort((a, b) => Number(sim.zoneIndexOfSlot(b) === z) - Number(sim.zoneIndexOfSlot(a) === z) || Math.abs(this.ui.scene.bearing({ slot: a })) - Math.abs(this.ui.scene.bearing({ slot: b })))[0] ?? -1;
-      if (next < 0) this.ui.close();
-      else this.ui.open(want(next) as CareMode, next);
-    }, 1050);
-  }
   sowable(i: number): string[] {
     const s = this.ui.s, size = sim.potSize(s.slots[i]);
     return Object.keys(s.seeds).filter((id) => s.seeds[id] > 0 && sim.sizeOf(SPECIES_BY_ID[id]) <= size);
@@ -125,10 +107,9 @@ export class Care {
   /** Ce que dirait la plante, en une phrase : le plus urgent d'abord. */
   private mood(p: sim.Plant): string {
     const s = this.ui.s, sp = SPECIES_BY_ID[p.sp], slot = s.slots[this.slot], c = sim.zoneClimate(s, sim.zoneOfSlot(this.slot)), soil = sim.soilOf(slot);
-    if (p.pests > 0) return 'Au secours, des chenilles !';
+    if (p.pests > 0) return 'Une chenille me grignote !';
     if (p.water <= 0) return 'Ma terre est toute sèche…';
     if (p.water < 0.5) return 'J\'ai soif !';
-    if (p.cut === 1) return 'Une petite coupe ?';
     if (c.light > sp.light) return 'Trop de soleil pour moi.';
     if (c.light < sp.light) return 'Il me faudrait plus de lumière.';
     if (c.temp > sp.temp) return 'J\'ai trop chaud ici.';
@@ -144,21 +125,25 @@ export class Care {
     const score = (sp: Species) => (sim.sizeOf(sp) > size ? -9 : 0) + sim.fitOf(sp, c) + (sp.soil === soil ? 0.1 : 0);
     const ids = Object.keys(s.seeds).filter((id) => s.seeds[id] > 0).sort((a, b) => score(SPECIES_BY_ID[b]) - score(SPECIES_BY_ID[a]));
     if (!ids.length) return `<div class="cr-none"><p>Tu n'as plus de graines.</p>${s.packets > 0 ? '<button class="btn gold" data-act="free">Ouvrir un sachet</button>' : `<button class="btn primary" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Un sachet · ${sim.PRICES.packet} 🪙</button>`}</div>`;
-    return ids.slice(0, 40).map((id) => {
+    // D'abord ce qu'on vient de tirer du sachet, puis ce qui se plaira ici. Le reste attend derrière « Tout voir ».
+    const drawn = ids.filter((id) => this.ui.drawn.includes(id)), rest = ids.filter((id) => !drawn.includes(id)), few = [...drawn, ...rest].slice(0, Math.max(5, drawn.length));
+    const list = this.all ? [...drawn, ...rest] : few, more = ids.length - list.length;
+    const why = (sp: Species) => (c.light > sp.light ? 'Trop de soleil' : c.light < sp.light ? 'Trop sombre' : c.temp > sp.temp ? 'Trop chaud' : c.temp < sp.temp ? 'Trop froid' : c.hum > sp.hum ? 'Trop humide' : 'Trop sec');
+    return list.map((id) => {
       const sp = SPECIES_BY_ID[id], big = sim.sizeOf(sp) > size, fit = sim.fitOf(sp, c), fresh = !s.disc[id]?.bloomed;
-      const word = big ? POT_SIZES[sim.sizeOf(sp) - 1].name : fit >= 1 ? 'Parfait ici' : fit >= 0.8 ? 'Bien ici' : 'Mal à l\'aise';
+      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit >= 1 ? 'Parfait ici' : why(sp);
       return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}</small><u>×${s.seeds[id]}</u></button>`;
-    }).join('');
+    }).join('') + (more > 0 ? `<button class="seedcard more"><b>Tout voir</b><small>${more} autre${more > 1 ? 's' : ''}</small></button>` : '');
   }
 
+  /** Toujours les mêmes objets aux mêmes places : ce qui n'a rien à faire s'éteint, mais ne bouge pas. */
+  private look(): Tool { const see = this.toSee(); return { id: 'loupe', key: 'search', label: 'Observer', hot: !!see, off: !see }; }
   private tools(): Tool[] {
-    const s = this.ui.s, p = s.slots[this.slot].plant!;
+    const s = this.ui.s, p = s.slots[this.slot].plant!, auto = sim.dripOn(s, this.slot);
     return [
-      ...(sim.dripOn(s, this.slot) ? [] : [{ id: 'can', key: 'can', label: 'Arroser', hot: p.water < 0.5 }]),
-      ...(p.pests > 0 ? [{ id: 'glove', key: 'glove', label: 'Chasser', hot: true }] : []),
-      ...(p.cut === 1 ? [{ id: 'shears', key: 'scissors', label: 'Tailler', hot: true }] : []),
-      ...(s.fert > 0 ? [{ id: 'fert', key: 'flask', label: 'Engrais', note: `×${s.fert}` }] : []),
-      ...(this.toSee() ? [{ id: 'loupe', key: 'search', label: 'Observer', hot: true }] : []),
+      this.look(),
+      { id: 'can', key: 'can', label: 'Arroser', hot: !auto && p.water < 0.5, off: auto },
+      { id: 'fert', key: 'flask', label: 'Engrais', note: `×${s.fert}`, off: s.fert <= 0 },
       { id: 'soins', key: 'book', label: 'Détails' },
     ];
   }
@@ -168,20 +153,16 @@ export class Care {
     if (!p || p.prog < 0.35) return '';
     return !known(s, p.sp, 'feuille') ? 'feuille' : p.prog >= 1 && !known(s, p.sp, 'fleur') ? 'fleur' : '';
   }
-  /** Où l'on peut porter une fleur : la vendre, la garder, l'exposer, la livrer, la multiplier. */
+  /** Où l'on peut porter une fleur : la vendre, la garder, la livrer. Le reste (vitrine, bouture, croisement) est dans les détails. */
   private targets(): Tool[] {
     const s = this.ui.s, p = s.slots[this.slot].plant;
     if (!p) return [];
-    const sp = SPECIES_BY_ID[p.sp], up = s.market[sp.family].p, seen = sim.collection(s).bloomed;
     return [
-      ...(this.toSee() ? [{ id: 'loupe', key: 'search', label: 'Observer', hot: true }] : []),
-      ...(s.order && sim.orderFits(s, p) ? [{ id: 'deliver', key: 'mail', label: s.order.who, note: `+${fmt(sim.saleValue(s, p) + s.order.coins)}`, hot: true }] : []),
-      { id: 'sell', key: 'coins', label: 'Vendre', note: `${up >= 1.1 ? '▲ ' : up <= 0.9 ? '▼ ' : ''}+${fmt(sim.saleValue(s, p))}` },
+      this.look(),
+      { id: 'sell', key: 'coins', label: 'Vendre', note: `+${fmt(sim.saleValue(s, p))}` },
       { id: 'store', key: 'box', label: 'Réserve', note: `${s.stock.length}/${s.stockCap}`, off: s.stock.length >= s.stockCap },
-      ...(journey.unlocked(s, 'vitrine') ? [{ id: 'show', key: 'museum', label: 'Vitrine', off: !s.showcase.some((h) => !h) }] : []),
-      ...(seen >= 3 ? [{ id: 'cutting', key: 'scissors', label: 'Bouturer' }] : []),
-      ...(seen >= 6 && sim.CROSS_FEE[sp.rarity] ? [{ id: 'cross', key: 'dna', label: 'Croiser', note: `${sim.CROSS_FEE[sp.rarity]}` }] : []),
-      ...(seen >= 1 ? [{ id: 'soins', key: 'book', label: 'Détails' }] : []),
+      ...(journey.unlocked(s, 'orders') ? [{ id: 'deliver', key: 'mail', label: 'Livrer', ...(sim.orderFits(s, p) ? { note: `+${fmt(sim.saleValue(s, p) + s.order!.coins)}`, hot: true } : { off: true }) }] : []),
+      { id: 'soins', key: 'book', label: 'Détails' },
     ];
   }
   private toolTray(list: Tool[]): string {
@@ -196,8 +177,10 @@ export class Care {
     if (!this.mode || this.held || this.flower) return;
     const t = e.target as HTMLElement, { x, y } = this.at(e);
     const seed = t.closest<HTMLElement>('.seedcard'), tool = t.closest<HTMLElement>('.obj');
-    clearTimeout(this.later);
     if (this.lens) return;
+    if (t.closest('.cr-bug')) { this.use('glove'); return; }
+    if (seed?.classList.contains('more')) { this.all = true; this.refresh(); play('page'); return; }
+    if (tool?.classList.contains('off')) { this.idle(tool.dataset.tool!); return; }
     if (seed) { this.grab('seed:' + seed.dataset.seed, seed, x, y); return; }
     if (tool?.dataset.tool === 'loupe') { this.lift(tool, x, y); return; }
     if (tool && this.mode === 'plant') { this.grab(tool.dataset.tool!, tool, x, y); return; }
@@ -208,6 +191,14 @@ export class Care {
     else this.swipe = { x, y };
   }
 
+  /** Un objet éteint dit pourquoi. */
+  private idle(id: string): void {
+    const s = this.ui.s, p = s.slots[this.slot]?.plant;
+    play('tap');
+    if (!p) return;
+    this.ui.toast(id === 'loupe' ? (p.prog < 0.35 ? 'Trop petite pour la loupe : laisse-la sortir ses feuilles.' : p.prog < 1 && !known(s, p.sp, 'fleur') ? 'Sa feuille est notée. Reviens quand elle fleurira.' : 'Tu as déjà tout noté sur elle.')
+      : id === 'can' ? 'Le goutte-à-goutte s\'en occupe.' : id === 'fert' ? 'Plus d\'engrais : composte une graine en trop.' : id === 'store' ? 'La réserve est pleine.' : 'Aucun client n\'attend cette plante.');
+  }
   private grab(id: string, from: HTMLElement, x: number, y: number): void {
     const el = document.createElement('div');
     el.className = 'cr-held' + (id.startsWith('seed:') ? ' seed' : '');
@@ -324,6 +315,7 @@ export class Care {
       $('care').querySelectorAll('.aim').forEach((n) => n.classList.remove('aim'));
       const id = f.target.replace('tap:', '');
       this.ui.scene.uncarry();
+      if (id === 'soins') this.ui.changedAt = Date.now();
       if (id) this.ui.act(id === 'soins' ? 'soins' : id, '');
       else if (!f.on && s.slots[i].plant) { this.ui.scene.pop(i); play('tap'); }
       this.refresh();
@@ -334,8 +326,8 @@ export class Care {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { this.step(dx < 0 ? 1 : -1); return; }
     if (Math.hypot(dx, dy) > 14) return;
     const r = this.ui.scene.slotRect(i);
-    if (Math.abs(x - r.x) > r.unit * 0.8 || y < r.top - r.unit * 0.4) this.ui.close();
-    else { this.ui.scene.pop(i); if (s.slots[i].plant?.pests) this.use('glove'); else play('tap'); }
+    if (Math.abs(x - r.x) > r.unit * 0.8 || y < r.top - r.unit * 0.4) { this.ui.changedAt = Date.now(); this.ui.close(); }
+    else { this.ui.scene.pop(i); play('tap'); }
   }
 
   /** Au pot suivant, dans l'ordre où ils se présentent en tournant sur soi-même. */
@@ -374,15 +366,13 @@ export class Care {
     this.ui.scene.pop(i);
     this.ui.burst(i, 'terre');
     this.ui.open('plant', i);
-    this.follow();
   }
   private use(id: string): void {
     const s = this.ui.s, i = this.slot, p = s.slots[i].plant;
     if (!p) return;
-    if (id === 'soins') { this.ui.act('soins', ''); return; }
+    if (id === 'soins') { this.ui.changedAt = Date.now(); this.ui.act('soins', ''); return; }
     if (id === 'fert' && sim.fertilize(s, i)) { play('good'); this.ui.burst(i, 'or'); }
-    else if (id === 'shears' && sim.prune(s, i)) { play('snip'); this.ui.burst(i, 'feuille'); }
-    else if (id === 'glove' && sim.squash(s, i)) { play('bug'); this.ui.burst(i, 'feuille'); if (p.pests > 0) this.ui.float(i, `Encore ${p.pests} !`); else { this.ui.float(i, 'Propre !'); play('good'); } }
+    else if (id === 'glove' && sim.squash(s, i)) { play('bug'); this.ui.burst(i, 'feuille'); this.ui.float(i, 'Merci !'); play('good'); }
     else return;
     this.ui.scene.pop(i);
     this.ui.buzz(18);
@@ -417,6 +407,11 @@ export class Care {
     const say = this.q('.cr-say');
     say.style.left = Math.min($('app').clientWidth - 182, r.x + r.unit * 0.2) + 'px';
     say.style.top = Math.max(195, r.bottom - r.unit * (0.72 + 0.55 * (p?.prog ?? 0))) + 'px';
+    // La chenille se promène sur le feuillage : un doigt suffit à la faire partir.
+    const bug = this.q('.cr-bug'), crawl = !!p && p.pests > 0 && !this.lens;
+    if (crawl && !bug.classList.contains('on')) bug.replaceChildren(objectPic('bug'));
+    bug.classList.toggle('on', crawl);
+    if (crawl) { bug.style.left = r.x + Math.sin(performance.now() / 1400) * r.unit * 0.16 + 'px'; bug.style.top = r.bottom - r.unit * (0.5 + 0.35 * p.prog) + 'px'; }
     if (h) {
       this.stepLens(dt);
       const over = this.overPlant(h), can = h.id === 'can';

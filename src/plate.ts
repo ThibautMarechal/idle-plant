@@ -110,6 +110,34 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     const lobe = (paint: boolean) => { for (const i of [0, 4, 1, 3, 2]) { const a = (i / (n - 1) - 0.5) * 2.7, l = 1 - Math.abs(a) * 0.23; c.save(); c.translate(0, 0.45); c.rotate(a); c.scale(0.72 * l, 0.72 * l); c.translate(0, -0.8); blade(c, (t) => PROFILE.lance(t) * 1.35 + 0.03, edge); if (paint) { c.fillStyle = base; c.fill(); skin(c, touch); line(c, [0, 0.8, 0, -0.7], pale, 0.045); } else ink(c, null, 0.07); c.restore(); } };
     lobe(false); lobe(true); return;
   }
+  // Le capillaire : de petits éventails au bout de tiges noires, fines comme des cheveux.
+  if (form === 'dentelle' && b.leaf[1] === 'ondule') {
+    line(c, [0, 1.0, 0.04, 0.1, 0, -0.72], INK, 0.03);
+    const fan = (x: number, y: number, a: number, k: number) => spin(c, x, y, a, k, () => {
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-0.62, -0.62);
+      for (let i = 0; i < 4; i++) c.quadraticCurveTo(-0.5 + i * 0.31, -1.02 + Math.abs(i - 1.5) * 0.08, -0.31 + i * 0.31, -0.74 + Math.abs(i - 1) * 0.05);
+      c.closePath(); ink(c, base, 0.05);
+      for (const q of [-0.36, -0.12, 0.12, 0.36]) line(c, [q * 0.25, -0.2, q, -0.7], INK, 0.022);
+    });
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) {
+      const y = 0.62 - i * 0.28, L = 0.62 - i * 0.09;
+      line(c, [0, y, s * L * 0.5, y - 0.05, s * L, y - 0.2], INK, 0.018);
+      fan(s * L * 0.55, y - 0.1, s * 0.35, 0.2); fan(s * L, y - 0.2, s * 0.95, 0.24);
+    }
+    fan(0, -0.7, 0, 0.26);
+    return;
+  }
+  // Le cosmos : une feuille réduite à des fils verts.
+  if (form === 'dentelle' && b.leaf[2] === 'cachees') {
+    line(c, [0, 1.0, 0, -0.85], base, 0.04);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
+      const y = 0.66 - i * 0.26, L = 0.66 - i * 0.07, X = s * L, Y = y - 0.34;
+      line(c, [0, y, X * 0.5, y - 0.08, X, Y], base, 0.035);
+      line(c, [X * 0.45, y - 0.12, X * 0.6, y - 0.34, X * 0.52, y - 0.46], base, 0.028);
+      line(c, [X * 0.6, y - 0.17, X * 0.9, y - 0.12, X * 1.12, y - 0.16], base, 0.028);
+    }
+    return;
+  }
   if (form === 'folioles' || form === 'dentelle') {
     const rows = form === 'folioles' ? (b.leaf[2] === 'fourchues' ? 10 : 3) : 9, few = rows === 3;
     c.save(); if (few) { c.translate(0, 0.14); c.scale(0.86, 0.86); }

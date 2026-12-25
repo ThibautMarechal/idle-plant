@@ -359,7 +359,8 @@ export class Cellar {
     return p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y;
   }
   private bedAt(p: { x: number; y: number }): number {
-    const n = this.state().cave?.beds.length ?? 0;
+    const n = sim.caveBeds(this.state()).length;
+    if (!n) return -1;
     let best = -1, bestD = Infinity;
     for (let i = 0; i < SPOTS.length; i++) {
       const [x, y, z] = SPOTS[i];
@@ -384,7 +385,7 @@ export class Cellar {
     const d = this.down;
     if (!d || !this.active) return;
     const p = this.at(e);
-    const s = this.state(), beds = s.cave?.beds ?? [];
+    const s = this.state(), beds = sim.caveBeds(s);
     const far = Math.hypot(p.x - d.x, p.y - d.y);
     if (far > 14 && this.mode === '') this.mode = 'cut';
     // Un geste qui balaie un bac mûr, c'est la cueillette ; on peut enchaîner plusieurs bacs d'un seul geste.
@@ -450,7 +451,9 @@ export class Cellar {
       sim.mistBed(s, d.bed, dt * 0.45);
       if (Math.random() < dt * 40) this.puff(d.bed);
     }
-    SPOTS.forEach((_, i) => this.dress(i, c.beds[i], i < c.beds.length));
+    const show = sim.caveBeds(s).length > 0;
+    for (const b of this.beds) b.root.visible = show;
+    if (show) SPOTS.forEach((_, i) => this.dress(i, c.beds[i], i < c.beds.length));
     this.beds.forEach((bed, i) => {
       const b = c.beds[i];
       if (b) {

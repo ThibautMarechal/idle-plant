@@ -15,7 +15,7 @@ import { $, esc, fillPics, fmt, pic } from './uikit';
 interface Host { state: () => State; toast: (t: string) => void; buzz: (ms: number) => void; refresh: () => void }
 const big = (id: string, part: string) => `<span class="plate" data-plate="${id}:${part}"></span>`;
 /** Ce que rapporte une découverte, en une ligne. */
-const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : '<span class="chip ok">Vente +5 %</span>'}${l.rank ? `<span class="chip ok">🎓 ${l.rank}</span>` : ''}</div>`;
+const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : '<span class="chip ok">Vente +5 %</span>'}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
 const lesson = (l: Learned) => (l.notion ? `<div class="notion"><b>${esc(l.notion.title)}</b><p>${esc(l.notion.text)}</p></div>` : '');
 
 export class Learn {
@@ -24,10 +24,14 @@ export class Learn {
     const el = $('learn');
     el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-learn]');
-      if (b) this.tap(b.dataset.learn!);
+      // Le doigt qui vient d'ouvrir la fiche ne répond pas à sa place.
+      if (b && (!e.isTrusted || performance.now() - this.shownAt > 450)) this.tap(b.dataset.learn!);
     });
   }
   get active(): boolean { return $('learn').className !== ''; }
+  private shownAt = 0;
+  /** Une première réponse à côté : on regarde mieux, puis on répond encore. */
+  private missed = false;
   private id = '';
   private mark: 'feuille' | 'fleur' = 'feuille';
   private look: know.Look | null = null;
@@ -39,6 +43,8 @@ export class Learn {
     el.className = 'on ' + cls;
     fillPlates(el);
     fillPics(el);
+    this.shownAt = performance.now();
+    this.missed = false;
   }
   close(): void {
     $('learn').className = '';
@@ -60,18 +66,30 @@ export class Learn {
     const [k, a] = act.split(':'), s = this.host.state();
     if (k === 'close') { this.close(); return; }
     if (k === 'opt' && this.look) {
-      const ok = Number(a) === this.look.right, q = this.look, b = BOTANY[this.id];
+      const right = Number(a) === this.look.right, q = this.look, b = BOTANY[this.id], ok = right && !this.missed;
+      if (!right) {
+        // Se tromper ne coûte rien et n'apprend rien : la bonne réponse est sur le dessin, on la cherche.
+        this.missed = true;
+        play('bad'); this.host.buzz(40);
+        const el = $('learn').querySelectorAll<HTMLElement>('.ln-opts .btn')[Number(a)], ask = $('learn').querySelector('.ln-ask')!;
+        el.classList.add('wrong'); el.removeAttribute('data-learn');
+        ask.innerHTML = `<b class="no">Pas tout à fait.</b> ${esc(q.ask)}`;
+        return;
+      }
       this.look = null;
       const l = know.learn(s, this.id, this.mark);
       if (ok) { l.coins += 10; s.coins += 10; }
-      play(ok ? 'good' : 'tap'); this.host.buzz(ok ? 25 : 8);
-      $('learn').querySelectorAll<HTMLElement>('.ln-opts .btn').forEach((el, i) => { el.classList.add(i === q.right ? 'primary' : i === Number(a) ? 'wrong' : 'dim'); el.removeAttribute('data-learn'); });
+      play('good'); this.host.buzz(25);
+      $('learn').querySelectorAll<HTMLElement>('.ln-opts .btn').forEach((el, i) => { el.classList.remove('wrong'); el.classList.add(i === q.right ? 'primary' : 'dim'); el.removeAttribute('data-learn'); });
       const card = $('learn').querySelector('.ln-card')!, out = document.createElement('div');
       out.className = 'ln-out';
-      out.innerHTML = `<p class="ln-why">${ok ? 'Bien vu !' : 'Regarde encore.'} ${esc(q.why === (this.mark === 'feuille' ? b.leafText : b.flowerText) ? '' : q.why)}</p><p class="ln-note">${esc(this.mark === 'feuille' ? b.leafText : b.flowerText)}</p>${lesson(l)}${gain(l)}<button class="btn primary wide" data-learn="close">Noté dans le carnet</button>`;
-      card.append(out);
+      out.innerHTML = `<p class="ln-why">${ok ? 'Bien vu !' : 'Oui, c\'est ça.'} ${esc(q.why === (this.mark === 'feuille' ? b.leafText : b.flowerText) ? '' : q.why)}</p><p class="ln-note">${esc(this.mark === 'feuille' ? b.leafText : b.flowerText)}</p>${lesson(l)}${gain(l)}<button class="btn primary wide" data-learn="close">Noté dans le carnet</button>`;
+      // La réponse prend la place des choix : la fiche ne grandit pas sous le doigt.
+      card.querySelector('.ln-opts')!.replaceWith(out);
+      card.querySelector('.ln-ask')!.innerHTML = `${esc(q.ask)} <b class="yes">${esc(q.options[q.right])}.</b>`;
       fillPlates(out);
       card.classList.add('told');
+      this.shownAt = performance.now();
       this.host.refresh();
       return;
     }

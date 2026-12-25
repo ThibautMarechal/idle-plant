@@ -1,9 +1,9 @@
 /** Le contenu de chaque panneau, un par fonction. `ui` donne l'état et le panneau ouvert. */
 import { MUSHROOMS, SOILS, SOIL_IDS, BASKETS, LANDS, LAND_BIOMES, DAY_LENGTH, GARDEN_EXT, TANKS, GEAR, GEAR_IDS, BIOMES, GARDEN, GARDEN_FIRST, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, LEVEL_WORDS, POT_SIZES, RARITIES, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Species } from './data';
+import { LIVE } from './focus';
+import * as journey from './journey';
 import * as sim from './sim';
-
-
 import { pageHtml } from './learn';
 import { almanacHtml, legacyHtml, marketHtml, quizHtml, settingsHtml, shopHtml, trekHtml } from './panels';
 import type { UI } from './ui';
@@ -71,10 +71,11 @@ export function waterHtml(ui: UI): string {
   if (!s.upgrades.water) {
     const can = s.coins >= sim.PRICES.water;
     return head('💧 Arrosage automatique') + `<div class="sh-body">
-      <p class="sub">Un goutte-à-goutte arrose chaque pot dès qu'il a soif, en puisant dans une cuve d'eau de pluie. La pluie de la nuit la remplit à chaque lever du jour, et tu peux pomper à la main entre-temps.</p>
+      <p class="sub">Un goutte-à-goutte arrose chaque pot dès qu'il a soif, ${LIVE.tank ? 'en puisant dans une cuve d\'eau de pluie. La pluie de la nuit la remplit à chaque lever du jour, et tu peux pomper à la main entre-temps.' : 'de jour comme de nuit. Tu n\'auras plus à y penser.'}</p>
       <button class="btn primary wide" data-act="upgrade" data-arg="water" ${can ? '' : 'disabled'}>Installer · ${fmt(sim.PRICES.water)} 🪙</button>
       ${can ? '' : `<p class="sub center">Il te manque ${fmt(sim.PRICES.water - s.coins)} 🪙.</p>`}</div>`;
   }
+  if (!LIVE.tank) return head('💧 Arrosage automatique') + '<div class="sh-body"><p class="sub">Le goutte-à-goutte est installé : il arrose tous tes pots.</p></div>';
   const left = sim.tankOf(s), cap = sim.tankCap(s), size = s.tankSize ?? 0;
   const plants = s.slots.filter((sl, i) => sl.plant && !s.dry?.[sim.zoneIndexOfSlot(i)]).length;
   // Un pot boit environ une fois toutes les WATER_DURATION secondes le jour, deux fois moins la nuit.
@@ -142,7 +143,7 @@ export function buyPotHtml(ui: UI): string {
     <p class="sub">Un petit pot en terre cuite, tout de suite. Les pots moyens et grands, pour les arbustes et les grandes plantes, se façonnent à l'atelier.</p>
     <button class="btn primary wide" data-act="buypot" ${can ? '' : 'disabled'}>Acheter un petit pot · ${fmt(price)} 🪙</button>
     ${can ? '' : `<p class="sub center">Il te manque ${fmt(price - s.coins)} 🪙.</p>`}
-    <button class="btn wide" data-act="nav" data-arg="atelier">🏺 Aller à l'atelier</button></div>`;
+    ${journey.unlocked(s, 'atelier') ? '<button class="btn wide" data-act="nav" data-arg="atelier">🏺 Aller à l\'atelier</button>' : ''}</div>`;
 }
 
 export function atelierHtml(ui: UI): string {
@@ -160,7 +161,7 @@ export function atelierHtml(ui: UI): string {
   const shelf = s.shelf.map((pd, n) => `<div class="card"><div class="ico">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">Touche un emplacement libre de la serre pour le poser.</div></div><button class="btn small" data-act="paintshelf" data-arg="${n}">🎨 Peindre</button></div>`).join('');
   const next = sim.CLAY_EVERY - s.clayAcc;
   return head('🏺 Atelier de poterie') + `<div class="sh-body">
-    <div class="kv"><span>🧱 Argile</span><b>${s.clay} / ${sim.clayCap(s)}${s.clay < sim.clayCap(s) ? ` · +1 dans ${clock(next)}` : ' · bac plein'}</b></div>
+    <div class="kv"><span>🧱 Argile</span><b>${s.clay}${s.clay > sim.clayCap(s) ? '' : ` / ${sim.clayCap(s)}`}${s.clay < sim.clayCap(s) ? ` · +1 dans ${clock(next)}` : ' · bac plein'}</b></div>
     <h3>Four</h3>${kiln}
     <h3>Tour de potier</h3>${sizes}
     <h3>Étagère (${s.shelf.length}/${sim.SHELF_CAP})</h3>${shelf || '<p class="sub">Aucun pot en attente.</p>'}
@@ -192,10 +193,12 @@ export function plantHtml(ui: UI): string {
   const acts = `<div class="tiles">${tile('soil', '🟫', p ? 'Rempoter' : 'Terre', { hot: !!sp && soil !== sp.soil && p!.prog < 1 })}${tile('paintslot', '🎨', 'Peindre')}${tile('admire', '🔍', 'Admirer')}${sp ? tile('fiche', '📖', 'Sa page', { arg: sp.id }) : tile('stow', '📦', 'Ranger')}</div>`;
   const pot = `<div class="kv"><span>Pot</span><b>${potLabel(slot.pd)}</b></div><div class="kv"><span>Terre</span><b>${SOILS[soil].name}</b></div>`;
   if (!p || !sp) return head('🏺 Ce pot') + `<div class="sh-body">${pot}${acts}</div>`;
-  const vr = sim.stageOf(p.prog) >= 2 ? p.vr : 0;
+  const vr = sim.stageOf(p.prog) >= 2 ? p.vr : 0, ripe = p.prog >= 1, fee = sim.CROSS_FEE[sp.rarity];
+  // Ce qu'on fait plus rarement d'une fleur : la multiplier, la croiser, l'exposer.
+  const more = ripe ? `<h3>Et cette fleur ?</h3><div class="tiles">${tile('cutting', '✂️', 'Bouturer')}${fee && sim.collection(s).bloomed >= 9 ? tile('cross', '🧬', 'Croiser', s.slots.some((_, j) => !sim.crossBlock(s, ui.arg, j)) ? { note: `${fee} 🪙` } : { off: true, note: 'sans partenaire' }) : ''}${journey.unlocked(s, 'vitrine') ? tile('show', '🏛️', 'Exposer', { off: !s.showcase.some((h) => !h) }) : ''}</div>` : '';
   return head(`${EMOJI[sp.id]} ${esc(vname(sp, vr))}`) + `<div class="sh-body">
     <div class="facts"><span class="chip">⭐ ${sim.qualityWord(p.q)}</span><span class="chip">${THIRST[sp.thirst ?? 2]}</span>${sim.harmony(slot) ? '<span class="chip ok">💚 pot accordé</span>' : ''}${sim.inSeason(s, sp) ? '<span class="chip ok">de saison</span>' : ''}${vr ? `<span class="chip var">✨ ${sim.VARIANT_NAMES[vr]} · ${RARITIES[sim.VARIANT_RARITY[vr]].name}</span>` : ''}</div>
-    ${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${pot}${acts}</div>`;
+    ${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${more}${pot}${acts}</div>`;
 }
 
 export function packetsHtml(ui: UI): string {
@@ -230,14 +233,14 @@ export function seasonHtml(ui: UI): string {
   return head(`${season.icon} ${season.name}`) + `<div class="sh-body">
     <p class="sub">${season.text}</p>
     <div class="kv"><span>Heure</span><b>${sim.isNight(s) ? '🌑' : '☀️'} ${Math.floor(sim.hourOf(s))} h · ${sim.isNight(s) ? 'nuit' : 'jour'} ${sim.dayOf(s) + 1}</b></div>
-    <p class="sub">Une journée dure une heure. La nuit, tout ralentit sauf les plantes nocturnes. À l'aube, on repart en expédition.</p>
+    <p class="sub">Une journée dure une heure. La nuit, tout ralentit sauf les plantes nocturnes.</p>
     <div class="kv"><span>Familles de saison</span><b>${fams}</b></div>
     <div class="kv"><span>Bonus</span><b>Croissance +${Math.round((sim.SEASON_SPEED - 1) * 100)} %</b></div>
     <div class="kv"><span>Saison suivante</span><b>${next.icon} ${next.name} dans ${clock(se.left)}</b></div>
-    <h3>Concours de la saison</h3>
+    ${LIVE.contest ? `<h3>Concours de la saison</h3>
     <p class="sub">Fais fleurir les familles de saison avant qu'elle ne se termine.</p>
     <div class="big">${ct.blooms} 🌼</div>
-    ${tiers}</div>`;
+    ${tiers}` : ''}</div>`;
 }
 
 export function trophiesHtml(ui: UI): string {
@@ -269,38 +272,24 @@ export function ficheHtml(ui: UI, sp: Species): string {
   const grow = sp.grow >= DAY_LENGTH ? `${String(Math.round(sp.grow / DAY_LENGTH * 10) / 10).replace('.', ',')} jour${sp.grow >= 2 * DAY_LENGTH ? 's' : ''}` : `${mins} min`;
   const zones = [...ZONES, ...(s.zonesOpen[GARDEN_INDEX] ? [GARDEN] : [])].filter((z) => sim.fitOf(sp, sim.zoneClimate(s, z)) >= 1).map((z) => ui.zname(ZONES.indexOf(z)));
   const wild = (sp.home ? BIOMES.filter((b) => b.id === sp.home) : BIOMES.slice(0, LAND_BIOMES).filter((b) => b.fams.includes(sp.family))).map((b) => `${b.icon} ${b.name}${sp.home ? ` (${LANDS[Math.floor(BIOMES.indexOf(b) / LAND_BIOMES)].name.toLowerCase()})` : ''}`);
-  const season = SEASONS.filter((x) => x.fams.includes(sp.family)).map((x) => `${x.icon} ${x.name}`);
   const growing = s.slots.filter((sl) => sl.plant?.sp === sp.id).length;
   const kv = (k: string, v: string) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   return head(`${EMOJI[sp.id]} ${esc(sp.name)}`) + `<div class="sh-body">
     <div>${rarTag(sp)} <span class="st">${stars(sim.starsOf(d))}</span>${sp.night ? ' <span class="chip">🌑 Nocturne</span>' : ''}</div>
     ${pageHtml(s, sp.id)}
-    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.fact) : '🔒 Fais-la fleurir une première fois pour découvrir son anecdote.'}</div>
+    ${bloomed ? `<div class="fact">${esc(sp.fact)}</div>` : ''}
     <h3>Ce qu'elle aime</h3>${needsChips(sp)}
     <p class="sub">Idéal : ${zones.join(', ') || 'aucun coin parfait pour l\'instant, cherche le moins mauvais ou équipe la serre'}.</p>
-    ${kv('Taille adulte', esc(sp.height))}
-    ${sp.pets ? kv('Chats et chiens', sp.pets === 'ok' ? 'Sans danger' : 'Toxique si mâchouillée') : ''}
-    ${kv('Saison favorite', season.join(' et ') || 'Aucune')}
-    ${kv('Rythme', sp.night ? 'Pousse surtout la nuit' : 'Pousse surtout le jour')}
     ${kv('Terre', SOILS[sp.soil ?? 'universel'].name)}
     ${kv('Arrosage', THIRST_LONG[sp.thirst ?? 2])}
-    ${kv('Pot nécessaire', POT_SIZES[sim.sizeOf(sp) - 1].name + (sim.sizeOf(sp) > 1 ? ' ou plus grand' : ''))}
-    ${kv('Émail préféré', GLAZES[FAMILIES[sp.family].glaze].name)}
-    <div class="fact ${bloomed ? '' : 'lock'}">${bloomed ? esc(sp.tip) : '🔒 Un vrai conseil de culture t\'attend à la première floraison.'}</div>
-    <h3>Où la trouver</h3>
-    ${kv('En expédition', wild.join(', ') || 'Introuvable à l\'état sauvage')}
-    ${kv('En sachet', sp.rarity === 'legendaire' ? 'Rarissime' : `Sachet ${FAMILIES[sp.family].name.toLowerCase()} ou mystère`)}
-    ${kv('Par croisement', sp.rarity === 'commun' ? 'Non' : 'Deux plantes de sa famille, un cran moins rares')}
-    <h3>Culture</h3>
+    ${sim.sizeOf(sp) > 1 ? kv('Pot nécessaire', POT_SIZES[sim.sizeOf(sp) - 1].name + ' ou plus grand') : ''}
     ${kv('Du semis à la fleur', `${grow} dans un coin idéal`)}
-    ${kv('Valeur de base', `${fmt(sp.value)} 🪙`)}
-    ${kv('Cours du jour', `${mult(s.market[sp.family].p)}, soit ${fmt(sp.value * s.market[sp.family].p)} 🪙`)}
-    ${kv('Variantes rares', `jusqu'à ${fmt(sp.value * sim.VARIANT_MULT[6])} 🪙 en cristal`)}
-    <h3>Dans ta collection</h3>
-    ${kv('Variantes obtenues', `${d?.vars.filter(Boolean).length ?? 0} / ${sim.VARIANTS.length}`)}
-    <div class="varrow">${sim.VARIANT_NAMES.map((nm, k) => `<span class="chip${d?.vars[k] ? ' ok' : ' dim'}" style="border-color:${RARITIES[sim.VARIANT_RARITY[k]].color}">${d?.vars[k] ? nm : '?'}</span>`).join('')}</div>
-    ${kv('Meilleure qualité', bloomed ? `${Math.round(d!.bestQ)} % · ${sim.qualityWord(d!.bestQ)}` : 'Pas encore fleurie')}
-    ${kv('Graines en réserve', String(s.seeds[sp.id] ?? 0))}
-    ${kv('En culture', String(growing))}
-    ${kv('Spécimens vendus', fmt(d?.sold ?? 0))}</div>`;
+    ${kv('Taille adulte', esc(sp.height))}
+    ${sp.pets ? kv('Chats et chiens', sp.pets === 'ok' ? 'Sans danger' : 'Toxique si mâchouillée') : ''}
+    ${bloomed ? `<div class="fact">${esc(sp.tip)}</div>` : ''}
+    <h3>Où la trouver</h3>
+    ${kv('Dehors', wild.join(', ') || 'Introuvable à l\'état sauvage')}
+    ${kv('En sachet', sp.rarity === 'legendaire' ? 'Rarissime' : `Sachet ${FAMILIES[sp.family].name.toLowerCase()} ou mystère`)}
+    ${kv('Tu en as', `${s.seeds[sp.id] ?? 0} graine${(s.seeds[sp.id] ?? 0) > 1 ? 's' : ''} · ${growing} en pot`)}
+    ${bloomed ? `<h3>Ses variantes · ${d!.vars.filter(Boolean).length} / ${sim.VARIANTS.length}</h3><div class="varrow">${sim.VARIANT_NAMES.map((nm, k) => `<span class="chip${d?.vars[k] ? ' ok' : ' dim'}" style="border-color:${RARITIES[sim.VARIANT_RARITY[k]].color}">${d?.vars[k] ? nm : '?'}</span>`).join('')}</div>` : ''}</div>`;
 }

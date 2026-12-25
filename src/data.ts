@@ -64,7 +64,7 @@ export const FAMILY_IDS = Object.keys(FAMILIES) as Family[];
 export const RARITIES: Record<Rarity, { name: string; color: string; weight: number }> = {
   commun: { name: 'Commun', color: '#8a9a86', weight: 72 },
   rare: { name: 'Rare', color: '#4a90d9', weight: 22 },
-  exotique: { name: 'Exotique', color: '#b05fd6', weight: 5.5 },
+  exotique: { name: 'Très rare', color: '#b05fd6', weight: 5.5 },
   legendaire: { name: 'Légendaire', color: '#f0a020', weight: 0.5 },
 };
 /** Rang d'une rareté : 0 pour commun, 3 pour légendaire. */

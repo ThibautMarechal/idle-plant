@@ -158,11 +158,12 @@ export function openMail(s: State): { from: Regular; letter: Letter } | null {
 // ---------- découverte progressive ----------
 
 export type Feature = 'packets' | 'market' | 'trek' | 'almanac' | 'atelier' | 'shop' | 'vitrine' | 'jardin' | 'water' | 'cave' | 'zones' | 'season' | 'orders';
-/** Nombre d'espèces fleuries à partir duquel chaque coin de la serre se découvre : jamais plus d'une ou deux nouveautés à la fois. */
-const FROM: Record<Feature, number> = { packets: 0, market: 1, trek: 1, almanac: 2, atelier: 2, zones: 3, shop: 3, vitrine: 4, season: 4, orders: 3, jardin: 6, water: 6, cave: 5 };
+/** Nombre d'espèces fleuries à partir duquel chaque coin de la serre se découvre : une seule nouveauté à la fois, et d'abord ce qui fait connaître les plantes. */
+const FROM: Record<Feature, number> = { packets: 0, almanac: 1, trek: 2, market: 3, zones: 4, cave: 5, orders: 6, shop: 7, atelier: 9, season: 10, vitrine: 12, jardin: 14, water: 16 };
 export function unlocked(s: State, f: Feature): boolean {
   if (sim.collection(s).bloomed >= FROM[f] || s.test) return true;
   // Une ancienne partie garde tout ce qu'elle utilisait déjà.
+  if (s.hints?.['f_' + f]) return true;
   if (f === 'cave') return !!s.cave;
   if (f === 'water') return s.upgrades.water;
   if (f === 'trek') return sim.trekOf(s).done > 0;
