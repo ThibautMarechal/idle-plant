@@ -92,6 +92,7 @@ export class Cellar {
   /** Bac sous le doigt (-1 : aucun), et ce qu'on y fait. */
   held = -1;
   mode: '' | 'mist' | 'cut' = '';
+  covered: () => boolean = () => false;
   onAsk: (i: number) => void = () => {};
   onPick: (i: number) => void = () => {};
   onClear: (i: number) => void = () => {};
@@ -489,6 +490,8 @@ export class Cellar {
       if (p.life <= 0) { this.world.remove(p.m); return false; }
       return true;
     });
+    // La paillasse couvre toute la cave : inutile de la dessiner dessous.
+    if (this.covered()) return;
     if (this.outline) this.outline.render(this.scene, this.camera);
     else this.renderer!.render(this.scene, this.camera);
     this.onChange();

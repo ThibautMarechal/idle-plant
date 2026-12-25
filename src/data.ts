@@ -84,7 +84,7 @@ export const SPECIES: Species[] = [
     fact: 'Elle imite un galet pour échapper aux herbivores du désert.',
     tip: 'Aucun arrosage en hiver : elle vit sur ses réserves.', height: '2 à 4 cm', pets: 'ok' },
   { id: 'basilic', name: 'Basilic', latin: 'Ocimum basilicum', family: 'aromatiques', rarity: 'commun', origin: 'Asie tropicale',
-    light: 3, temp: 3, hum: 2, grow: 100, value: 10, shape: 'bush', leaf: 0x59b947, flower: 0xffffff,
+    light: 3, temp: 3, hum: 1, grow: 100, value: 10, shape: 'bush', leaf: 0x59b947, flower: 0xffffff,
     fact: 'Son nom vient du grec « basilikon », la plante royale.',
     tip: 'Pince les tiges au-dessus d\'une paire de feuilles : il se ramifie au lieu de monter en graines.', height: '30 à 50 cm', pets: 'ok' },
   { id: 'menthe', name: 'Menthe verte', latin: 'Mentha spicata', family: 'aromatiques', rarity: 'commun', origin: 'Europe',
@@ -568,7 +568,7 @@ export const TIER_SLOTS = ZONES.length * SLOTS_PER_ZONE;
 export const TIER_PRICES = [2500, 5000, 9000, 15000];
 export const SLOT_COUNT = TIER_FIRST + TIER_SLOTS;
 
-export const STAGES = ['Graine', 'Pousse', 'Végétatif', 'Boutons', 'Floraison'];
+export const STAGES = ['Germination', 'Pousse', 'Végétatif', 'Boutons', 'Floraison'];
 export const LEVEL_WORDS = {
   light: ['', 'Ombre', 'Mi-ombre', 'Plein soleil'],
   temp: ['', 'Frais', 'Tempéré', 'Chaud'],

@@ -8,8 +8,8 @@ export type PickKind = 'seeds' | 'pull' | 'slice';
 /** Chaque famille se cueille à sa façon : on secoue les fleurs, on arrache ce qui a de grosses racines, on tranche les tiges. */
 export const PICK_OF: Record<Family, PickKind> = {
   fleurs: 'seeds', aromatiques: 'seeds', orchidees: 'seeds',
-  succulentes: 'pull', arbustes: 'pull', tropicales: 'pull',
-  fougeres: 'slice', carnivores: 'slice',
+  carnivores: 'seeds', succulentes: 'pull', tropicales: 'pull', fougeres: 'pull',
+  arbustes: 'slice',
 };
 export const PICK_TEXT: Record<PickKind, { title: string; hint: string }> = {
   seeds: { title: 'Secoue et rattrape', hint: 'Glisse le panier sous les graines qui tombent. Laisse passer les chenilles !' },

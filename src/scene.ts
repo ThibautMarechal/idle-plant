@@ -5,7 +5,7 @@ import { fitOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } fr
 import type { State } from './sim';
 import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { potModel } from './pots';
-import { artStyle, cloudMat, finish } from './styles';
+import { airy, artStyle, cloudMat, finish } from './styles';
 import { box } from './props';
 import { onQuality, quality } from './quality';
 import { inkOutline, setup } from './stage';
@@ -384,7 +384,7 @@ export class Scene3D {
       const key = h ? `${h.sp}|${h.vr}` : '';
       if (key === v.key) return;
       if (v.plant) { v.root.remove(v.plant); drop(v.plant); }
-      v.plant = h ? finish(buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr)) : null;
+      v.plant = h ? airy(finish(buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr)) as THREE.Group) : null;
       if (v.plant) {
         v.plant.position.y = POT_TOP;
         v.root.add(v.plant);
@@ -429,7 +429,7 @@ export class Scene3D {
         key = `${p.sp}|${fine}|${Math.round(health * 5)}|${st >= 2 ? p.vr : 0}`;
         if (key !== v.key) {
           if (v.plant) { v.root.remove(v.plant); drop(v.plant); }
-          v.plant = finish(buildPlant(sp, fine, health, st >= 2 ? p.vr : 0));
+          v.plant = airy(finish(buildPlant(sp, fine, health, st >= 2 ? p.vr : 0)) as THREE.Group);
           v.plant.userData.base = v.plant.scale.x;
           v.root.add(v.plant);
           if (Math.floor(+v.key.split('|')[1]) !== st) v.pop = 1;

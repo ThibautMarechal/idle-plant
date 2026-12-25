@@ -54,7 +54,6 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   zone2: { tip: 'Touche chaque cadenas de la serre pour tout aménager.' },
   order: { tip: 'Touche le visage du client pour savoir ce qu\'il cherche, puis « Livrer » sur la bonne plante.' },
   page1: { sheet: 'almanac', tip: 'Feuille, fleur, graine, milieu, usage : cinq cases à remplir pour une même plante.' },
-  cross: { tip: 'Touche une plante en fleur, puis « Détails » et « Croiser ».' },
   shrub: { sheet: 'atelier', tip: 'Les arbustes demandent un pot moyen ou grand : tourne-en un.' },
 };
 
@@ -186,6 +185,8 @@ export class UI {
     };
     this.stall.onEnd = () => this.stallEnd();
     this.comic = new Comic(() => this.scene.room);
+    // Le doigt qui ferme la planche ne touche pas la serre derrière.
+    this.comic.onClose = () => { this.changedAt = Date.now(); };
     this.comic.onStep = () => play('card');
     // Une nouvelle se referme d'une touche n'importe où, une fois lue.
     $('modal').addEventListener('click', (e) => {
@@ -256,7 +257,7 @@ export class UI {
         return;
       }
       // Un geste vif parti d'un pot est un balayage ; pour prendre le pot, on pose le doigt un instant.
-      if (this.drag < 0 && this.holdAt && Date.now() - this.holdAt.t < 180 && Math.hypot(e.clientX - this.holdAt.x, e.clientY - this.holdAt.y) >= 10) this.holdAt = null;
+      if (this.drag < 0 && this.holdAt && Date.now() - this.holdAt.t < 320 && Math.hypot(e.clientX - this.holdAt.x, e.clientY - this.holdAt.y) >= 10) this.holdAt = null;
       if (this.drag < 0 && !this.holdAt) {
         // Un doigt sur le décor : la vue suit.
         if (!f) return;
@@ -446,7 +447,8 @@ export class UI {
         if (h.act.startsWith('gext')) return this.open('gext', Number(h.act.slice(4)) - 1);
         if (h.act === 'cave') return this.act('cave-go', '');
         if (h.act !== 'door') return this.act('nav', h.act);
-        if (!this.s.zonesOpen[GARDEN_INDEX]) return this.open('zone', GARDEN_INDEX);
+        // Tant que le jardin n'existe pas, la grande porte mène là où l'on s'attend à aller : dehors.
+        if (!this.s.zonesOpen[GARDEN_INDEX]) return journey.unlocked(this.s, 'jardin') ? this.open('zone', GARDEN_INDEX) : this.act('nav', 'trek');
         this.scene.walk(this.scene.spot ? 0 : 1, this.scene.spot ? 315 : 135);
         play('tap');
         this.refresh(true);
@@ -782,13 +784,18 @@ export class UI {
         this.out.go();
         break;
       }
-      case 'stall-go':
+      case 'stall-go': {
         if (!s.stock.length) { this.toast('Ta réserve est vide : range d\'abord des plantes en fleur.'); break; }
+        // Ce que la clairière attend reste à l'abri, sinon l'histoire se vend sans qu'on s'en rende compte.
+        const keep = journey.promised(s).keep, free = s.stock.filter((_, k) => !keep.includes(k));
+        if (!free.length) { this.toast('Ces plantes sont gardées pour la clairière. Fais-en fleurir d\'autres pour l\'étal.'); break; }
         this.close();
+        if (keep.length) this.toast(`${keep.length > 1 ? `${keep.length} plantes restent` : 'Une plante reste'} à l'abri pour la clairière.`);
         $('stall').className = 'on';
-        this.stall.open([...s.stock]);
+        this.stall.open(free);
         this.stallHud();
         break;
+      }
       case 'stall-close':
         this.stall.shut();
         break;
@@ -862,10 +869,13 @@ export class UI {
   }
 
   open(kind: SheetKind, arg = 0): void {
+    const was = this.kind;
     this.kind = kind;
     this.arg = arg;
     this.lastSheet = '';
     const near = isCare(kind);
+    // Une fiche ouverte depuis le carnet se referme sur le carnet.
+    this.fromBook = kind === 'fiche' && was === 'almanac';
     if (near) { this.back = -1; this.care.open(kind, arg); this.care.hide(false); }
     else if (this.care.mode && DETAILS.includes(kind)) { this.back = this.care.slot; this.care.hide(true); }
     else if (this.back < 0 || !DETAILS.includes(kind)) { this.back = -1; this.care.close(); }
@@ -1059,7 +1069,7 @@ export class UI {
         <div class="row tools">${[0, 1, 2].map((b) => `<button class="btn small ${st.brush === b && !st.hand ? 'primary' : ''}" data-act="st-brush" data-arg="${b}"><i class="tip" style="width:${6 + b * 6}px;height:${6 + b * 6}px"></i></button>`).join('')}<button class="btn small ${st.hand ? 'primary' : ''}" data-act="st-hand">🖐 Tourner</button><button class="btn small ${st.spin ? 'primary' : ''}" data-act="st-spin">🌀 Tour</button></div>
         <div class="dots"><span class="lbl">Fond</span>${bases}</div>
         ${fav ? `<p class="sub center">💚 Les ${fav.name.toLowerCase()} poussent plus vite sur un fond ${GLAZES[fav.glaze].name.toLowerCase()}.</p>` : ''}
-        <div class="row"><button class="btn" data-act="st-clear">Tout effacer</button><button class="btn gold" data-act="st-done">✅ Terminer · ${sim.PAINT_PRICE} 🪙</button></div>`;
+        <div class="row"><button class="btn" data-act="st-clear">Tout effacer</button><button class="btn gold" data-act="st-done">✅ Terminer<span class="nb">${sim.PAINT_PRICE} 🪙</span></button></div>`;
     } else if (st.mode === 'view') {
       const slot = s.slots[this.viewSlot];
       const p = slot.plant;
@@ -1070,8 +1080,16 @@ export class UI {
     $('st-tools').innerHTML = html;
   }
 
+  /** L'objectif du moment. Pour une clairière, d'abord les familles qu'il reste à mettre en réserve. */
+  private questText(q: sim.Quest): string {
+    const miss = q.id.startsWith('clear') ? journey.promised(this.s).miss : [];
+    return miss.length ? `Range en réserve pour la clairière : ${miss.map((f) => FAMILIES[f].icon).join(' ')}` : q.text;
+  }
+
+  private fromBook = false;
   close(): void {
     const near = this.back;
+    if (this.fromBook && this.kind === 'fiche') { this.fromBook = false; this.open('almanac'); return; }
     this.kind = 'none';
     $('sheet').classList.remove('on');
     $('backdrop').classList.remove('on');
@@ -1094,7 +1112,7 @@ export class UI {
     if (this.comic?.active) { this.held = text; return; }
     const t = $('toast');
     // Jamais de « ! » seul au début d'une ligne, et le temps de lire les messages longs.
-    t.textContent = text.replace(/ ([!?:;»])/g, '\u00a0$1');
+    t.textContent = text.replace(/ ([!?:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
     t.classList.add('on');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800 + text.length * 28);
@@ -1405,8 +1423,11 @@ export class UI {
     if (id === 'lvl') return this.showLevel(Number(v));
     const vr = Number(v) || 0, sp = SPECIES_BY_ID[id], n = sim.starsOf(this.s.disc[id]);
     const title = vr ? `Variante ${sim.VARIANTS[vr]} !` : born ? 'Nouvelle espèce !' : n === 3 ? 'Spécimen d\'exposition !' : 'Encore plus belle !';
-    this.fete(title, `<div class="hero-plant">${EMOJI[id]}</div><div class="hname">${esc(vname(sp, vr))}<i>${esc(sp.latin)}</i></div><div class="st">${stars(n)}</div>${rarTag(sp)}
-      <p class="paper">${vr ? `${sim.VARIANT_TEXT[vr]} Rareté : ${RARITIES[sim.VARIANT_RARITY[vr]].name.toLowerCase()}.` : esc(sp.fact)}</p>`, 'bloom');
+    this.fete(title, `<div class="hero-plant">${EMOJI[id]}</div><div class="hname">${esc(vname(sp, vr))}<i>${esc(sp.latin)}</i></div><div class="st">${stars(n)}</div>${vr ? rarTag({ ...sp, rarity: sim.VARIANT_RARITY[vr] }) : rarTag(sp)}
+      <p class="paper">${vr ? sim.VARIANT_TEXT[vr] : esc(sp.fact)}</p>`, 'bloom');
+    // Une variante se montre telle qu'elle est dans son pot, pas sous sa couleur ordinaire.
+    const c = vr ? photo(buildPlant(sp, 4, 1, vr), 260) : null;
+    if (c) $('modal').querySelector('.hero-plant')!.replaceChildren(c);
   }
 
   // ---------- rendu ----------
@@ -1514,7 +1535,7 @@ export class UI {
       else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length ? `💐 Étal · ${s.stock.length}` : h.label; }
       const need = HOT_FEATURE[h.act] ?? (h.act.startsWith('gext') ? 'jardin' : null);
       // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
-      const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need));
+      const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek');
       if (need && !journey.unlocked(s, need)) txt = '';
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
@@ -1568,7 +1589,7 @@ export class UI {
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.
     const q = sim.currentQuest(s), done = !!q && q.done(s);
     if (done && !this.busy && !this.celebrate.length) { if (!this.doneAt) { this.doneAt = Date.now(); play('good'); } else if (Date.now() - this.doneAt > 1300) this.claim(); }
-    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(q.text)}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
+    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(this.questText(q))}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
     if (qh !== this.lastQuest && (force || !this.pointerDown)) { $('quest').innerHTML = qh; fillPics($('quest')); this.lastQuest = qh; }
 
     // Panneau
@@ -1576,12 +1597,13 @@ export class UI {
       const html = sheetHtml(this);
       if (html !== this.lastSheet && (force || !this.pointerDown) && document.activeElement?.id !== 'savebox') {
         const body = $('sheet').querySelector('.sh-body');
-        const top = body?.scrollTop ?? 0;
+        const top = body?.scrollTop ?? 0, fold = !!$('sheet').querySelector('.fold[open]');
         $('sheet').innerHTML = html;
         this.lastSheet = html;
         fillPics($('sheet'));
         fillPlates($('sheet'));
         this.heroPic();
+        if (fold) $('sheet').querySelector('.fold')?.setAttribute('open', '');
         const nb = $('sheet').querySelector('.sh-body');
         if (nb) nb.scrollTop = top;
       }

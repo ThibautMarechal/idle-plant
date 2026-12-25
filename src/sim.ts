@@ -755,9 +755,10 @@ export function savePaint(s: State, where: 'slot' | 'shelf', k: number, glaze: n
 export function takeCutting(s: State, i: number, score: number): number {
   const p = s.slots[i].plant;
   if (!p || p.prog < 1) return 0;
-  p.prog = 0.7;
   const n = Math.max(0, Math.min(2, Math.round(score)));
+  // Une coupe ratée ne coûte rien : la plante garde sa fleur, on peut recommencer.
   if (n) {
+    p.prog = 0.7;
     s.seeds[p.sp] = (s.seeds[p.sp] ?? 0) + n;
     s.stats.cuttings++;
   }
@@ -1479,7 +1480,6 @@ export const QUESTS: Quest[] = [
   { id: 'bloom10', text: 'Fais fleurir 10 espèces', reward: 300, done: (s) => collection(s).bloomed >= 10 },
   { id: 'look30', text: 'Note 30 découvertes dans ton carnet', reward: 300, done: (s) => totals(s).marks >= 30 },
   { id: 'bloom20', text: 'Fais fleurir 20 espèces', reward: 600, done: (s) => collection(s).bloomed >= 20 },
-  { id: 'cross', text: 'Croise deux plantes de la même famille', reward: 120, done: (s) => (s.stats.crossed ?? 0) >= 1 },
   { id: 'bloom30', text: 'Fais fleurir 30 espèces', reward: 700, done: (s) => collection(s).bloomed >= 30 },
   { id: 'clear3', text: 'Ravive le jardin d\'Odile, au bout des dunes', reward: 500, done: (s) => !!s.journey?.read.w2 },
   { id: 'page10', text: 'Complète 10 pages de ton carnet', reward: 800, done: (s) => totals(s).full >= 10 },

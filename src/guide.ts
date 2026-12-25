@@ -1,4 +1,6 @@
 /** La main qui montre : quand on hésite, elle désigne dans la serre l'endroit où se joue l'objectif du moment. */
+import { SPECIES_BY_ID } from './data';
+import * as journey from './journey';
 import * as sim from './sim';
 import { THEME } from './themes';
 import type { UI } from './ui';
@@ -48,7 +50,12 @@ export class Guide {
       case 'look': return ripe() ?? slot(s.slots.findIndex((sl) => (sl.plant?.prog ?? 0) >= 0.35));
       case 'store': return ripe();
       case 'wake': return hot('cave');
-      case 'trek1': case 'clear1': case 'clear2': case 'clear3': return hot('trek');
+      case 'trek1': return hot('trek');
+      case 'clear1': case 'clear2': case 'clear3': {
+        // D'abord réunir les plantes, ensuite sortir.
+        const { miss } = journey.promised(s);
+        return miss.length ? slot(s.slots.findIndex((sl) => sl.plant && sl.plant.prog >= 1 && miss.includes(SPECIES_BY_ID[sl.plant.sp].family))) : hot('trek');
+      }
       case 'shrub': return hot('atelier');
       case 'order': return { el: $('alerts').querySelector<HTMLElement>('[data-act=orderinfo]') };
       default: return null;
@@ -66,7 +73,7 @@ export class Guide {
     else if (t && (t.slot !== undefined || t.hot !== undefined)) {
       h.classList.remove('down');
       const sc = this.ui.scene, r = t.slot !== undefined ? sc.slotRect(t.slot) : sc.hotRect(t.hot!);
-      const by = 'bottom' in r ? r.bottom - r.unit * 0.55 : r.y + 10, b = sc.bearing(t);
+      const by = 'bottom' in r ? r.bottom - r.unit * 0.55 : r.y + 30, b = sc.bearing(t);
       if (r.x > 24 && r.x < app.width - 24) { x = r.x; y = by; }
       else { side = b > 0 ? 'right' : 'left'; x = b > 0 ? app.width - 34 : 34; y = app.height * 0.5; }
     }

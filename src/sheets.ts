@@ -1,6 +1,7 @@
 /** Le contenu de chaque panneau, un par fonction. `ui` donne l'état et le panneau ouvert. */
 import { MUSHROOMS, SOILS, SOIL_IDS, BASKETS, LANDS, LAND_BIOMES, DAY_LENGTH, GARDEN_EXT, TANKS, GEAR, GEAR_IDS, BIOMES, GARDEN, GARDEN_FIRST, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, LEVEL_WORDS, POT_SIZES, RARITIES, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Species } from './data';
+import { CUTTABLE } from './botany';
 import { LIVE } from './focus';
 import * as journey from './journey';
 import * as sim from './sim';
@@ -187,18 +188,20 @@ export function soilHtml(ui: UI): string {
     ${rows}</div>`;
 }
 
+const EMPTY = '<h3>Et cette fleur ?</h3><div class="tiles"></div>';
 /** Le détail d'un pot : ce qui va, ce qui ne va pas, et ce qu'on fait plus rarement. */
 export function plantHtml(ui: UI): string {
   const s = ui.s, slot = s.slots[ui.arg], p = slot.plant, soil = sim.soilOf(slot), sp = p ? SPECIES_BY_ID[p.sp] : null;
-  const acts = `<div class="tiles">${tile('soil', '🟫', p ? 'Rempoter' : 'Terre', { hot: !!sp && soil !== sp.soil && p!.prog < 1 })}${tile('paintslot', '🎨', 'Peindre')}${tile('admire', '🔍', 'Admirer')}${sp ? tile('fiche', '📖', 'Sa page', { arg: sp.id }) : tile('stow', '📦', 'Ranger')}</div>`;
+  const acts = `<div class="tiles">${tile('soil', '🟫', p ? 'Rempoter' : 'Terre', { hot: !!sp && soil !== sp.soil && p!.prog < 1 })}${tile('paintslot', '🎨', 'Peindre')}${sp ? tile('fiche', '📖', 'Sa page', { arg: sp.id }) : tile('stow', '📦', 'Ranger')}</div>`;
+  // Le pot et sa terre ne se lisent qu'à vide : avec une plante, son avis suffit.
   const pot = `<div class="kv"><span>Pot</span><b>${potLabel(slot.pd)}</b></div><div class="kv"><span>Terre</span><b>${SOILS[soil].name}</b></div>`;
   if (!p || !sp) return head('🏺 Ce pot') + `<div class="sh-body">${pot}${acts}</div>`;
   const vr = sim.stageOf(p.prog) >= 2 ? p.vr : 0, ripe = p.prog >= 1, fee = sim.CROSS_FEE[sp.rarity];
   // Ce qu'on fait plus rarement d'une fleur : la multiplier, la croiser, l'exposer.
-  const more = ripe ? `<h3>Et cette fleur ?</h3><div class="tiles">${tile('cutting', '✂️', 'Bouturer')}${fee && sim.collection(s).bloomed >= 9 ? tile('cross', '🧬', 'Croiser', s.slots.some((_, j) => !sim.crossBlock(s, ui.arg, j)) ? { note: `${fee} 🪙` } : { off: true, note: 'sans partenaire' }) : ''}${journey.unlocked(s, 'vitrine') ? tile('show', '🏛️', 'Exposer', { off: !s.showcase.some((h) => !h) }) : ''}</div>` : '';
+  const more = ripe ? `<h3>Et cette fleur ?</h3><div class="tiles">${CUTTABLE.has(sp.id) ? tile('cutting', '✂️', 'Bouturer') : ''}${LIVE.cross && fee && sim.collection(s).bloomed >= 9 ? tile('cross', '🧬', 'Croiser', s.slots.some((_, j) => !sim.crossBlock(s, ui.arg, j)) ? { note: `${fee} 🪙` } : { off: true, note: 'sans partenaire' }) : ''}${journey.unlocked(s, 'vitrine') ? tile('show', '🏛️', 'Exposer', { off: !s.showcase.some((h) => !h) }) : ''}</div>` : '';
   return head(`${EMOJI[sp.id]} ${esc(vname(sp, vr))}`) + `<div class="sh-body">
     <div class="facts"><span class="chip">⭐ ${sim.qualityWord(p.q)}</span><span class="chip">${THIRST[sp.thirst ?? 2]}</span>${sim.harmony(slot) ? '<span class="chip ok">💚 pot accordé</span>' : ''}${sim.inSeason(s, sp) ? '<span class="chip ok">de saison</span>' : ''}${vr ? `<span class="chip var">✨ ${sim.VARIANT_NAMES[vr]} · ${RARITIES[sim.VARIANT_RARITY[vr]].name}</span>` : ''}</div>
-    ${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${more}${pot}${acts}</div>`;
+    ${ripe ? '<p class="sub">Elle a fleuri. Pour la prochaine :</p>' : ''}${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${more === EMPTY ? '' : more}${acts}</div>`;
 }
 
 export function packetsHtml(ui: UI): string {
@@ -279,7 +282,8 @@ export function ficheHtml(ui: UI, sp: Species): string {
     ${pageHtml(s, sp.id)}
     ${bloomed ? `<div class="fact">${esc(sp.fact)}</div>` : ''}
     <h3>Ce qu'elle aime</h3>${needsChips(sp)}
-    <p class="sub">Idéal : ${zones.join(', ') || 'aucun coin parfait pour l\'instant, cherche le moins mauvais ou équipe la serre'}.</p>
+    <details class="fold"><summary>La cultiver et la trouver</summary>
+    <p class="sub">${zones.length ? `Idéal : ${zones.join(', ')}.` : 'Aucun coin parfait pour l\'instant : choisis le moins mauvais ou équipe la serre.'}</p>
     ${kv('Terre', SOILS[sp.soil ?? 'universel'].name)}
     ${kv('Arrosage', THIRST_LONG[sp.thirst ?? 2])}
     ${sim.sizeOf(sp) > 1 ? kv('Pot nécessaire', POT_SIZES[sim.sizeOf(sp) - 1].name + ' ou plus grand') : ''}
@@ -291,5 +295,5 @@ export function ficheHtml(ui: UI, sp: Species): string {
     ${kv('Dehors', wild.join(', ') || 'Introuvable à l\'état sauvage')}
     ${kv('En sachet', sp.rarity === 'legendaire' ? 'Rarissime' : `Sachet ${FAMILIES[sp.family].name.toLowerCase()} ou mystère`)}
     ${kv('Tu en as', `${s.seeds[sp.id] ?? 0} graine${(s.seeds[sp.id] ?? 0) > 1 ? 's' : ''} · ${growing} en pot`)}
-    ${bloomed ? `<h3>Ses variantes · ${d!.vars.filter(Boolean).length} / ${sim.VARIANTS.length}</h3><div class="varrow">${sim.VARIANT_NAMES.map((nm, k) => `<span class="chip${d?.vars[k] ? ' ok' : ' dim'}" style="border-color:${RARITIES[sim.VARIANT_RARITY[k]].color}">${d?.vars[k] ? nm : '?'}</span>`).join('')}</div>` : ''}</div>`;
+    ${bloomed ? `<h3>Ses variantes · ${d!.vars.filter(Boolean).length} / ${sim.VARIANTS.length}</h3><div class="varrow">${sim.VARIANT_NAMES.map((nm, k) => `<span class="chip${d?.vars[k] ? ' ok' : ' dim'}" style="border-color:${RARITIES[sim.VARIANT_RARITY[k]].color}">${d?.vars[k] ? nm : '?'}</span>`).join('')}</div>` : ''}</details></div>`;
 }

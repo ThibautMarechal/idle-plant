@@ -306,6 +306,7 @@ export class Comic {
   private page: Page | null = null;
   private done: () => void = () => {};
   private at = 0;
+  onClose: () => void = () => {};
   onStep: (last: boolean) => void = () => {};
 
   constructor(private room: () => THREE.Scene) {
@@ -350,6 +351,7 @@ export class Comic {
   private close(): void {
     this.active = false;
     this.page = null;
+    this.onClose();
     $('comic').className = '';
     $('comic').innerHTML = '';
     const d = this.done;

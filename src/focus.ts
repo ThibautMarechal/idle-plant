@@ -15,6 +15,8 @@ export const LIVE = {
   prune: false,
   /** Bacs de champignons de la cave. */
   mushrooms: false,
+  /** Croiser deux espèces d'une même famille : la nature ne le permet presque jamais, le jeu ne l'enseigne plus. */
+  cross: false,
   /** Question du jour. */
   quiz: false,
 };

@@ -1,5 +1,6 @@
 /** Les règles de l'histoire : clairières à raviver, pages du carnet, habitués, brume de saison. Aucune image ici. */
 import { BIOMES, LAND_BIOMES, SPECIES_BY_ID } from './data';
+import type { Family } from './data';
 import * as sim from './sim';
 import type { Harvest, State } from './sim';
 import { CLEARINGS, PAGES, REGULARS, REGULAR_IDS } from './story';
@@ -66,6 +67,20 @@ export function replant(s: State, b: number, k: number): Harvest | null {
   beds[k] = h;
   sim.gainXp(s, 10);
   return h;
+}
+/** Ce que la prochaine clairière ouverte prend dans la réserve (places dans `stock`), et les familles qui manquent encore. */
+export function promised(s: State): { keep: number[]; miss: Family[] } {
+  const b = asleep(s, sim.landOf(s)), keep: number[] = [], miss: Family[] = [];
+  if (b < 0) return { keep, miss };
+  const beds = bedsOf(s, b);
+  CLEARINGS[b].want.forEach((w, k) => {
+    if (beds[k]) return;
+    // La moins chère qui convient, comme au moment de planter.
+    const fits = s.stock.map((h, n) => n).filter((n) => { const sp = SPECIES_BY_ID[s.stock[n].sp]; return !keep.includes(n) && sp.family === w.family && (!w.rare || sp.rarity !== 'commun'); });
+    const i = fits.length ? fits.reduce((a, z) => (sim.saleValue(s, s.stock[z]) < sim.saleValue(s, s.stock[a]) ? z : a)) : -1;
+    if (i >= 0) keep.push(i); else miss.push(w.family);
+  });
+  return { keep, miss };
 }
 export interface Wake { coins: number; seed: string; opened: number; page: boolean }
 /**

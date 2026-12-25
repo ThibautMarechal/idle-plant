@@ -44,6 +44,7 @@ export class CaveUI {
     c.state = () => host.state();
     c.onChange = () => this.hud();
     this.lab = new SeedLab({ state: () => host.state(), buzz: (ms) => host.buzz(ms), tell: host.tell, read: host.read, changed: () => { this.cellar.repaint(); host.bumpCoins(); } });
+    c.covered = () => this.lab.active;
     c.onCabinet = () => { play('page'); this.lab.drawers(); };
     c.onAsk = (i) => { this.picking = i; this.panel(); };
     c.onPick = (i) => {

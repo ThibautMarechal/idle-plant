@@ -12,7 +12,8 @@ import { cloud, lantern } from './props';
 import { grad, Sculpt } from './sculpt';
 
 /** Un objet du monde : sa place sur la carte, et le groupe qu'on enroule sur la planète. */
-interface Thing { x: number; z: number; obj: THREE.Object3D; spin: number }
+/** `tall` : un arbre, qui s'efface quand il passe devant le personnage (`low`, 0..1). */
+interface Thing { x: number; z: number; obj: THREE.Object3D; spin: number; tall?: boolean; low?: number }
 interface Find {
   id: string;
   tier: number;
@@ -221,7 +222,7 @@ export class Planet {
   private wokenRing = -1;
   private seat: (list: { id: string; hidden: boolean; tier: number; ring: number }[]) => void = () => {};
   private raise: () => void = () => {};
-  onEvent: (kind: 'dig' | 'pick' | 'perfect' | 'miss' | 'reveal' | 'slow' | 'dusk' | 'clay' | 'coins' | 'wall' | 'region', id?: string) => void = () => {};
+  onEvent: (kind: 'dig' | 'goto' | 'pick' | 'perfect' | 'miss' | 'reveal' | 'slow' | 'dusk' | 'clay' | 'coins' | 'wall' | 'region', id?: string) => void = () => {};
   /** La plante à portée vient d'être touchée : à l'interface de lancer le jeu de cueillette. */
   onPick: (id: string) => void = () => {};
   onEnd: () => void = () => {};
@@ -268,6 +269,8 @@ export class Planet {
   private step = 0;
   private gait = 0;
   private wallAt = 0;
+  /** Ce qu'on a touché de loin : on y marche tout seul. */
+  private goto: { x: number; z: number; plant: number; since: number; dist: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.scene.add(this.world);
@@ -295,6 +298,7 @@ export class Planet {
     this.bonus = [];
     this.left = setup.time;
     this.near = -1;
+    this.goto = null;
     this.biome = 0;
     this.picking = false;
     this.stick = null;
@@ -519,12 +523,13 @@ export class Planet {
         }
       }
     };
+    const high = () => { this.things[this.things.length - 1].tall = true; };
     const solid = (x: number, z: number, r: number) => this.solids.push({ x, z, r });
     const slow = (x: number, z: number, r: number) => this.slows.push({ x, z, r });
     const flat = (m: THREE.Mesh) => { m.userData.flat = true; m.castShadow = false; return m; };
     const tuft = (x: number, z: number, _c: number, s = 1) => { const g = put('herbe', Math.floor(rnd() * 4), x, z, s * 1.1); g.castShadow = false; this.sway.push(g); };
     const rock = (x: number, z: number, _c: number, s = 0.3 + rnd() * 0.45) => { put('rocher', Math.floor(rnd() * 4), x, z, s * 2); solid(x, z, s + 0.15); };
-    const pine = (x: number, z: number, k: number, h = 1.7 + rnd() * 1.1) => { put('sapin', k, x, z, h * 0.72); solid(x, z, 0.2 + h * 0.1); };
+    const pine = (x: number, z: number, k: number, h = 1.7 + rnd() * 1.1) => { put('sapin', k, x, z, h * 0.72); high(); solid(x, z, 0.2 + h * 0.1); };
     const pond = (x: number, z: number, s: number) => {
       s = Math.round(s * 10) / 10;
       const water = new THREE.Mesh(cap(s, 0.06), WATER);
@@ -534,10 +539,10 @@ export class Planet {
       slow(x, z, s);
     };
     const bush = (x: number, z: number, _a: number, _b: number, s = 0.45 + rnd() * 0.3) => { put('buisson', Math.floor(rnd() * 4), x, z, s * 1.7); solid(x, z, s * 0.9); };
-    const palm = (x: number, z: number) => { const h = 0.95 + rnd() * 0.5; put('palmier', Math.floor(rnd() * 4), x, z, h); solid(x, z, 0.3); };
+    const palm = (x: number, z: number) => { const h = 0.95 + rnd() * 0.5; put('palmier', Math.floor(rnd() * 4), x, z, h); high(); solid(x, z, 0.3); };
     const [F, M, D] = RINGS;
     /** Un arbre à tête ronde : feuillu de la jungle, arbre du marais. */
-    const broad = (x: number, z: number, k: number, h = 1.5 + rnd() * 0.9) => { put('feuillu', k, x, z, h * 0.62); solid(x, z, 0.3 + h * 0.06); };
+    const broad = (x: number, z: number, k: number, h = 1.5 + rnd() * 0.9) => { put('feuillu', k, x, z, h * 0.62); high(); solid(x, z, 0.3 + h * 0.06); };
     /** Une aiguille de glace, pour les cimes. */
     const ice = (x: number, z: number) => { put('glace', Math.floor(rnd() * 4), x, z, 0.6 + rnd() * 0.7); solid(x, z, 0.4); };
     // Les arbres du continent : sapins chez soi et dans le nord, feuillus et palmiers dans l'archipel.
@@ -923,10 +928,28 @@ export class Planet {
     if (hadStick) this.onChange();
     if (!d || !this.active || this.ended || d.rub || this.picking) return;
     const p = this.at(e);
+    this.goto = null;
     // Une touche brève sur la plante à portée : la cueillette commence.
     if (Math.hypot(p.x - d.sx, p.y - d.sy) > 12 || performance.now() - d.t > 400) return;
     const f = this.finds[this.near];
-    if (!f || f.cover || !this.onPlant(p)) return;
+    // Une plante qu'on voit mais qui n'est pas à portée : on y va.
+    if (!this.onPlant(p)) { this.aim(p); return; }
+    this.take(f);
+  }
+  /** Le personnage marche vers la plante ou la butte qu'on vient de toucher. */
+  private aim(p: { x: number; y: number }): void {
+    let best = 62;
+    const see = (t: Thing, h: number, plant: number) => {
+      if (!t.obj.visible) return;
+      const s = this.screen(t.obj.position.clone().multiplyScalar(1 + h / R)), d = Math.hypot(s.x - p.x, s.y - p.y);
+      if (s.ok && d < best) { best = d; this.goto = { x: t.x, z: t.z, plant, since: 0, dist: Infinity }; }
+    };
+    this.finds.forEach((f, i) => { if (!f.taken) see(f.thing, 0.6, i); });
+    for (const k of this.pickups) if (!k.got) see(k.thing, 0.3, -1);
+    if (this.goto) this.onEvent('goto');
+  }
+  private take(f: Find | undefined): void {
+    if (!f || f.cover) return;
     if (this.full) { this.onChange(); return; }
     this.picking = true;
     this.fx = f.thing.x - this.px; this.fz = f.thing.z - this.pz;
@@ -961,6 +984,19 @@ export class Planet {
     setTimeout(() => this.onEnd(), this.lost ? 1400 : 300);
   }
 
+  /** Un pas vers le but. Arrivé, on s'occupe de la plante ; coincé, on renonce. */
+  private towards(g: NonNullable<Planet['goto']>, dt: number): { x: number; z: number } {
+    const dx = g.x - this.px, dz = g.z - this.pz, d = Math.hypot(dx, dz);
+    g.since = d < g.dist - 0.02 ? 0 : g.since + dt;
+    g.dist = Math.min(g.dist, d);
+    if (d < REACH * 0.62 || g.since > 0.9) {
+      this.goto = null;
+      if (d < REACH && g.plant >= 0 && !this.finds[g.plant].taken) { this.near = g.plant; this.onChange(); this.take(this.finds[g.plant]); }
+      return { x: 0, z: 0 };
+    }
+    return { x: dx / d, z: dz / d };
+  }
+
   // ---------- image ----------
 
   private frame = (now: number): void => {
@@ -980,7 +1016,7 @@ export class Planet {
         if (!this.atCamp) {
           // Surpris par la nuit : on rentre à tâtons en semant la moitié du panier.
           this.lost = true;
-          this.basket = this.basket.slice(0, Math.floor(this.basket.length / 2));
+          this.basket = this.basket.slice(0, Math.ceil(this.basket.length / 2));
           this.onChange();
         }
         this.finish();
@@ -989,8 +1025,10 @@ export class Planet {
 
     // Marche : le personnage va là où pousse le pouce, et la planète roule sous lui.
     let moving = false;
-    if (this.stick && !this.picking && !this.ended && this.waking <= 0) {
-      const sx = this.stick.dx / 70, sz = this.stick.dy / 70, len = Math.hypot(sx, sz);
+    if (this.stick && Math.hypot(this.stick.dx, this.stick.dy) > 12 || this.bed) this.goto = null;
+    if ((this.stick || this.goto) && !this.picking && !this.ended && this.waking <= 0) {
+      const way = this.goto ? this.towards(this.goto, dt) : this.stick ? { x: this.stick.dx / 70, z: this.stick.dy / 70 } : { x: 0, z: 0 };
+      const sx = way.x, sz = way.z, len = Math.hypot(sx, sz);
       if (len > 0.12) {
         moving = true;
         const slowed = this.slows.some((o) => Math.hypot(o.x - this.px, o.z - this.pz) < o.r);
@@ -1022,6 +1060,13 @@ export class Planet {
     this.gait += ((moving ? 1 : 0) - this.gait) * Math.min(1, dt * 9);
     stride(this.hero.userData.body, this.step * 2.6, this.gait, t);
     if (moving || this.zoom > 16) { this.paint(); for (const th of this.things) this.wrap(th); }
+    // Un arbre qui passe entre l'œil et le personnage se fait tout petit : on ne se perd jamais de vue.
+    for (const th of this.things) {
+      if (!th.tall || !th.obj.visible) continue;
+      const dx = Math.abs(th.x - this.px), dz = th.z - this.pz, low = this.zoom < 20 && dz > 0.15 && dz < 6.5 && dx < 1.5 + dz * 0.12;
+      th.low = (th.low ?? 0) + ((low ? 1 : 0) - (th.low ?? 0)) * Math.min(1, dt * 9);
+      th.obj.scale.setScalar(1 - 0.72 * th.low);
+    }
 
     // La caméra : de très haut au départ (on voit toute la planète), puis elle plonge derrière le personnage.
     this.intro = Math.max(0, this.intro - dt);

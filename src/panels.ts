@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.4';
+export const VERSION = '3.5';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -46,7 +46,7 @@ function herbHtml(ui: UI, quiz: boolean): string {
     if (!d?.seen) return `<div class="sp locked"><span class="e">❔</span>${sp.home ? BIOMES.find((b) => b.id === sp.home)!.name : 'À découvrir'}</div>`;
     return `<button class="sp" data-act="fiche" data-arg="${sp.id}" style="--rar:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[sp.id]}</span>${esc(sp.name)}${d.bloomed ? `<span class="st">${stars(sim.starsOf(d))}</span><span class="pips">${MARKS.map((_, k) => `<i class="${k < marks(s, sp.id) ? 'on' : ''}"></i>`).join('')}</span>` : '<span class="chip">à faire fleurir</span>'}</button>`;
   };
-  return `<div class="album"><b>${col.bloomed}<small> / ${SPECIES.length}</small></b><span><b class="rk">${rk.name}</b>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''} découvertes<br>${totals(s).full} page${totals(s).full > 1 ? 's' : ''} complète${totals(s).full > 1 ? 's' : ''}</span>${quiz ? '<button class="btn gold small" data-act="nav" data-arg="quiz">Question du jour</button>' : ''}</div>
+  return `<div class="album"><b>${col.bloomed}<small> / ${SPECIES.length} plantes</small></b><span><b class="rk">${rk.name}</b>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''} découvertes<br>${totals(s).full} page${totals(s).full > 1 ? 's' : ''} complète${totals(s).full > 1 ? 's' : ''}</span>${quiz ? '<button class="btn gold small" data-act="nav" data-arg="quiz">Question du jour</button>' : ''}</div>
     <div class="fams">${FAMILY_IDS.map((f) => { const [a, b] = count(f); return `<button class="fam ${f === fam ? 'on' : ''}" data-act="tab" data-arg="famille:${f}"><span>${FAMILIES[f].icon}</span><small>${a}/${b}</small></button>`; }).join('')}</div>
     <h3>${FAMILIES[fam].name}</h3><div class="grid">${list.map(cell).join('')}</div>
     <div class="tiles">${LIVE.levels ? tile('nav', '🎓', 'Trophées', { arg: 'trophies' }) : ''}${tile('nav', '⚙️', 'Réglages', { arg: 'reglages' })}</div>`;
@@ -131,9 +131,9 @@ export function marketHtml(ui: UI): string {
   const s = ui.s, best = [...FAMILY_IDS].sort((a, b) => s.market[b].p - s.market[a].p)[0];
   const t = tabs(ui, 'marche', [['vendre', `Réserve ${s.stock.length}/${s.stockCap}`], ...(LIVE.market ? [['cours', 'Cours et nouvelles'] as [string, string]] : [])]);
   if (t.on === 'vendre') {
-    const stock = s.stock.map((h, k) => {
+    const { keep } = journey.promised(s), stock = s.stock.map((h, k) => {
       const sp = SPECIES_BY_ID[h.sp], p = s.market[sp.family].p, tr = trend(s.market[sp.family].hist);
-      return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
+      return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${keep.includes(k) ? ' · <b>gardée pour la clairière</b>' : ''}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 && !keep.includes(k) ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
     }).join('');
     return head(LIVE.market ? '📈 Marché' : '💐 L\'étal') + `<div class="sh-body">${LIVE.market ? t.bar : ''}
       <button class="btn gold big" data-act="stall-go" ${s.stock.length ? '' : 'disabled'}>💐 Ouvrir l'étal</button>

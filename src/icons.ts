@@ -222,7 +222,7 @@ function portraits(snap: Snap): void {
     box.setFromObject(g);
     box.getCenter(mid);
     box.getSize(dim);
-    const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * (key[0] === 'o' ? 1.27 : 1.12);
+    const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * (key[0] === 'o' ? 1.27 : dim.x > dim.y ? 1.24 : 1.12);
     const d = r / Math.tan((cam.fov * Math.PI) / 360);
     cam.position.set(mid.x + d * 0.35, mid.y + d * 0.32, mid.z + d * 0.88);
     cam.lookAt(mid);

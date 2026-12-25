@@ -59,7 +59,7 @@ export function setPrint(dots: number, cell = PRINT.uCell.value): void {
   PRINT.uCell.value = cell;
 }
 /** Ombres imprimées : une trame de points, comme sur le papier, là où la lumière directe n'arrive pas. */
-function printed(m: THREE.Material): THREE.Material {
+function printed(m: THREE.Material, glow = 0): THREE.Material {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDots = PRINT.uDots;
     sh.uniforms.uCell = PRINT.uCell;
@@ -71,9 +71,10 @@ function printed(m: THREE.Material): THREE.Material {
         float dotR = length(fract(cell) - 0.5);
         float shadeAmt = 1.0 - smoothstep(0.02, 0.3, direct);
         outgoingLight *= 1.0 - uDots * shadeAmt * (1.0 - smoothstep(0.26, 0.36, dotR));
+        ${glow ? `outgoingLight += diffuseColor.rgb * ${glow.toFixed(2)};` : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'bd';
+  m.customProgramCacheKey = () => 'bd' + glow;
   return m;
 }
 function toon(params: THREE.MeshToonMaterialParameters, faceted: boolean): THREE.Material {
@@ -109,6 +110,26 @@ export function paintMat(): THREE.Material {
     paint.userData.outlineParameters = { thickness: FINE };
   }
   return paint;
+}
+
+const leafy = new Map<THREE.Material, THREE.Material>();
+/**
+ * Plante vue de loin, dans la serre : un trait plus fin et vert sombre, et des feuilles qui laissent passer la lumière.
+ * Sans cela l'encre et les ombres couvrent les petites feuilles, et tout vire au brun.
+ */
+export function airy(root: THREE.Group): THREE.Group {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh, m = mesh.material as THREE.Material | undefined;
+    if (!mesh.isMesh || !m || !(m as THREE.MeshToonMaterial).isMeshToonMaterial) return;
+    let twin = leafy.get(m);
+    if (!twin) {
+      twin = printed(m.clone(), 0.3);
+      twin.userData = { ...m.userData, outlineParameters: { thickness: 0.0026, color: [0.07, 0.15, 0.1] } };
+      leafy.set(m, twin); leafy.set(twin, twin);
+    }
+    mesh.material = twin;
+  });
+  return root;
 }
 
 const vertexed: Partial<Record<'flat' | 'soft', THREE.Material>> = {};

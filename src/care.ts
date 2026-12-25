@@ -116,7 +116,7 @@ export class Care {
     if (c.temp < sp.temp) return 'J\'ai un peu froid ici.';
     if (c.hum > sp.hum) return 'L\'air est trop humide.';
     if (c.hum < sp.hum) return 'L\'air est trop sec.';
-    if (sp.soil && sp.soil !== soil) return `Je préfère ${theSoil(sp.soil)}.`;
+    if (sp.soil && sp.soil !== soil) return `Bien placée ! Il ne me manque que ${theSoil(sp.soil)}.`;
     return 'Je me plais bien ici !';
   }
 
@@ -124,14 +124,14 @@ export class Care {
     const s = this.ui.s, c = sim.zoneClimate(s, sim.zoneOfSlot(this.slot)), size = sim.potSize(s.slots[this.slot]), soil = sim.soilOf(s.slots[this.slot]);
     const score = (sp: Species) => (sim.sizeOf(sp) > size ? -9 : 0) + sim.fitOf(sp, c) + (sp.soil === soil ? 0.1 : 0);
     const ids = Object.keys(s.seeds).filter((id) => s.seeds[id] > 0).sort((a, b) => score(SPECIES_BY_ID[b]) - score(SPECIES_BY_ID[a]));
-    if (!ids.length) return `<div class="cr-none"><p>Tu n'as plus de graines.</p>${s.packets > 0 ? '<button class="btn gold" data-act="free">Ouvrir un sachet</button>' : `<button class="btn primary" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Un sachet · ${sim.PRICES.packet} 🪙</button>`}</div>`;
+    if (!ids.length) return `<div class="cr-none"><p>${s.stats.opened ? 'Tu n\'as plus de graines.' : 'Ouvre un sachet pour commencer.'}</p>${s.packets > 0 ? '<button class="btn gold" data-act="free">Ouvrir un sachet</button>' : `<button class="btn primary" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Un sachet · ${sim.PRICES.packet} 🪙</button>`}</div>`;
     // D'abord ce qu'on vient de tirer du sachet, puis ce qui se plaira ici. Le reste attend derrière « Tout voir ».
     const drawn = ids.filter((id) => this.ui.drawn.includes(id)), rest = ids.filter((id) => !drawn.includes(id)), few = [...drawn, ...rest].slice(0, Math.max(5, drawn.length));
     const list = this.all ? [...drawn, ...rest] : few, more = ids.length - list.length;
     const why = (sp: Species) => (c.light > sp.light ? 'Trop de soleil' : c.light < sp.light ? 'Trop sombre' : c.temp > sp.temp ? 'Trop chaud' : c.temp < sp.temp ? 'Trop froid' : c.hum > sp.hum ? 'Trop humide' : 'Trop sec');
     return list.map((id) => {
       const sp = SPECIES_BY_ID[id], big = sim.sizeOf(sp) > size, fit = sim.fitOf(sp, c), fresh = !s.disc[id]?.bloomed;
-      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit >= 1 ? 'Parfait ici' : why(sp);
+      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit < 1 ? why(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
       return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}</small><u>×${s.seeds[id]}</u></button>`;
     }).join('') + (more > 0 ? `<button class="seedcard more"><b>Tout voir</b><small>${more} autre${more > 1 ? 's' : ''}</small></button>` : '');
   }

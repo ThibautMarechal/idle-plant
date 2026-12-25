@@ -3,7 +3,7 @@
  * la feuille et la fleur à la loupe, la graine à la cave, le milieu en expédition, l'usage au contact des clients.
  * Savoir rapporte : on vend mieux ce qu'on connaît, et l'on comprend les clients qui décrivent sans nommer.
  */
-import { BOTANY } from './botany';
+import { BOTANY, square } from './botany';
 import type { Botany } from './botany';
 import { rarityRank, SPECIES, SPECIES_BY_ID } from './data';
 import type { Species } from './data';
@@ -43,7 +43,7 @@ export function rank(s: State): { name: string; next?: { at: number; name: strin
 
 export interface Learned { fresh: boolean; coins: number; full: boolean; seeds: number; rank?: string; prize?: number; notion?: Notion }
 /** Note une découverte. Une page complète rend deux graines de l'espèce. */
-export function learn(s: State, id: string, m: Mark): Learned {
+export function learn(s: State, id: string, m: Mark, about: string[] = []): Learned {
   const before = rank(s).name, had = known(s, id, m), k = (s.know ??= {});
   if (had) return { fresh: false, coins: 0, full: false, seeds: 0 };
   k[id] = (k[id] ?? 0) | BIT[m];
@@ -53,15 +53,21 @@ export function learn(s: State, id: string, m: Mark): Learned {
   const prize = after === before ? 0 : 100 * RANKS.findIndex((r) => r.name === after);
   if (prize) { s.coins += prize; s.packets++; }
   if (full) s.seeds[id] = (s.seeds[id] ?? 0) + 2;
-  const notion = notionsOf(id, m).find((n) => !s.notions?.includes(n.id));
+  // La leçon parle de ce qu'on vient de regarder. Celles qui ont leur propre question attendent qu'on la pose.
+  const left = fresh(s, id, m), notion = left.find((n) => about.includes(n.id)) ?? left.find((n) => !ASKED.has(n.id));
   if (notion) (s.notions ??= []).push(notion.id);
   return { fresh: true, coins, full, seeds: full ? 2 : 0, rank: after === before ? undefined : after, prize, notion };
 }
+
+/** Les leçons que cette plante peut encore donner. */
+export const fresh = (s: State, id: string, m: Mark): Notion[] => notionsOf(id, m).filter((n) => !s.notions?.includes(n.id));
 
 // ---------- les mots de la botanique ----------
 
 export interface Notion { id: string; title: string; text: string; of: Mark; on: (b: Botany, sp: Species) => boolean }
 /** Ce qu'une plante apprend sur toutes les autres. On les retrouve dans l'onglet Leçons du carnet. */
+/** Le bec vert de l'oiseau de paradis et les bractées du calathéa ne passent pas pour des pétales. */
+const falsePetals = (b: Botany, sp: Species) => b.flower[0] === 'bractees' && sp.id !== 'strelitzia' && sp.id !== 'calathea';
 export const NOTIONS: Notion[] = [
   { id: 'pelte', of: 'feuille', title: 'La feuille peltée', text: 'Presque toutes les feuilles tiennent à leur tige par le bord. Chez quelques-unes, la tige se plante au milieu, comme un manche de parapluie.', on: (b) => b.leaf[0] === 'pelte' },
   { id: 'piege', of: 'feuille', title: 'Des feuilles qui chassent', text: 'Les plantes carnivores vivent dans des sols presque sans azote. Elles le prennent aux insectes. Leurs pièges sont toujours des feuilles transformées.', on: (b) => ['urne', 'machoire', 'glu', 'outre'].includes(b.leaf[0]) },
@@ -69,7 +75,7 @@ export const NOTIONS: Notion[] = [
   { id: 'charnue', of: 'feuille', title: 'La réserve d\'eau', text: 'Une feuille épaisse est une gourde. La plante boit quand il pleut et vit dessus pendant la sécheresse. Trop d\'arrosage la fait pourrir.', on: (b) => b.leaf[0] === 'charnue' },
   { id: 'composee', of: 'feuille', title: 'Une feuille ou plusieurs ?', text: 'Cherche le bourgeon : il est toujours à la base d\'une feuille entière. S\'il n\'y en a pas sous les petites feuilles, ce sont des folioles, et l\'ensemble ne fait qu\'une seule feuille.', on: (b) => b.leaf[0] === 'folioles' && b.leaf[2] !== 'fourchues' },
   { id: 'fronde', of: 'feuille', title: 'La fronde', text: 'La feuille d\'une fougère s\'appelle une fronde. Jeune, elle est enroulée en crosse et se déroule en poussant.', on: (_b, sp) => sp.family === 'fougeres' },
-  { id: 'carree', of: 'feuille', title: 'La tige carrée', text: 'Fais rouler la tige entre tes doigts : si elle est carrée, avec des feuilles face à face et une bonne odeur, c\'est sans doute une cousine de la menthe.', on: (b, sp) => sp.family === 'aromatiques' && b.flower[0] === 'levres' && sp.id !== 'verveine' },
+  { id: 'carree', of: 'feuille', title: 'La tige carrée', text: 'Fais rouler la tige entre tes doigts : si elle est carrée, avec des feuilles face à face et une bonne odeur, c\'est sans doute une cousine de la menthe.', on: (b) => square(b) },
   { id: 'paralleles', of: 'feuille', title: 'Les nervures parallèles', text: 'Des nervures qui courent côte à côte sans se croiser : c\'est le signe des monocotylédones, comme l\'herbe, le lis, l\'iris ou le palmier.', on: (b, sp) => b.leaf[2] === 'paralleles' && sp.id !== 'zinnia' && sp.id !== 'nepenthes' && sp.id !== 'heliamphora' },
   { id: 'duvet', of: 'feuille', title: 'Le duvet', text: 'Les poils blancs d\'une feuille renvoient le soleil et retiennent un peu d\'air humide. C\'est un manteau contre la sécheresse, le vent et le froid.', on: (b) => b.leaf[3] === 'duvet' },
   { id: 'cire', of: 'feuille', title: 'La cire', text: 'Ce voile bleuté est une fine couche de cire. Elle empêche l\'eau de s\'échapper, et les gouttes y roulent en emportant la poussière.', on: (b) => b.leaf[3] === 'cire' },
@@ -80,7 +86,7 @@ export const NOTIONS: Notion[] = [
   { id: 'spores', of: 'fleur', title: 'Ni fleur, ni graine', text: 'Les fougères sont bien plus anciennes que les fleurs. Elles sèment des spores, fines comme de la poussière, rangées en paquets sous leurs frondes.', on: (b) => b.flower[0] === 'spores' },
   { id: 'capitule', of: 'fleur', title: 'Le capitule', text: 'Une marguerite n\'est pas une fleur mais un bouquet. Le cœur est fait de dizaines de fleurs minuscules, et chaque « pétale » est lui aussi une fleur entière.', on: (b) => b.flower[0] === 'capitule' },
   { id: 'spathe', of: 'fleur', title: 'La spathe', text: 'Le grand « pétale » est une feuille transformée, la spathe. Les vraies fleurs, minuscules, sont serrées sur la colonne du milieu. C\'est la marque des arums.', on: (b) => b.flower[0] === 'spathe' },
-  { id: 'bractee', of: 'fleur', title: 'La bractée', text: 'Certaines plantes colorent les feuilles qui entourent leurs fleurs. Ces faux pétales s\'appellent des bractées, et durent bien plus longtemps que la fleur.', on: (b) => b.flower[0] === 'bractees' },
+  { id: 'bractee', of: 'fleur', title: 'La bractée', text: 'Certaines plantes colorent les feuilles qui entourent leurs fleurs. Ces faux pétales s\'appellent des bractées, et durent bien plus longtemps que la fleur.', on: (b, sp) => falsePetals(b, sp) },
   { id: 'labelle', of: 'fleur', title: 'Le labelle', text: 'Une orchidée a trois sépales et trois pétales. L\'un d\'eux, le labelle, est différent : c\'est la piste d\'atterrissage des insectes.', on: (b) => b.flower[0] === 'orchidee' },
   { id: 'levres', of: 'fleur', title: 'La fleur à deux lèvres', text: 'Une lèvre en haut, une lèvre en bas où l\'abeille se pose. Quand elle entre, les étamines lui frottent le dos de pollen.', on: (b) => b.flower[0] === 'levres' },
   { id: 'cone', of: 'fleur', title: 'La graine nue', text: 'Les conifères n\'ont pas de vraies fleurs. Leurs graines ne sont pas enfermées dans un fruit : elles mûrissent à nu, entre les écailles d\'un cône.', on: (b, sp) => b.flower[0] === 'cone' && sp.id !== 'figuier' },
@@ -108,7 +114,12 @@ export function notionsOf(id: string, m: Mark): Notion[] { const b = BOTANY[id],
 
 // ---------- la loupe : une question dont la réponse est sous les yeux ----------
 
-export interface Look { ask: string; options: string[]; right: number; why: string }
+/** `about` : les leçons qui répondent à cette question. */
+export interface Look { ask: string; options: string[]; right: number; why: string; about: string[] }
+/** Les leçons qui ne se donnent qu'après leur propre question. */
+const ASKED = new Set(['pelte', 'piege', 'tige-plate', 'charnue', 'composee', 'carree', 'paralleles', 'duvet', 'cire', 'aiguille', 'eventail', 'dents', 'pennees', 'spores', 'capitule', 'spathe', 'bractee', 'labelle', 'levres', 'cone', 'vent', 'ombelle', 'trois', 'epi', 'cinq']);
+/** Les feuilles dont la planche montre bien la surface. */
+const SKIN = ['ovale', 'lance', 'ruban', 'rond', 'coeur'];
 type Rng = () => number;
 const EDGE = { entier: 'Lisse', dente: 'Denté', ondule: 'En vagues', epine: 'Épineux' };
 const VEIN = { paralleles: 'Côte à côte', pennees: 'En plume', eventail: 'En éventail' };
@@ -117,42 +128,56 @@ const PORT = { epi: 'En épi serré', grappe: 'En grappe', ombelle: 'En paraplui
 const NAMED: Record<string, string> = { capitule: 'Des centaines de petites fleurs', orchidee: 'Une orchidée', levres: 'Une fleur à deux lèvres', spathe: 'Un épi dans une coque', cloche: 'Une clochette', spores: 'Des paquets de spores', bractees: 'Des feuilles colorées' };
 const COUNTED = ['etoile', 'trompette', 'griffe', 'tube', 'pompon'];
 const NUM: Record<number, string> = { 2: 'Deux', 3: 'Trois', 4: 'Quatre', 5: 'Cinq', 6: 'Six', 8: 'Huit' };
-function choose(ask: string, right: string, others: string[], why: string, rng: Rng): Look {
+function choose(ask: string, right: string, others: string[], why: string, rng: Rng, ...about: string[]): Look {
   const wrong = [...new Set(others)].filter((o) => o !== right).sort(() => rng() - 0.5).slice(0, 2), options = [right, ...wrong].sort(() => rng() - 0.5);
-  return { ask, options, right: options.indexOf(right), why };
+  return { ask, options, right: options.indexOf(right), why, about };
 }
 /** Une question sur ce que montre la loupe. On n'interroge que sur ce que le dessin permet de voir. */
-export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.random): Look {
+export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.random, want: string[] = []): Look {
   const b = BOTANY[id], list: Look[] = [];
   if (m === 'feuille') {
     const [form, edge, vein] = b.leaf, flat = ['ovale', 'lance', 'rond', 'coeur', 'main', 'pelte'].includes(form);
-    if (form === 'pelte') return choose('Où la tige s\'attache-t-elle ?', 'Au milieu', ['Sur le bord', 'À la pointe'], 'Au milieu : on dit que la feuille est peltée.', rng);
-    if (['urne', 'machoire', 'glu'].includes(form)) return choose('Comment attrape-t-elle les insectes ?', { urne: 'Ils se noient', machoire: 'Elle se referme', glu: 'Elle les englue' }[form as 'urne'], ['Ils se noient', 'Elle se referme', 'Elle les englue'], b.leafText, rng);
-    if (form === 'outre') return choose('Où sont ses pièges ?', 'Sous la terre', ['Sur les feuilles', 'Dans les fleurs'], b.leafText, rng);
+    if (form === 'pelte') return choose('Où la tige s\'attache-t-elle ?', 'Au milieu', ['Sur le bord', 'À la pointe'], 'Au milieu : on dit que la feuille est peltée.', rng, 'pelte');
+    if (['urne', 'machoire', 'glu'].includes(form)) return choose('Comment attrape-t-elle les insectes ?', { urne: 'Ils se noient', machoire: 'Elle se referme', glu: 'Elle les englue' }[form as 'urne'], ['Ils se noient', 'Elle se referme', 'Elle les englue'], b.leafText, rng, 'piege');
+    if (form === 'outre') return choose('Où sont ses pièges ?', 'Sous la terre', ['Sur les feuilles', 'Dans les fleurs'], b.leafText, rng, 'piege');
     if (form === 'sans') return choose('Que vois-tu sur l\'écorce ?', 'Des racines vertes', ['Des feuilles', 'Des lianes mortes'], b.leafText, rng);
-    if (form === 'raquette' || form === 'cotes') return choose('Où garde-t-elle son eau ?', 'Dans sa tige', ['Dans ses feuilles', 'Dans ses fleurs'], 'Ce corps vert et gonflé est une tige.', rng);
-    if (form === 'charnue') list.push(choose('Comment est cette feuille ?', 'Épaisse, gorgée d\'eau', ['Fine comme du papier', 'Creuse comme un tube'], 'C\'est une réserve pour les jours secs.', rng));
-    if (form === 'aiguille') list.push(choose('À quoi ressemble cette feuille ?', 'À une aiguille', ['À une main', 'À un cœur'], b.leafText, rng));
-    if (form === 'main') list.push(choose('À quoi ressemble cette feuille ?', 'À une main ouverte', ['À une plume', 'À un ruban'], b.leafText, rng));
-    if (form === 'folioles' || form === 'dentelle') list.push(choose('Cette feuille est-elle d\'une seule pièce ?', 'Non, elle est divisée', ['Oui, d\'une seule pièce'], b.leafText, rng));
+    if (form === 'raquette' || form === 'cotes') return choose('Où garde-t-elle son eau ?', 'Dans sa tige', ['Dans ses feuilles', 'Dans ses fleurs'], 'Ce corps vert et gonflé est une tige.', rng, 'tige-plate');
+    if (form === 'charnue') list.push(choose('Comment est cette feuille ?', 'Épaisse, gorgée d\'eau', ['Fine comme du papier', 'Creuse comme un tube'], 'C\'est une réserve pour les jours secs.', rng, 'charnue'));
+    if (form === 'aiguille') list.push(choose('À quoi ressemble cette feuille ?', 'À une aiguille', ['À une main', 'À un cœur'], b.leafText, rng, 'aiguille'));
+    if (form === 'main') list.push(choose('À quoi ressemble cette feuille ?', 'À une main ouverte', ['À une plume', 'À un ruban'], b.leafText, rng, 'eventail'));
+    if (form === 'folioles' || form === 'dentelle') list.push(choose('Cette feuille est-elle d\'une seule pièce ?', 'Non, elle est divisée', ['Oui, d\'une seule pièce'], b.leafText, rng, 'composee'));
     if (form === 'percee') list.push(choose('Que remarques-tu ?', 'Des trous et des fentes', ['Des épines', 'Des poils blancs'], b.leafText, rng));
     if (form === 'corne') list.push(choose('À quoi ressemblent ses frondes ?', 'À des bois de cerf', ['À des éventails', 'À des cœurs'], b.leafText, rng));
-    if (flat) list.push(choose('Regarde le bord. Il est…', EDGE[edge], Object.values(EDGE), `Le bord est ${EDGE[edge].toLowerCase()}.`.replace('est en', 'est en'), rng));
-    if (vein !== 'cachees' && vein !== 'fourchues' && !['folioles', 'dentelle', 'percee'].includes(form)) list.push(choose('Suis les nervures. Elles vont…', VEIN[vein], Object.values(VEIN), VEIN_WHY[vein], rng));
+    if (flat) list.push(choose('Regarde le bord. Il est…', EDGE[edge], Object.values(EDGE), `Le bord est ${EDGE[edge].toLowerCase()}.`, rng, 'dents'));
+    if (square(b)) list.push(choose('Regarde la tige coupée. Elle est…', 'Carrée', ['Ronde', 'Plate'], 'Quatre faces, quatre arêtes.', rng, 'carree'));
+    if (SKIN.includes(form) && b.leaf[3] === 'duvet') list.push(choose('Qu\'y a-t-il sur cette feuille ?', 'Des poils', ['Des épines', 'Des gouttes de colle'], 'De petits poils, serrés comme un velours.', rng, 'duvet'));
+    if (SKIN.includes(form) && b.leaf[3] === 'cire') list.push(choose('Que fait l\'eau sur cette feuille ?', 'Elle perle en gouttes', ['Elle s\'étale', 'Elle est bue'], 'Les gouttes restent rondes et roulent.', rng, 'cire'));
+    if (vein !== 'cachees' && vein !== 'fourchues' && !['folioles', 'dentelle', 'percee'].includes(form)) list.push(choose('Suis les nervures. Elles vont…', VEIN[vein], Object.values(VEIN), VEIN_WHY[vein], rng, vein));
     if (form === 'ruban' && !list.length) list.push(choose('Cette feuille est…', 'Étroite et longue', ['Ronde', 'En forme de cœur'], b.leafText, rng));
     if (!list.length) list.push(choose('Cette feuille est…', 'D\'une seule pièce', ['Divisée en folioles', 'Percée de trous'], b.leafText, rng));
   } else {
     const [form, n, port] = b.flower;
-    if (form === 'spores') return choose('Que vois-tu sous la fronde ?', 'Des paquets de spores', ['Des œufs d\'insectes', 'Des graines'], 'Chaque tache contient des milliers de spores.', rng);
-    if (form === 'cone' || form === 'chaton' || form === 'pompon' && !n) return choose('Est-ce une fleur à pétales ?', 'Non', ['Oui'], b.flowerText, rng);
+    if (id === 'strelitzia') return choose('D\'où sortent les pièces orange et bleues ?', 'D\'un bec vert', ['D\'une clochette', 'D\'une boule d\'épines'], 'Ce bec est une feuille pliée, dure comme du bois. Les oiseaux s\'y perchent.', rng);
+    if (id === 'edelweiss') return choose('Que sont ces « pétales » blancs ?', 'Des feuilles de feutre', ['De vrais pétales', 'Des graines'], b.flowerText, rng);
+    if (id === 'osmonde' || id === 'autruche') return choose('Que porte cette plume brune ?', 'Des spores', ['Des graines', 'Des fleurs fanées'], b.flowerText, rng, 'spores');
+    if (id === 'calathea') return choose('Où se cachent les vraies fleurs ?', 'Entre des écailles vertes', ['Sous les feuilles', 'Dans une coque blanche'], b.flowerText, rng);
+    if (form === 'spores') return choose('Que vois-tu sous la fronde ?', 'Des paquets de spores', ['Des œufs d\'insectes', 'Des graines'], 'Chaque tache contient des milliers de spores.', rng, 'spores');
+    if (form === 'cone' || form === 'chaton' || form === 'pompon' && !n) return choose('Est-ce une fleur à pétales ?', 'Non', ['Oui'], b.flowerText, rng, 'cone', 'vent');
     if (form === 'passion') return choose('Que vois-tu autour du cœur ?', 'Une couronne de fils', ['Des épines', 'Des clochettes'], b.flowerText, rng);
-    if (form === 'iris') return choose('Comment sont ses six pièces ?', 'Trois debout, trois qui tombent', ['Toutes debout', 'Toutes à plat'], b.flowerText, rng);
-    if (NAMED[form]) list.push(choose('Que montre la loupe ?', NAMED[form], Object.values(NAMED), b.flowerText, rng));
-    if (n && n <= 8 && (COUNTED.includes(form) || form === 'coupe' && n <= 5)) list.push(choose('Compte les pièces de la fleur.', NUM[n], ['Quatre', 'Cinq', 'Six', 'Trois', 'Huit'], n % 3 === 0 ? `${NUM[n]} : elle compte par trois.` : `${NUM[n]} pièces.`, rng));
-    if (port !== 'seule' && form !== 'bractees') list.push(choose('Comment ses fleurs sont-elles rangées ?', PORT[port], port === 'epi' ? ['En parapluie', 'En boule'] : port === 'grappe' ? ['En parapluie', 'En boule'] : Object.values(PORT), b.flowerText, rng));
+    if (form === 'iris') return choose('Comment sont ses six pièces ?', 'Trois debout, trois qui tombent', ['Toutes debout', 'Toutes à plat'], b.flowerText, rng, 'trois');
+    if (NAMED[form]) list.push(choose('Que montre la loupe ?', NAMED[form], Object.values(NAMED), b.flowerText, rng, { orchidee: 'labelle', bractees: 'bractee' }[form as string] ?? form));
+    if (n && n <= 8 && (COUNTED.includes(form) || form === 'coupe' && n <= 5)) list.push(choose('Compte les pièces de la fleur.', NUM[n], ['Quatre', 'Cinq', 'Six', 'Trois', 'Huit'], n % 3 === 0 ? `${NUM[n]} : elle compte par trois.` : `${NUM[n]} pièces.`, rng, n % 3 ? 'cinq' : 'trois'));
+    if (port !== 'seule' && form !== 'bractees') list.push(choose('Comment ses fleurs sont-elles rangées ?', PORT[port], port === 'epi' ? ['En parapluie', 'En boule'] : port === 'grappe' ? ['En parapluie', 'En boule'] : Object.values(PORT), b.flowerText, rng, port === 'grappe' ? 'epi' : port));
     if (!list.length) list.push(choose('Cette fleur est…', form === 'double' ? 'Pleine de pétales' : 'Seule au bout de sa tige', ['En épi serré', 'En parapluie'], b.flowerText, rng));
   }
-  return list[Math.floor(rng() * list.length)];
+  // On pose de préférence la question dont la leçon est encore à apprendre.
+  const good = list.filter((q) => q.about.some((a) => want.includes(a))), from = good.length ? good : list;
+  return from[Math.floor(rng() * from.length)];
+}
+/** Le trait qui sépare une plante de ses sosies : c'est lui qu'on écrit, plutôt que deux longues descriptions. */
+export function telling(id: string, ids: string[]): 'feuille' | 'fleur' {
+  const apart = (k: 'leaf' | 'flower') => ids.filter((x) => x !== id && BOTANY[x][k][0] !== BOTANY[id][k][0]).length;
+  return apart('leaf') > apart('flower') ? 'feuille' : 'fleur';
 }
 
 // ---------- la reconnaissance en expédition ----------
@@ -192,7 +217,7 @@ export const WISHES: Wish[] = [
   { id: 'cent', topic: 'fleur', say: 'Une fleur qui est en fait un bouquet de cent petites fleurs !', fits: (_sp, b) => b.flower[0] === 'capitule', no: (sp) => `La fleur de ${nm(sp)} n'est pas un capitule.` },
   { id: 'clochette', topic: 'fleur', say: 'Je rêve de fleurs en clochettes.', fits: (_sp, b) => b.flower[0] === 'cloche', no: (sp) => `${nm(sp)} n'a pas de clochettes.` },
   { id: 'piste', topic: 'fleur', say: 'Une fleur avec un pétale à part, où se posent les insectes.', fits: (_sp, b) => b.flower[0] === 'orchidee', no: (sp) => `${nm(sp)} n'est pas une orchidée.` },
-  { id: 'fausse', topic: 'fleur', say: 'Une plante dont les « pétales » sont en réalité des feuilles.', fits: (_sp, b) => ['bractees', 'spathe'].includes(b.flower[0]) || /pas des pétales : des feuilles/.test(b.flowerText), no: (sp) => `${nm(sp)} ne joue pas ce tour-là.` },
+  { id: 'fausse', topic: 'fleur', say: 'Une plante dont les « pétales » sont en réalité des feuilles.', fits: (sp, b) => falsePetals(b, sp) || b.flower[0] === 'spathe' || /pas des pétales : des feuilles/.test(b.flowerText), no: (sp) => `${nm(sp)} ne joue pas ce tour-là.` },
   { id: 'six', topic: 'fleur', say: 'Une fleur à six pièces, comme le lis.', fits: (_sp, b) => b.flower[1] === 6, no: (sp) => `Compte bien : ${nm(sp)} n'en a pas six.` },
   { id: 'mexique', topic: 'milieu', say: 'Je rentre du Mexique et j\'ai le mal du pays.', fits: (sp, b) => /Mexique/.test(sp.origin + b.wild), no: (sp) => `${nm(sp)} ne vient pas du Mexique.` },
   { id: 'cap', topic: 'milieu', say: 'Ma sœur vit en Afrique du Sud. Une plante de là-bas ?', fits: (sp, b) => /Afrique du Sud|du Cap|Afrique australe|Cap-Oriental/.test(sp.origin + b.wild), no: (sp) => `${nm(sp)} ne vient pas d'Afrique du Sud.` },

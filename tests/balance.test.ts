@@ -1,3 +1,4 @@
+import { LIVE } from '../src/focus';
 import { describe, it } from 'vitest';
 import { POT_SIZES, SPECIES, SPECIES_BY_ID, SLOTS_PER_ZONE } from '../src/data';
 import * as journey from '../src/journey';
@@ -83,7 +84,7 @@ describe.skipIf(!process.env.BALANCE)('rythme de jeu', () => {
       // Croisements : deux plantes en fleur pollinisées donnent une graine plus rare (mini-jeu supposé réussi).
       for (let i = 0; i < s.slots.length; i++) for (let j = i + 1; j < s.slots.length; j++) {
         const a = s.slots[i].plant, b = s.slots[j].plant;
-        if (a && b && s.disc[a.sp]?.bestQ >= 90 && s.disc[b.sp]?.bestQ >= 90 && !sim.crossBlock(s, i, j)) { const from = sim.pollinate(s, i, j); if (from) { sim.crossSeed(s, from, rng); acted = true; } }
+        if (LIVE.cross && a && b && s.disc[a.sp]?.bestQ >= 90 && s.disc[b.sp]?.bestQ >= 90 && !sim.crossBlock(s, i, j)) { const from = sim.pollinate(s, i, j); if (from) { sim.crossSeed(s, from, rng); acted = true; } }
       }
       // Un continent à portée : on met de côté pour le voyage.
       const far = journey.nextClearing(s), saving = far >= 0 && !sim.trekOf(s).open[far] && !sim.biomeBlock(s, far);

@@ -57,6 +57,7 @@ export class TrekUI {
       if (kind === 'perfect') { play('rare'); this.on.buzz(30); this.on.toast(`Cueillette parfaite ! ${name} et une graine en plus.`); }
       else if (kind === 'pick') { play('plant'); this.on.buzz(15); this.on.toast(`${name} dans le panier.`); }
       else if (kind === 'miss') { play('tap'); this.on.buzz(60); this.on.toast(`Raté : ${name} est abîmée.`); }
+      else if (kind === 'goto') { play('tap'); this.on.buzz(8); }
       else if (kind === 'reveal') { play('craft'); this.on.buzz(20); }
       else if (kind === 'slow') this.on.toast(`${BIOMES[this.trek.land * LAND_BIOMES + this.trek.biome].slow} Tu avances au ralenti.`);
       else if (kind === 'dusk') { play('tap'); this.on.toast('Le soleil se couche : rentre à la serre avant la nuit !'); }
@@ -118,6 +119,8 @@ export class TrekUI {
     ($('tr-bar') as HTMLElement).style.width = t.day * 100 + '%';
     $('tr-bar').classList.toggle('late', t.left < 35);
     const tn = $('tr-night') as HTMLElement;
+    // Le ciel suit l'heure : clair au départ, étoilé à la nuit.
+    $('trek').style.setProperty('--night', t.night.toFixed(2));
     tn.style.opacity = String(t.night * (t.lantern ? 0.8 : 0.55));
     // La lanterne perce la nuit : un cercle de lumière autour du personnage.
     const hs = t.heroScreen;

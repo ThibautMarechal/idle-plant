@@ -57,7 +57,8 @@ describe('savoir', () => {
   });
   it('noter une découverte paie une fois, et une page complète rend des graines', () => {
     const s = sim.newState(0), c = s.coins;
-    const a = k.learn(s, 'basilic', 'feuille');
+    const q = k.lookAt('basilic', 'feuille', Math.random, k.fresh(s, 'basilic', 'feuille').map((n) => n.id));
+    const a = k.learn(s, 'basilic', 'feuille', q.about);
     expect(a.fresh && a.coins > 0 && !!a.notion).toBe(true);
     expect(s.coins).toBe(c + a.coins);
     expect(k.learn(s, 'basilic', 'feuille').fresh).toBe(false);
@@ -67,5 +68,18 @@ describe('savoir', () => {
     expect(k.learn(s, 'basilic', 'graine').full).toBe(true);
     expect(s.seeds.basilic).toBe(seeds + 2);
     expect(sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 })).toBeGreaterThan(before);
+  });
+  it('la leçon répond toujours à la question posée, et chaque leçon peut être donnée', () => {
+    const given = new Set<string>();
+    for (const sp of SPECIES) for (const m of ['feuille', 'fleur'] as const) {
+      for (const n of k.notionsOf(sp.id, m)) {
+        const q = k.lookAt(sp.id, m, () => 0.3, [n.id]), s = sim.newState(0);
+        const got = k.learn(s, sp.id, m, q.about).notion;
+        if (got) given.add(got.id);
+        // Une leçon qui a sa question ne tombe jamais à côté d'une autre.
+        if (got && !q.about.includes(got.id)) expect(['fronde', 'figue']).toContain(got.id);
+      }
+    }
+    expect(k.NOTIONS.filter((n) => (n.of === 'feuille' || n.of === 'fleur') && !given.has(n.id)).map((n) => n.id)).toEqual([]);
   });
 });

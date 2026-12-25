@@ -12,6 +12,7 @@ interface Drop { slot: number; dx: number; dy: number; el: HTMLElement; left: nu
 const EVERY = 2.6, MOST = 6, STAY = 14, REACH = 42, CHAIN = 3.2;
 
 export class Dew {
+  // Des perles rondes et brillantes : la goutte bleue, elle, veut dire que la plante a soif.
   private drops: Drop[] = [];
   private wait = 3;
   private chain = 0;
@@ -45,7 +46,7 @@ export class Dew {
   private grow(slot: number): void {
     const el = document.createElement('div');
     el.className = 'dew';
-    el.innerHTML = '<svg viewBox="0 0 24 30"><path d="M12 1.500c5 7 9 11.500 9 17a9 9 0 0 1-18 0c0-5.500 4-10 9-17z" fill="#7fdcff" stroke="#2b2118" stroke-width="2.200"/><path d="M7.500 17.500c0 3 1.500 5 4 5.800" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/></svg>';
+    el.innerHTML = '<svg viewBox="0 0 24 30"><circle cx="12" cy="16" r="9.500" fill="#f4fdff" stroke="#2b2118" stroke-width="2.200"/><path d="M4.500 17a7.500 7.500 0 0 0 15 0c-3 3-12 3-15 0z" fill="#a9e6fb"/><circle cx="8.700" cy="12.500" r="2.500" fill="#fff"/><path d="M19 2l1.200 3 3 1.200-3 1.200L19 10.400l-1.200-3-3-1.200 3-1.200z" fill="#ffd95c" stroke="#2b2118" stroke-width="1"/></svg>';
     $('overlay').appendChild(el);
     this.drops.push({ slot, dx: Math.random() * 2 - 1, dy: Math.random(), el, left: STAY, x: -99, y: -99 });
   }

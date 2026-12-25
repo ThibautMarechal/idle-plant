@@ -15,7 +15,7 @@ import { $, esc, fillPics, fmt, pic } from './uikit';
 interface Host { state: () => State; toast: (t: string) => void; buzz: (ms: number) => void; refresh: () => void }
 const big = (id: string, part: string) => `<span class="plate" data-plate="${id}:${part}"></span>`;
 /** Ce que rapporte une découverte, en une ligne. */
-const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : '<span class="chip ok">Vente +5 %</span>'}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
+const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : ''}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
 const lesson = (l: Learned) => (l.notion ? `<div class="notion"><b>${esc(l.notion.title)}</b><p>${esc(l.notion.text)}</p></div>` : '');
 
 export class Learn {
@@ -57,7 +57,7 @@ export class Learn {
   /** La loupe vient de trouver : la planche se dessine et pose sa question. */
   study(id: string, mark: 'feuille' | 'fleur', done: () => void): void {
     this.id = id; this.mark = mark; this.done = done; this.wild = null;
-    const q = (this.look = know.lookAt(id, mark)), sp = SPECIES_BY_ID[id];
+    const q = (this.look = know.lookAt(id, mark, Math.random, know.fresh(this.host.state(), id, mark).map((n) => n.id))), sp = SPECIES_BY_ID[id];
     this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, mark)}<p class="ln-ask">${esc(q.ask)}</p><div class="ln-opts">${q.options.map((o, k) => `<button class="btn" data-learn="opt:${k}">${esc(o)}</button>`).join('')}</div>`, 'study');
     play('page');
   }
@@ -77,7 +77,7 @@ export class Learn {
         return;
       }
       this.look = null;
-      const l = know.learn(s, this.id, this.mark);
+      const l = know.learn(s, this.id, this.mark, q.about);
       if (ok) { l.coins += 10; s.coins += 10; }
       play('good'); this.host.buzz(25);
       $('learn').querySelectorAll<HTMLElement>('.ln-opts .btn').forEach((el, i) => { el.classList.remove('wrong'); el.classList.add(i === q.right ? 'primary' : 'dim'); el.removeAttribute('data-learn'); });
@@ -125,9 +125,9 @@ export class Learn {
   /** Une plante sauvage sans étiquette : trois pages du carnet, une seule est la sienne. */
   identify(id: string, pick: (ok: boolean) => void): void {
     this.id = id; this.look = null; this.done = () => {};
-    const ids = know.suspects(id);
+    const ids = know.suspects(id), tell = know.telling(id, ids), s = this.host.state(), noted = ids.some((x) => know.known(s, x, tell));
     this.wild = { ids, pick };
-    this.show(`<h2>Qui est cette plante ?</h2><div class="ln-two">${big(id, 'feuille')}${big(id, 'fleur')}</div><p class="ln-ask">Compare avec tes notes et touche la bonne page.</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b><span>${esc(BOTANY[x].leafText)}</span><span>${esc(BOTANY[x].flowerText)}</span></button>`).join('')}`, 'wild');
+    this.show(`<h2>Qui est cette plante ?</h2><div class="ln-two">${big(id, 'feuille')}${big(id, 'fleur')}</div><p class="ln-ask">${noted ? 'Compare avec tes notes. ' : ''}Regarde bien ${tell === 'feuille' ? 'la feuille' : 'la fleur'}\u00a0: laquelle est-ce ?</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b><span>${esc(tell === 'feuille' ? BOTANY[x].leafText : BOTANY[x].flowerText)}</span></button>`).join('')}`, 'wild');
     play('page');
   }
 }

@@ -181,7 +181,7 @@ export class SeedLab {
   private frame = (now: number): void => {
     if (!this.id || !this.c) return;
     this.raf = requestAnimationFrame(this.frame);
-    this.step(Math.min(0.05, (now - this.last) / 1000), now / 1000);
+    this.step(Math.min(0.2, (now - this.last) / 1000), now / 1000);
     this.last = now;
   };
   private step(dt: number, t: number): void {
