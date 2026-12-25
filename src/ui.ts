@@ -3,17 +3,27 @@ import type { Family } from './data';
 import type { Scene3D } from './scene';
 import { buildPlant } from './plants3d';
 import { Studio } from './studio';
-import { Planet, buildHero } from './planet';
+import { buildHero } from './planet';
+import { TrekUI } from './trekui';
 import { photo } from './icons';
-import { Pick, PICK_OF, PICK_TEXT } from './pick';
 import { Stall } from './stall';
 import { CaveUI } from './caveui';
 import { Cutting } from './cutting';
 import { Pollen } from './pollen';
 import { finish } from './styles';
 import { THEME } from './themes';
+import { Comic, face } from './comic';
+import { ALL_PAGES, PEOPLE, PROLOGUE, REGULARS } from './story';
+import type { Regular } from './story';
+import type { Place } from './music';
+import * as journey from './journey';
 import * as sim from './sim';
-import { play, setMuted, unlock } from './sound';
+import { play, unlock } from './sound';
+import * as extras from './extras';
+import { prefs, savePrefs } from './prefs';
+import { chooseQuality } from './quality';
+import { Visitor } from './visitor';
+import { DISCOVER } from './discover';
 import type { State } from './sim';
 
 import type { SoilId } from './data';
@@ -25,6 +35,11 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; overview?: boolean; tip: 
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
   plant: { tip: 'Glisse une graine de la barquette sur un pot vide, ou touche un pot vide.' },
   bloom1: { tip: 'Arrose ta plante et laisse-la pousser : elle fleurit toute seule.' },
+  store: { tip: 'Touche ta plante en fleur, puis « Ranger » ou « Vendre ».' },
+  trek1: { sheet: 'trek', tip: 'Choisis un coin à visiter, puis pars avant la nuit.' },
+  clear1: { sheet: 'almanac', tip: 'Emporte dans ton panier les trois plantes demandées, puis suis l\'aiguille violette jusqu\'à la clairière.' },
+  clear2: { sheet: 'almanac', tip: 'La clairière du marais demande trois plantes de plus.' },
+  clear3: { sheet: 'almanac', tip: 'La clairière des dunes demande trois plantes de plus.' },
   move: { tip: 'Pose le doigt sur un pot et fais-le glisser vers un autre emplacement.' },
   compost: { sheet: 'packets', tip: 'Dans « Mes graines », transforme une graine en engrais.' },
   craft: { sheet: 'atelier', tip: 'Choisis une taille, modèle le pot au tour, puis défourne-le.' },
@@ -46,22 +61,33 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; overview?: boolean; tip: 
 /** Une graine fermée, dessinée au trait. */
 const SEED_SVG = '<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M24 4C38 14 44 28 40 42 37 52 31 57 24 57S11 52 8 42C4 28 10 14 24 4z" fill="#c98f52" stroke="#2b2118" stroke-width="3" stroke-linejoin="round"/><path d="M24 13v36" fill="none" stroke="#9a6534" stroke-width="2.2" stroke-linecap="round"/><path d="M17 19c-4.500 6.500-5.500 14-3.500 21" fill="none" stroke="#f3d6a4" stroke-width="3.500" stroke-linecap="round"/></svg>';
 
+/** Coin du décor → ce qu'il faut avoir découvert pour le voir. */
+const HOT_FEATURE: Record<string, journey.Feature> = { atelier: 'atelier', almanac: 'almanac', shop: 'shop', market: 'market', trek: 'trek', water: 'water', cave: 'cave', door: 'jardin' };
+
 export class UI {
   kind: SheetKind = 'none';
   arg = 0;
   argId = '';
   /** Filtre de la liste des graines à semer. */
   seedFilter = 'all';
+  /** Onglet choisi dans chaque panneau. */
+  tabs: Record<string, string> = {};
+  /** Question à laquelle on vient de répondre, et la réponse donnée. */
+  quizShown: extras.Question | null = null;
+  quizDone: number | null = null;
+  importing = false;
+  private visitor!: Visitor;
   private lastSheet = '';
   private lastHud = '';
   private lastQuest = '';
   /** Pot en cours de peinture : sur un emplacement ou sur l'étagère. */
   paintAt: { where: 'slot' | 'shelf'; k: number } = { where: 'slot', k: 0 };
   private studio!: Studio;
-  private trek!: Planet;
-  private pick!: Pick;
+  /** L'expédition et tout son affichage. */
+  out!: TrekUI;
   private stall!: Stall;
   private cave!: CaveUI;
+  comic!: Comic;
   private cutGame: Cutting | Pollen | null = null;
   private stallHtml = '';
   /** Outil tenu au doigt : arrosoir ou gant, promené au-dessus des plantes. */
@@ -73,7 +99,6 @@ export class UI {
   private tipAt = 0;
   private seedsHtml = '';
   private seedOpen = 0;
-  private trekLabel = '';
   private viewSlot = -1;
   private pointerDown = false;
   private slotEls: HTMLButtonElement[] = [];
@@ -93,7 +118,7 @@ export class UI {
   private showEl!: HTMLButtonElement;
   private hotEls: HTMLButtonElement[] = [];
 
-  constructor(public s: State, readonly scene: Scene3D, private onReset: () => void) {
+  constructor(public s: State, readonly scene: Scene3D, private onReset: () => void, private onPass: () => void, private onLoad: (s: State) => void) {
     const overlay = $('overlay');
     ZONES.forEach((_, r) => {
       const b = document.createElement('button');
@@ -118,35 +143,18 @@ export class UI {
     this.showEl.className = 'showb';
     this.showEl.onclick = () => { if (Date.now() - this.swipedAt > 350) this.open('vitrine'); };
     overlay.appendChild(this.showEl);
+    this.visitor = new Visitor(this.scene, { state: () => this.s, toast: (text) => this.toast(text), buzz: (ms) => this.buzz(ms), busy: () => this.busy });
     this.applyTheme();
     $('studio').innerHTML = '<div class="st-head"><h2 id="st-title"></h2><button class="x" data-act="st-close">✕</button></div><p id="st-hint"></p><canvas id="stgl"></canvas><div id="st-tools"></div>';
     this.studio = new Studio($('stgl') as HTMLCanvasElement);
-    $('trek').innerHTML = '<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr"><svg viewBox="0 0 12 28" width="11" height="26"><path d="M6 1L10 14H2z" fill="#f2b51f" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><path d="M2 14h8L6 27z" fill="#fdfaf2" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><circle cx="6" cy="14" r="1.6" fill="#3b2a20"/></svg></b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow"><svg viewBox="0 0 12 28" width="11" height="26"><path d="M6 1L10 14H2z" fill="#e2342c" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><path d="M2 14h8L6 27z" fill="#fdfaf2" stroke="#3b2a20" stroke-width="1.2" stroke-linejoin="round"/><circle cx="6" cy="14" r="1.6" fill="#3b2a20"/></svg></b><span id="tr-dist"></span></span></div></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>';
-    this.trek = new Planet($('trgl') as HTMLCanvasElement);
-    this.trek.onChange = () => this.trekHud();
-    this.pick = new Pick($('pkc') as HTMLCanvasElement);
-    // Chaque famille se cueille d'un geste différent, plus exigeant quand la plante est rare.
-    this.trek.onPick = (id) => {
-      const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
-      $('pick').className = 'on';
-      $('pk-title').textContent = `${EMOJI[id]} ${sp.name} · ${PICK_TEXT[kind].title}`;
-      $('pk-hint').textContent = PICK_TEXT[kind].hint;
-      play('tap');
-      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(score); }, this.trek.ease);
-    };
-    this.trek.onEvent = (kind, id) => {
-      if (kind === 'wall') { this.toast(id === 'lock' ? 'Une mer de nuages : la région suivante se débloque depuis le sac à dos de la serre.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
-      if (kind === 'region') { const b = BIOMES[this.trek.land * LAND_BIOMES + Number(id)]; this.toast(`${b.icon} ${b.name}`); return; }
-      if (kind === 'clay' || kind === 'coins') { play('coin'); this.buzz(12); this.toast(kind === 'clay' ? `Un filon d'argile : +${id} 🧱` : `Une bourse oubliée : +${id} 🪙`); return; }
-      const name = id ? `${EMOJI[id]} ${SPECIES_BY_ID[id].name}` : '';
-      if (kind === 'perfect') { play('rare'); this.buzz(30); this.toast(`Cueillette parfaite ! ${name} et une graine en plus.`); }
-      else if (kind === 'pick') { play('plant'); this.buzz(15); this.toast(`${name} dans le panier.`); }
-      else if (kind === 'miss') { play('tap'); this.buzz(60); this.toast(`Raté : ${name} est abîmée.`); }
-      else if (kind === 'reveal') { play('craft'); this.buzz(20); }
-      else if (kind === 'slow') this.toast(`${BIOMES[this.trek.land * LAND_BIOMES + this.trek.biome].slow} Tu avances au ralenti.`);
-      else if (kind === 'dusk') { play('tap'); this.toast('Le soleil se couche : rentre à la serre avant la nuit !'); }
-    };
-    this.trek.onEnd = () => this.trekHome();
+    this.out = new TrekUI(this.scene, {
+      state: () => this.s,
+      toast: (text) => this.toast(text),
+      buzz: (ms) => this.buzz(ms),
+      refresh: () => this.refresh(true),
+      packet: (got, title) => { this.showPacket(got); const m = $('modal').querySelector('.mtitle'); if (m) m.textContent = title; },
+      comic: () => this.comic,
+    });
     $('stall').innerHTML = '<canvas id="slgl"></canvas><div class="tr-top"><div class="tr-row"><span class="pill" id="sl-earn"></span><span class="pill" id="sl-combo"></span><span class="pill" id="sl-queue"></span><button class="btn small" data-act="stall-close">Fermer</button></div></div><div id="sl-bubbles"></div><p id="sl-hint" class="on"></p>';
     this.stall = new Stall($('slgl') as HTMLCanvasElement);
     this.stall.wishOf = (left) => sim.stallWish(left);
@@ -159,6 +167,8 @@ export class UI {
       else if (kind === 'leave') { play('tap'); this.toast('Un client repart les mains vides : la série est perdue.'); }
     };
     this.stall.onEnd = () => this.stallEnd();
+    this.comic = new Comic(() => this.scene.room);
+    this.comic.onStep = () => play('card');
     this.cave = new CaveUI({
       state: () => this.s,
       toast: (text) => this.toast(text),
@@ -188,7 +198,6 @@ export class UI {
     });
     const app = $('app');
     let sx = 0, sy = 0, onScene = false;
-    setMuted(!!this.s.mute);
     // Doigts posés sur la serre : un doigt déplace la vue, deux doigts zooment.
     const fingers = new Map<number, { x: number; y: number }>();
     let panning = false, pinch = 0, lastTap = 0;
@@ -198,7 +207,7 @@ export class UI {
       unlock();
       this.pointerDown = true;
       sx = e.clientX; sy = e.clientY;
-      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave');
+      onScene = !(e.target as HTMLElement).closest('#sheet, #modal, #bottom, #hud, #backdrop, #studio, #trek, #stall, #cave, #comic');
       panning = false;
       if (!onScene || this.tool) return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -285,6 +294,16 @@ export class UI {
       if (t && !t.hasAttribute('disabled')) this.act(t.dataset.act!, t.dataset.arg ?? '');
     });
     $('backdrop').onclick = () => this.close();
+    $('sheet').addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement, k = el.dataset.pref as 'sfx' | 'music' | undefined;
+      if (!k) return;
+      prefs[k] = Number(el.value) / 100;
+      savePrefs();
+      // La ligne est déjà à jour : on évite de redessiner le panneau sous le doigt.
+      el.setAttribute('value', el.value);
+      this.lastSheet = sheetHtml(this);
+    });
+    $('sheet').addEventListener('change', (e) => { if ((e.target as HTMLElement).dataset.pref === 'sfx') play('coin'); });
   }
 
   private endDrag(): void {
@@ -430,6 +449,104 @@ export class UI {
     this.close();
   }
 
+  get resetAsked(): boolean { return Date.now() - this.resetAskedAt < 4000; }
+  private passAt = 0;
+  get passAsked(): boolean { return Date.now() - this.passAt < 4000; }
+  /** Vrai quand autre chose que la serre occupe l'écran. */
+  get away(): boolean {
+    return this.out.trek.active || this.stall.active || this.cave.active || !!this.studio.mode || this.comic.active;
+  }
+  get busy(): boolean {
+    return this.away || this.kind !== 'none' || $('modal').classList.contains('on');
+  }
+  /** Où l'on se trouve, pour la musique et l'ambiance. */
+  get place(): Place {
+    if (this.comic.active) return 'planche';
+    if (this.out.trek.active) { const b = this.out.trek.land * 3 + this.out.trek.biome; return b >= 6 ? 'nord' : b === 1 || b === 4 ? 'marais' : b === 2 || b === 5 ? 'dunes' : 'foret'; }
+    if (this.stall.active) return 'etal';
+    if (this.cave.active) return 'cave';
+    if (this.studio.mode) return 'atelier';
+    return this.scene.spot ? 'jardin' : 'serre';
+  }
+  face(who: Regular | 'melisse'): string { return face(who); }
+
+  /** À chaque image, quand la serre est à l'écran. */
+  tick(dt: number): void { this.visitor.tick(dt); }
+
+  celebrateLegacy(): void {
+    const m = $('modal');
+    m.innerHTML = `<div class="mtitle">Une nouvelle verrière</div><div class="newspot">🌱</div><div class="fact">Ta serre est entre de bonnes mains. Tu as gagné ${this.s.legacy?.left ?? 0} racines : place-les pour bien repartir.</div><button class="btn primary" data-act="rootsgo">Placer mes racines</button>`;
+    m.classList.add('on');
+    play('wake');
+  }
+
+  /** Au lancement : la planche d'ouverture la première fois, et la vue tournée vers les premiers pots. */
+  begin(): void {
+    const s = this.s, j = journey.journeyOf(s), fresh = s.stats.planted === 0 && s.stats.opened === 0;
+    // Une partie d'avant la version 3 connaît déjà les lieux : on ne lui annonce pas ce qu'elle utilise.
+    if (!fresh && !s.hints?.v3) for (const f of journey.FEATURES) if (journey.unlocked(s, f)) (s.hints ??= {})['f_' + f] = true;
+    (s.hints ??= {}).v3 = true;
+    if (fresh) this.scene.setView(3);
+    if (j.read.prologue) return;
+    this.comic.open(PROLOGUE, 'Le Grainier', () => {
+      j.read.prologue = true;
+      sim.save(s);
+      if (!fresh) this.toast('Le carnet de Mélisse t\'attend dans l\'almanach. Des clairières dorment, là dehors.');
+      this.refresh(true);
+    });
+  }
+
+  /** Copie la partie dans le presse-papiers ; à défaut, la montre pour qu'on la copie à la main. */
+  private copySave(): void {
+    const text = sim.exportSave(this.s);
+    const show = () => { this.importing = true; this.refresh(true); const b = document.getElementById('savebox') as HTMLTextAreaElement | null; if (b) { b.value = text; b.select(); } this.toast('Copie ce texte et garde-le en lieu sûr.'); };
+    if (!navigator.clipboard) return show();
+    navigator.clipboard.writeText(text).then(() => this.toast('Partie copiée. Colle-la dans une note pour la garder.'), show);
+  }
+
+  private showMail(): void {
+    const got = journey.openMail(this.s);
+    if (!got) return;
+    this.close();
+    const g = got.letter.gift, gifts = [g.coins ? `+${fmt(g.coins)} 🪙` : '', g.clay ? `+${g.clay} argile 🧱` : '', g.fert ? `+${g.fert} engrais 🧪` : '', g.seed ? `une graine ${EMOJI[g.seed]} ${SPECIES_BY_ID[g.seed].name}` : ''].filter(Boolean).join(' · ');
+    const m = $('modal');
+    m.innerHTML = `<div class="letter"><img src="${face(got.from)}" alt=""><b>${PEOPLE[got.from].name}</b><small>${PEOPLE[got.from].role}</small><p>${esc(got.letter.text)}</p><div class="chip ok">${gifts}</div></div><button class="btn primary" data-act="closemodal">Merci !</button>`;
+    m.classList.add('on');
+    play('page');
+    sim.save(this.s);
+  }
+
+  /** La commande en cours, avec le visage de celui qui la passe. */
+  private showOrder(): void {
+    const o = this.s.order;
+    if (!o) return;
+    const r = journey.regularOf(o.who), f = FAMILIES[o.family], fit = this.s.slots.some((_, i) => sim.orderFits(this.s, this.s.slots[i].plant));
+    const m = $('modal');
+    m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
+      <div class="chips center"><span class="chip">${f.icon} ${f.name}</span><span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
+      <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button>`;
+    m.classList.add('on');
+    play('page');
+  }
+
+  /** Un coin de la serre se découvre : on le dit une fois, en une phrase, et la vue s'y tourne. */
+  private discover(): void {
+    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000) return;
+    const s = this.s, h = (s.hints ??= {});
+    for (const d of DISCOVER) {
+      if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
+      h['f_' + d.id] = true;
+      if (!d.text) continue;
+      this.tipAt = Date.now();
+      const m = $('modal');
+      m.innerHTML = `<div class="mtitle">${d.title}</div><div class="newspot">${d.icon}</div><div class="fact">${d.text}</div><button class="btn primary" data-act="closemodal">Voir</button>`;
+      m.classList.add('on');
+      play('rare');
+      if (d.deg !== undefined) this.scene.face(d.deg);
+      return;
+    }
+  }
+
   // ---------- interactions ----------
 
   private tapSlot(i: number): void {
@@ -518,11 +635,36 @@ export class UI {
         if (r) { this.toast(`Trophée obtenu ! +${fmt(r)} 🪙`); play('coin'); this.bumpCoins(); this.buzz(30); }
         break;
       }
-      case 'mute':
-        s.mute = !s.mute;
-        setMuted(s.mute);
-        if (!s.mute) play('tap');
+      case 'tab': { const [k, v] = arg.split(':'); this.tabs[k] = v; play('page'); $('sheet').querySelector('.sh-body')?.scrollTo(0, 0); break; }
+      case 'pref': { const k = arg as 'haptics' | 'calm'; prefs[k] = !prefs[k]; savePrefs(); play('tap'); this.buzz(20); break; }
+      case 'quality': prefs.quality = arg as typeof prefs.quality; delete prefs.auto; savePrefs(); chooseQuality(prefs.quality); break;
+      case 'page': { const k = Number(arg); this.close(); this.comic.open(ALL_PAGES[k], k ? `Carnet, page ${k}` : 'Prologue', () => this.open('almanac')); break; }
+      case 'mail': this.showMail(); break;
+      case 'rootsgo': $('modal').classList.remove('on'); this.open('legs'); break;
+      case 'quiz': {
+        this.quizShown = extras.question(s);
+        this.quizDone = Number(arg);
+        const r = extras.answer(s, this.quizDone);
+        play(r.ok ? 'good' : 'bad');
+        if (r.ok) { this.toast(`Bien vu ! +${r.coins} 🪙${r.fert ? ` et ${r.fert} doses d'engrais 🧪` : ''}`); this.bumpCoins(); }
         break;
+      }
+      case 'quiznext': this.quizShown = null; this.quizDone = null; break;
+      case 'alert': this.toast(extras.toggleAlert(s, arg as Family) ? `🔔 Je te préviens quand les ${FAMILIES[arg as Family].name.toLowerCase()} dépassent ×1,3.` : 'Alerte retirée.'); play('tap'); break;
+      case 'nursery': { const i = extras.buyNursery(s); if (i >= 0) { play('plant'); this.scene.pop(i); this.close(); this.goZone(sim.zoneIndexOfSlot(i)); this.float(i, '🌱'); } break; }
+      case 'pass':
+        if (Date.now() - this.passAt < 4000) { this.passAt = 0; this.onPass(); }
+        else { this.passAt = Date.now(); play('tap'); }
+        break;
+      case 'root': if (extras.growRoot(s, arg as extras.Root)) { play('level'); this.buzz(25); } break;
+      case 'save-copy': this.copySave(); break;
+      case 'save-paste': this.importing = !this.importing; break;
+      case 'save-load': {
+        const box = document.getElementById('savebox') as HTMLTextAreaElement | null, got = box && sim.importSave(box.value, Date.now());
+        if (got) { this.importing = false; this.onLoad(got); this.toast('Ta partie est reprise.'); play('level'); }
+        else this.toast('Ce texte n\'est pas une partie du Grainier.');
+        break;
+      }
       case 'tier':
         if (sim.buyTier(s, n)) { this.toast(`La verrière s'agrandit : ${this.zname(n)} gagne un gradin de trois pots.`); play('level'); this.buzz(30); this.close(); this.goZone(n); }
         else this.toast(s.zonesOpen[n] ? 'Pas assez de pièces.' : 'Aménage d\'abord cette zone.');
@@ -634,12 +776,9 @@ export class UI {
       }
       case 'trek-go': {
         if (sim.trekDarkBlocked(s)) { this.toast('Il fait nuit noire : il te faut une lanterne pour partir.'); break; }
-        const finds = sim.planetFinds(s, Math.random);
-        if (!finds.length) { this.toast('Repose-toi encore un peu avant de repartir.'); break; }
+        if (!sim.planetFinds(s, Math.random).length) { this.toast('Repose-toi encore un peu avant de repartir.'); break; }
         this.close();
-        $('trek').className = 'on';
-        this.trek.open(finds, { ...sim.trekSetup(s), reach: sim.trekReach(s), land: sim.landOf(s) });
-        this.trekHud();
+        this.out.go();
         break;
       }
       case 'stall-go':
@@ -656,9 +795,7 @@ export class UI {
         this.seedOpen = this.seedOpen ? 0 : Date.now();
         this.refresh(true);
         break;
-      case 'orderinfo':
-        if (s.order) this.toast(`📦 ${s.order.who} (+${s.order.coins} 🪙) : fais fleurir une plante de la famille ${FAMILIES[s.order.family].name.toLowerCase()}, qualité ${sim.qualityWord(s.order.minQ).toLowerCase()} ou mieux, puis choisis « Livrer » à la récolte.`);
-        break;
+      case 'orderinfo': this.showOrder(); break;
       case 'buypot':
         if (sim.buyPot(s, this.arg)) { this.scene.pop(this.arg); this.buzz(20); this.open('seed', this.arg); }
         break;
@@ -722,8 +859,8 @@ export class UI {
       case 'closemodal': $('modal').classList.remove('on'); break;
       case 'reset':
         // Pas de boîte de dialogue native : deux touches rapprochées valent confirmation.
-        if (Date.now() - this.resetAskedAt < 4000) { this.resetAskedAt = 0; this.onReset(); this.toast('Nouvelle partie.'); }
-        else { this.resetAskedAt = Date.now(); this.toast('Touche encore une fois pour tout effacer.'); }
+        if (this.resetAsked) { this.resetAskedAt = 0; this.onReset(); }
+        else { this.resetAskedAt = Date.now(); play('tap'); }
         break;
     }
     this.refresh(true);
@@ -788,7 +925,6 @@ export class UI {
     $('studio').className = '';
   }
 
-  /** Bandeau de l'expédition : jour restant, panier, boussole du camp, manette, étiquette et jauge de coupe. */
   /** Le portrait du personnage avec son équipement, dans le sac à dos de l'expédition. */
   private heroShot: { key: string; c: HTMLCanvasElement } | null = null;
   private heroPic(): void {
@@ -816,58 +952,6 @@ export class UI {
       this.toast(done ? `💦 Trop d'eau ! ${SPECIES_BY_ID[p.sp].name} craint l'excès d'eau : attends que sa terre sèche.` : `${SPECIES_BY_ID[p.sp].name} boit peu : sa terre est encore humide, attends avant d'arroser.`);
     }
     return !done;
-  }
-
-  private trekHud(): void {
-    const t = this.trek;
-    if (!t.active) return;
-    const px = (el: HTMLElement, x: number, y: number) => { el.style.left = x + 'px'; el.style.top = y + 'px'; };
-    ($('tr-bar') as HTMLElement).style.width = t.day * 100 + '%';
-    $('tr-bar').classList.toggle('late', t.left < 35);
-    const tn = $('tr-night') as HTMLElement;
-    tn.style.opacity = String(t.night * (t.lantern ? 0.8 : 0.55));
-    // La lanterne perce la nuit : un cercle de lumière autour du personnage.
-    const hs = t.heroScreen;
-    const mask = t.lantern && t.night > 0.05 ? `radial-gradient(circle at ${Math.round(hs.x)}px ${Math.round(hs.y)}px, transparent ${55 + t.lantern * 14}px, #000 ${110 + t.lantern * 26}px)` : '';
-    if (tn.dataset.mask !== mask) { tn.dataset.mask = mask; tn.style.maskImage = mask; tn.style.webkitMaskImage = mask; }
-    const count: Record<string, number> = {};
-    for (const id of t.bonus) count[id] = (count[id] ?? 0) + 1;
-    // Un petit panier se montre en entier ; un grand se résume aux trois dernières trouvailles et au compte.
-    const room = t.compass >= 5 ? 2 : t.compass ? 3 : 5;
-    const shown = t.basket.map((id) => EMOJI[id] + (count[id]-- > 0 ? '✨' : '')).slice(-room).join('');
-    const b = t.cap > room ? `🧺 ${shown} ${t.basket.length}/${t.cap}` : `🧺 ${shown}${'·'.repeat(Math.max(0, t.cap - t.basket.length))}${t.loot.clay ? ` 🧱${t.loot.clay}` : ''}${t.loot.coins ? ` 🪙${t.loot.coins}` : ''}`;
-    if ($('tr-basket').textContent !== b) $('tr-basket').textContent = b;
-    const dist = t.atCamp ? '🏡 Pousse la porte' : `🏡 ${Math.round(t.campDist)} m`;
-    if ($('tr-dist').textContent !== dist) $('tr-dist').textContent = dist;
-    // Boussole : la plante rare la plus proche.
-    const rare = t.compass ? t.rare : null;
-    ($('tr-rare') as HTMLElement).style.display = rare ? '' : 'none';
-    if (rare) {
-      ($('tr-rarr') as HTMLElement).style.transform = `rotate(${rare.angle}rad)`;
-      const rd = `${rare.id ? EMOJI[rare.id] + ' ' : ''}${Math.round(rare.dist)} m`;
-      if ($('tr-rd').textContent !== rd) $('tr-rd').textContent = rd;
-    }
-    const arrow = $('tr-arrow');
-    arrow.style.transform = `rotate(${t.campAngle}rad)`;
-    arrow.style.visibility = t.atCamp ? 'hidden' : 'visible';
-    const stick = $('tr-stick');
-    stick.className = t.stick ? 'on' : '';
-    if (t.stick) {
-      px(stick, t.stick.x, t.stick.y);
-      (stick.firstElementChild as HTMLElement).style.transform = `translate(${t.stick.dx}px, ${t.stick.dy}px)`;
-    }
-    const lab = $('tr-label'), r = t.nearRect();
-    let html = '', hint = !t.atCamp ? '' : t.day > 0.93 && !t.basket.length ? 'Pose le pouce n\'importe où et pousse dans la direction où aller. Plus tu t\'éloignes de la serre, plus les plantes sont rares.' : 'Pour rentrer, marche jusqu\'à la serre et pousse sa porte.';
-    if (r && t.near >= 0) {
-      const sp = SPECIES_BY_ID[t.nearId];
-      html = t.nearHidden ? '<b>Un fourré…</b>' : `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}${this.s.disc[sp.id]?.seen ? '' : '<i>NOUVEAU</i>'}`;
-      hint = t.picking ? '' : t.nearHidden ? 'Frotte le fourré du doigt pour écarter ses branches.' : t.full ? 'Ton panier est plein : rentre à la serre.' : 'Touche la plante pour la cueillir.';
-      px(lab, r.x, r.y);
-    } else if (t.full) hint = 'Ton panier est plein : rentre à la serre.';
-    if (t.lost) hint = 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.';
-    if (html !== this.trekLabel) { this.trekLabel = html; lab.innerHTML = html; lab.className = html ? 'on' : ''; }
-    const hintEl = $('tr-hint');
-    if (hintEl.textContent !== hint) { hintEl.textContent = hint; hintEl.className = hint ? 'on' : ''; }
   }
 
   /** Bandeau de l'étal : recette, série, clients à venir, et une bulle par client qui attend. */
@@ -903,27 +987,6 @@ export class UI {
     m.innerHTML = `<div class="mtitle">${served ? 'Recette du jour' : 'Étal fermé'}</div><div class="take"><b>+${fmt(earned)} 🪙</b><span>${served} client${served > 1 ? 's' : ''} servi${served > 1 ? 's' : ''}${missed ? ` · ${missed} reparti${missed > 1 ? 's' : ''} sans rien` : ''}</span>${left ? `<span>${left} plante${left > 1 ? 's' : ''} retourne${left > 1 ? 'nt' : ''} en réserve.</span>` : ''}</div><button class="btn primary" data-act="closemodal">Retour à la serre</button>`;
     m.classList.add('on');
     if (earned) { play('level'); this.bumpCoins(); }
-    this.refresh(true);
-  }
-
-  /** Retour à la serre : le panier devient des graines, fêtées comme un sachet. */
-  private trekHome(): void {
-    if (!this.trek.active) return;
-    const lost = this.trek.lost;
-    const loot = { ...this.trek.loot };
-    const got = sim.trekEnd(this.s, this.trek.basket, this.trek.bonus, loot);
-    const extra = [loot.clay ? `+${loot.clay} argile` : '', loot.coins ? `+${fmt(loot.coins)} 🪙` : ''].filter(Boolean).join(' et ');
-    this.pick.stop();
-    $('pick').className = '';
-    this.trek.close();
-    $('trek').className = '';
-    this.trekLabel = '';
-    if (got.length) {
-      this.showPacket(got);
-      const title = $('modal').querySelector('.mtitle');
-      if (title) title.textContent = lost ? 'Ce qu\'il reste de ta cueillette' : 'Ta cueillette';
-      if (extra) this.toast(`Ramassé en chemin : ${extra}.`);
-    } else this.toast(extra ? `Panier vide, mais tu rapportes ${extra}.` : lost ? 'La nuit t\'a tout fait perdre. Rentre plus tôt la prochaine fois !' : 'Tu rentres le panier vide. La prochaine sortie sera la bonne !');
     this.refresh(true);
   }
 
@@ -968,6 +1031,7 @@ export class UI {
   // ---------- effets ----------
 
   private buzz(ms: number): void {
+    if (!prefs.haptics) return;
     try { navigator.vibrate?.(ms); } catch { /* pas de vibreur */ }
   }
 
@@ -1269,7 +1333,7 @@ export class UI {
       if (html !== this.seedsHtml) { this.seedsHtml = html; $('seeds').innerHTML = html; }
       // Chaque geste est expliqué une seule fois, au moment où il devient utile.
       const tip = (k: string, on: boolean, text: string) => {
-        if (!on || s.hints?.[k] || this.kind !== 'none' || this.studio.mode || this.trek.active || this.stall.active || Date.now() - this.tipAt < 6000) return;
+        if (!on || s.hints?.[k] || this.kind !== 'none' || this.studio.mode || this.out.trek.active || this.stall.active || Date.now() - this.tipAt < 6000) return;
         (s.hints ??= {})[k] = true;
         this.tipAt = Date.now();
         this.toast(text);
@@ -1287,6 +1351,8 @@ export class UI {
       tip('land', !sim.landOpen(s, 1) && sim.collection(s).bloomed >= 20, '🌴 Un autre continent t\'attend au-delà de l\'océan : fais fleurir 25 espèces, puis débloque-le depuis le sac à dos de l\'expédition.');
       tip('drag', s.slots.filter((sl) => sl.pot).length >= 2 && s.stats.planted >= 2, '✋ Un pot se déplace en le faisant glisser du doigt vers un autre emplacement.');
     }
+    this.discover();
+    for (const f of extras.ringing(s)) { this.toast(`🔔 ${FAMILIES[f].icon} Les ${FAMILIES[f].name.toLowerCase()} montent à ×${s.market[f].p.toFixed(2).replace('.', ',')}. C'est le moment de vendre !`); play('good'); }
     // Emplacements
     s.slots.forEach((slot, i) => {
       const el = this.slotEls[i];
@@ -1356,13 +1422,15 @@ export class UI {
         txt = !s.upgrades.water ? '💧 Arrosage' : left < 1 ? '💧 Cuve vide !' : `💧 ${Math.floor(left)} / ${cap}`;
       }
       else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length ? `💐 Étal · ${s.stock.length}` : h.label; }
+      const need = HOT_FEATURE[h.act] ?? (h.act.startsWith('gext') ? 'jardin' : null);
+      if (need && !journey.unlocked(s, need)) txt = '';
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
       sp.classList.toggle('alert', alert);
       el.style.display = txt ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
-      el.hidden = s.zonesOpen[r];
+      el.hidden = s.zonesOpen[r] || !journey.unlocked(s, 'zones');
       const txt = `🔒 ${fmt(sim.ZONE_PRICES[r])} 🪙`;
       if (el.textContent !== txt) el.textContent = txt;
       el.classList.toggle('can', s.coins >= sim.ZONE_PRICES[r]);
@@ -1373,6 +1441,7 @@ export class UI {
     const st = `🏛️ Vitrine ${shown}/${sim.SHOWCASE_SIZE}${tips > 0 ? ` · +${fmt(tips)} 🪙` : ''}`;
     if (this.showEl.textContent !== st) this.showEl.textContent = st;
     this.showEl.classList.toggle('can', tips >= 5);
+    this.showEl.hidden = !journey.unlocked(s, 'vitrine');
 
     // Haut d'écran
     const col = sim.collection(s);
@@ -1384,7 +1453,7 @@ export class UI {
     const ct = sim.contestOf(s);
     const prize = !!sim.CONTEST[ct.claimed] && ct.blooms >= sim.CONTEST[ct.claimed].need;
     const ready = sim.TROPHIES.filter((x) => sim.trophyReady(s, x)).length;
-    const hud = `<div class="hudrow"><div class="pill coins">🪙 ${fmt(s.coins)}</div><button class="pill season" data-act="nav" data-arg="season">${sim.isNight(s) ? '🌑' : SEASONS[se.index].icon}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot">!</i>' : ''}</button><button class="pill lvl" data-act="nav" data-arg="trophies"><span>🎓 <small>Niv.</small> ${lv.level}</span><i class="xp"><i style="width:${Math.round(100 * lv.into / lv.span)}%"></i></i>${ready ? `<i class="dot">${ready}</i>` : ''}</button><button class="pill" data-act="nav" data-arg="almanac">📖 ${col.bloomed}<small>/${SPECIES.length}</small></button></div>${info}`;
+    const hud = `<div class="hudrow"><div class="pill coins">🪙 ${fmt(s.coins)}</div>${journey.unlocked(s, 'season') ? `<button class="pill season" data-act="nav" data-arg="season">${sim.isNight(s) ? '🌑' : SEASONS[se.index].icon}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot">!</i>' : ''}</button>` : ''}<button class="pill lvl" data-act="nav" data-arg="trophies"><span>🎓 <small>Niv.</small> ${lv.level}</span><i class="xp"><i style="width:${Math.round(100 * lv.into / lv.span)}%"></i></i>${ready ? `<i class="dot">${ready}</i>` : ''}</button><button class="pill" data-act="nav" data-arg="almanac">📖 ${col.bloomed}</button><button class="pill gearb" data-act="nav" data-arg="reglages" aria-label="Réglages">⚙️</button></div>${info}`;
     if (hud !== this.lastHud && (force || !this.pointerDown)) { $('hud').innerHTML = hud; this.lastHud = hud; }
 
     // Nouvelles fiches à fêter
@@ -1397,7 +1466,8 @@ export class UI {
     // Ce qui est prêt se signale ici d'une pastille, même quand on regarde ailleurs.
     const al = (s.packets > 0 ? `<button class="chip ord al" data-act="nav" data-arg="packets">🎁 ${s.packets}</button>` : '')
       + (kilnDone ? '<button class="chip ord al" data-act="nav" data-arg="atelier">🏺 !</button>' : '');
-    const oc = al + (o ? `<button class="chip ord" data-act="orderinfo">📦 ${FAMILIES[o.family].icon} ${clock(o.left)}</button>` : '');
+    const post = journey.mail(s) ? '<button class="chip ord al" data-act="mail">✉️</button>' : '';
+    const oc = post + al + (o && journey.unlocked(s, 'orders') ? `<button class="chip ord" data-act="orderinfo">📦 ${FAMILIES[o.family].icon} ${clock(o.left)}</button>` : '');
     const qh = (q ? `<button class="qt" data-act="questgo">🎯 ${esc(q.text)}</button>${q.done(s)
       ? `<button class="btn gold small" data-act="quest">+${q.reward} 🪙</button>`
       : `<span class="chip">+${q.reward} 🪙</span>`}` : oc ? '<span class="qt"></span>' : '') + oc;
@@ -1406,7 +1476,7 @@ export class UI {
     // Panneau
     if (this.kind !== 'none') {
       const html = sheetHtml(this);
-      if (html !== this.lastSheet && (force || !this.pointerDown)) {
+      if (html !== this.lastSheet && (force || !this.pointerDown) && document.activeElement?.id !== 'savebox') {
         const body = $('sheet').querySelector('.sh-body');
         const top = body?.scrollTop ?? 0;
         $('sheet').innerHTML = html;

@@ -27,6 +27,9 @@ export class CaveUI {
   /** Bac vide pour lequel on choisit un champignon (-1 : aucun). */
   private picking = -1;
 
+  /** Vrai quand on est descendu. */
+  get active(): boolean { return this.cellar.active; }
+
   constructor(private host: CaveHost) {
     $('cave').innerHTML = '<canvas id="cvgl"></canvas><div class="tr-top"><div class="tr-row cv-row"><button class="btn small cv-up" data-act="cave-close">Remonter</button><span class="pill" id="cv-coins"></span><span class="pill" id="cv-time"></span></div></div><div id="cv-labels"></div><p id="cv-hint" class="on"></p><div id="cv-pick"></div>';
     const c = new Cellar($('cvgl') as HTMLCanvasElement);

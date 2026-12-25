@@ -26,6 +26,18 @@ interface Find {
   fly: number;
 }
 interface Spot { x: number; z: number; r: number }
+/** Une clairière telle que l'interface la décrit : où, ce qu'on y a planté, et si la brume la couvre. */
+export interface Glade { ring: number; x: number; z: number; beds: (string | null)[]; asleep: boolean }
+interface GladeView extends Glade {
+  mounds: { x: number; z: number; inner: THREE.Group; plant: THREE.Object3D | null; pop: number }[];
+  mist: { thing: Thing; inner: THREE.Object3D; phase: number }[];
+  bloom: THREE.Object3D[];
+  /** 1 endormie, 0 réveillée. */
+  sleep: number;
+}
+/** Rayon d'une clairière, et des trois buttes autour de sa borne. */
+const GLADE = 4.4;
+const MOUNDS = 1.9;
 
 /**
  * Rayon de la boule qu'on voit sous ses pieds, et limites des régions sur la carte (mètres depuis la serre).
@@ -97,6 +109,20 @@ function makeGeo() {
   };
 }
 
+
+/** La serre vue du dehors : un pavillon de verre à huit pans. */
+export function buildHouse(): THREE.Group {
+  const house = group(mesh(new THREE.CylinderGeometry(1.75, 1.85, 0.35, 8), 0xf4efe4, 0, 0.17, 0), mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.5, 8), 0xbfe9f2, 0, 1.1, 0),
+    mesh(new THREE.ConeGeometry(2.0, 1.3, 8), 0x7fd0c0, 0, 2.5, 0), mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.12, 8), 0xfdfaf2, 0, 1.87, 0),
+    mesh(new THREE.SphereGeometry(0.2, 8, 6), 0xf2c94c, 0, 3.25, 0), mesh(new THREE.BoxGeometry(0.75, 1.25, 0.1), 0x3f8a6a, 0, 0.95, -1.5, false));
+  for (let i = 0; i < 8; i++) {
+    const pa = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const rib = mesh(new THREE.BoxGeometry(0.1, 0.1, 2.25), 0xfdfaf2, Math.sin(pa) * 0.95, 2.52, Math.cos(pa) * 0.95, false);
+    rib.rotation.set(0.56, pa, 0, 'YXZ');
+    house.add(mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), 0xfdfaf2, Math.sin(pa) * 1.62, 1.1, Math.cos(pa) * 1.62), rib);
+  }
+  return house;
+}
 
 /** Le personnage, chapeau de paille et sac à dos, avec l'équipement qu'il porte : on voit ses progrès d'un coup d'œil. */
 export function buildHero(g: TrekSetup['gear']): THREE.Group {
@@ -180,7 +206,22 @@ export class Planet {
   lost = false;
   slowed = false;
   onChange: () => void = () => {};
-  onEvent: (kind: 'pick' | 'perfect' | 'miss' | 'reveal' | 'slow' | 'dusk' | 'clay' | 'coins' | 'wall' | 'region', id?: string) => void = () => {};
+  /** Le doigt a creusé la butte `k` de la clairière `ring` : à l'interface de dire quelle plante y va (ou null). */
+  onBed: (ring: number, k: number) => string | null = () => null;
+  /** Les trois plantes sont en terre et la brume s'est levée. */
+  onWake: (ring: number) => void = () => {};
+  /** Butte à portée de main : clairière et numéro (null : aucune). */
+  bed: { ring: number; k: number } | null = null;
+  private glades: GladeView[] = [];
+  private wall: { thing: Thing; inner: THREE.Object3D }[] = [];
+  private oldWall: { thing: Thing; inner: THREE.Object3D }[] = [];
+  private dig = 0;
+  /** Secondes restantes de la scène de réveil. */
+  private waking = 0;
+  private wokenRing = -1;
+  private seat: (list: { id: string; hidden: boolean; tier: number; ring: number }[]) => void = () => {};
+  private raise: () => void = () => {};
+  onEvent: (kind: 'dig' | 'pick' | 'perfect' | 'miss' | 'reveal' | 'slow' | 'dusk' | 'clay' | 'coins' | 'wall' | 'region', id?: string) => void = () => {};
   /** La plante à portée vient d'être touchée : à l'interface de lancer le jeu de cueillette. */
   onPick: (id: string) => void = () => {};
   onEnd: () => void = () => {};
@@ -206,7 +247,7 @@ export class Planet {
   private puffs: THREE.Mesh[] = [];
   private hero = new THREE.Group();
   private ground: THREE.Mesh | null = null;
-  private uni: { uP: { value: THREE.Vector2 } } | null = null;
+  private uni: { uP: { value: THREE.Vector2 }; uEdge: { value: number }; uG: { value: THREE.Vector3[] } } | null = null;
   /** Pour chaque sommet du sol : son décalage sur la carte par rapport au personnage. */
   private offs = new Float32Array(0);
   /** Position sur la carte, et direction du regard. */
@@ -236,7 +277,7 @@ export class Planet {
     window.addEventListener('resize', () => { if (this.active) this.resize(); });
   }
 
-  open(finds: { id: string; hidden: boolean; tier: number; ring: number }[], setup: Partial<TrekSetup> & { time: number; speed: number; cap: number; reach: number; land?: number }): void {
+  open(finds: { id: string; hidden: boolean; tier: number; ring: number }[], setup: Partial<TrekSetup> & { time: number; speed: number; cap: number; reach: number; land?: number; glades?: Glade[] }): void {
     this.slow = setup.slow ?? 0.35;
     this.ease = setup.ease ?? 0;
     this.lootMul = setup.loot ?? 1;
@@ -267,7 +308,7 @@ export class Planet {
     this.fx = 0; this.fz = -1;
     this.zoom = 66;
     this.intro = 1.3;
-    this.build(finds);
+    this.build(finds, setup.glades ?? []);
     this.active = true;
     this.resize();
     this.last = performance.now();
@@ -288,6 +329,13 @@ export class Planet {
     this.slows = [];
     this.pickups = [];
     this.glints = [];
+    this.glades = [];
+    this.wall = [];
+    this.oldWall = [];
+    this.bed = null;
+    this.dig = 0;
+    this.waking = 0;
+    this.wokenRing = -1;
     this.clouds = new THREE.Group();
     this.hero = new THREE.Group();
     this.ground = null;
@@ -335,7 +383,7 @@ export class Planet {
     t.obj.quaternion.setFromRotationMatrix(_m.makeBasis(ax, up, az)).multiply(_q.setFromAxisAngle(UP, t.spin));
   }
 
-  private build(list: { id: string; hidden: boolean; tier: number; ring: number }[]): void {
+  private build(list: { id: string; hidden: boolean; tier: number; ring: number }[], glades: Glade[]): void {
     const w = this.world;
     const rnd = Math.random;
     const L = this.land;
@@ -372,12 +420,12 @@ export class Planet {
     geo.setAttribute('aOff', new THREE.BufferAttribute(this.offs, 2));
     // La peinture se calcule au pixel près d'après la carte : frontières nettes, cernées d'un trait, quel que soit le maillage.
     const gm = mat(0xffffff).clone() as THREE.MeshToonMaterial;
-    const uni = { uP: { value: new THREE.Vector2() }, uEdge: { value: this.edge }, uC0: { value: ground[0] }, uC1: { value: ground[1] }, uC2: { value: ground[2] }, uMist: { value: MIST } };
+    const uni = { uP: { value: new THREE.Vector2() }, uEdge: { value: this.edge }, uC0: { value: ground[0] }, uC1: { value: ground[1] }, uC2: { value: ground[2] }, uMist: { value: MIST }, uG: { value: [0, 1, 2].map((k) => { const g = glades.find((x) => x.ring === k); return new THREE.Vector3(g?.x ?? 9999, g?.z ?? 9999, g?.asleep ? 1 : 0); }) } };
     this.uni = uni;
     gm.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aOff;\nvarying vec2 vOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOff = aOff;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uP;\nuniform float uEdge;\nuniform vec3 uC0;\nuniform vec3 uC1;\nuniform vec3 uC2;\nuniform vec3 uMist;\nvarying vec2 vOff;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uP;\nuniform float uEdge;\nuniform vec3 uC0;\nuniform vec3 uC1;\nuniform vec3 uC2;\nuniform vec3 uMist;\nuniform vec3 uG[3];\nvarying vec2 vOff;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec2 m = uP + vOff;
@@ -393,6 +441,12 @@ export class Planet {
           if (b < 0.09) g *= 0.42;
           else if (b < 0.55 && (d < r0 || (d > r0 + 1.0 && d < r1))) g = mix(g, vec3(1.0), 0.22);
           if (d0 < ${CAMP.toFixed(1)}) g *= 1.1;
+          // Clairières : terre grise et lilas tant que la brume y dort, herbe tendre une fois réveillées.
+          for (int i = 0; i < 3; i++) {
+            float q = length(m - uG[i].xy) + sin(atan(m.y - uG[i].y, m.x - uG[i].x) * 5.0) * 0.3;
+            if (q < 4.4) g = mix(vec3(0.36, 0.72, 0.28) * (q < 3.0 ? 1.12 : 1.0), vec3(0.42, 0.38, 0.56) * (q < 3.0 ? 1.1 : 1.0), smoothstep(0.0, 1.0, uG[i].z * 6.0 - q));
+            if (abs(q - 4.4) < 0.07) g *= 0.45;
+          }
           if (d0 > uEdge + 0.3) g = uMist;
           diffuseColor.rgb = g;
         }`);
@@ -405,8 +459,9 @@ export class Planet {
 
     // Les plantes sauvages d'abord : le décor s'installe autour d'elles.
     const tierPart: [number, number][] = [[0.3, 0.6], [0.5, 0.85], [0.8, 0.95]];
+    const place = (list: { id: string; hidden: boolean; tier: number; ring: number }[]): Find[] => {
     const count: Record<string, number> = {};
-    this.finds = list.map((f) => {
+    return list.map((f) => {
       const key = `${f.ring}-${f.tier}`;
       const k = count[key] = (count[key] ?? -1) + 1;
       const n = list.filter((o) => o.ring === f.ring && o.tier === f.tier).length;
@@ -435,12 +490,18 @@ export class Planet {
         inner.add(glint);
         this.glints.push(glint);
       }
-      const thing = this.add(group(inner), Math.sin(a) * r, -Math.cos(a) * r, rnd() * 6);
+      let fx = Math.sin(a) * r, fz = -Math.cos(a) * r;
+      // Jamais dans une clairière : on la pousse juste au bord.
+      for (const g of glades) { const dx = fx - g.x, dz = fz - g.z, d = Math.hypot(dx, dz) || 1; if (d < GLADE + 1.5) { fx = g.x + (dx / d) * (GLADE + 1.6); fz = g.z + (dz / d) * (GLADE + 1.6); } }
+      const thing = this.add(group(inner), fx, fz, rnd() * 6);
       return { id: f.id, tier: f.tier, thing, inner, cover, rub: 0, taken: false, fly: 0 };
     });
+    };
+    this.finds = place(list);
+    this.seat = (more) => { const add = place(more); for (const f of add) { finish(f.thing.obj); this.wrap(f.thing); } this.finds.push(...add); };
 
     // Place libre : ni sur le parvis de la serre, ni sur une plante, ni dans un tronc.
-    const free = (x: number, z: number, r: number) => Math.hypot(x, z) > CAMP + r + 0.6 && this.finds.every((f) => Math.hypot(f.thing.x - x, f.thing.z - z) > r + 1.5) && this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > r + s.r)
+    const free = (x: number, z: number, r: number) => Math.hypot(x, z) > CAMP + r + 0.6 && this.finds.every((f) => Math.hypot(f.thing.x - x, f.thing.z - z) > r + 1.5) && glades.every((g) => Math.hypot(g.x - x, g.z - z) > GLADE + r * 0.6) && this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > r + s.r)
       // Seules les herbes et les roseaux poussent dans l'eau et les ronces.
       && (r < 0.3 || this.slows.every((s) => Math.hypot(s.x - x, s.z - z) > r + s.r));
     /** Sème `n` objets entre deux distances de la serre. */
@@ -558,27 +619,21 @@ export class Planet {
 
     // Au bord de la dernière région ouverte, une mer de nuages cache la suite.
     // Elle commence là où l'on est arrêté : on bute dans les nuages, jamais dans le vide.
-    {
-      this.puffs = this.puffs.length ? this.puffs : [1, 2, 3, 4, 5].map((k) => cloud(0.95, k));
+    this.puffs = this.puffs.length ? this.puffs : [1, 2, 3, 4, 5].map((k) => cloud(0.95, k));
+    this.raise = () => {
       const n = Math.round((this.edge * Math.PI * 2) / 1.1);
       for (let k = 0; k < n; k++) {
         const s = 1.0 + rnd() * 0.6, a = (k / n) * Math.PI * 2, r = this.edge - 0.3 + (k % 3) * 1.2 + rnd() * 0.5;
         const puff = this.puffs[k % 5].clone();
         puff.scale.setScalar(s);
-        this.add(group(puff), Math.sin(a) * r, -Math.cos(a) * r, rnd() * 6);
+        this.wall.push({ thing: this.add(group(puff), Math.sin(a) * r, -Math.cos(a) * r, rnd() * 6), inner: puff });
       }
-    }
+    };
+    this.raise();
+    this.glades = glades.map((g) => this.buildGlade(g, rnd));
 
     // La serre, au centre de la carte : un pavillon de verre. C'est là qu'il faut être quand la nuit tombe.
-    const house = group(mesh(new THREE.CylinderGeometry(1.75, 1.85, 0.35, 8), 0xf4efe4, 0, 0.17, 0), mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.5, 8), 0xbfe9f2, 0, 1.1, 0),
-      mesh(new THREE.ConeGeometry(2.0, 1.3, 8), 0x7fd0c0, 0, 2.5, 0), mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.12, 8), 0xfdfaf2, 0, 1.87, 0),
-      mesh(new THREE.SphereGeometry(0.2, 8, 6), 0xf2c94c, 0, 3.25, 0), mesh(new THREE.BoxGeometry(0.75, 1.25, 0.1), 0x3f8a6a, 0, 0.95, -1.5, false));
-    for (let i = 0; i < 8; i++) {
-      const pa = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const rib = mesh(new THREE.BoxGeometry(0.1, 0.1, 2.25), 0xfdfaf2, Math.sin(pa) * 0.95, 2.52, Math.cos(pa) * 0.95, false);
-      rib.rotation.set(0.56, pa, 0, 'YXZ');
-      house.add(mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), 0xfdfaf2, Math.sin(pa) * 1.62, 1.1, Math.cos(pa) * 1.62), rib);
-    }
+    const house = buildHouse();
     house.scale.setScalar(1.25);
     this.add(house, 0, 0);
     solid(0, 0, 2.3);
@@ -611,6 +666,113 @@ export class Planet {
     });
     this.paint();
     for (const t of this.things) this.wrap(t);
+  }
+
+  /** Une clairière : sa borne gravée, trois buttes de terre, un cercle de pierres, et la brume ou les fleurs. */
+  private buildGlade(g: Glade, rnd: () => number): GladeView {
+    const view: GladeView = { ...g, beds: [...g.beds], mounds: [], mist: [], bloom: [], sleep: g.asleep ? 1 : 0 };
+    const s = new Sculpt();
+    s.ball(0, 0.05, 0, 0.55, 0.16, 0.5, grad(0x8f88a4, 0xb4acc4), 7);
+    s.place(0, 0, 0, 0.12, 0, 0.05, 1, () => s.lathe([[0.3, 0], [0.27, 0.9], [0.2, 1.12], [0, 1.2]], grad(0x9a94ac, 0xcac4d4), 7));
+    // Une feuille gravée : la marque de Mélisse.
+    s.place(0, 0.45, 0.26, 0, 0.05, 0, 1, () => s.leaf({ len: 0.5, w: 0.26, shape: 'oval', thick: 0.35, paint: 0xf2c94c, seg: 6 }));
+    this.add(group(s.mesh()), g.x, g.z, 0.3);
+    this.solids.push({ x: g.x, z: g.z, r: 0.4 });
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + 0.2;
+      const m = plantOf('rocher', k % 4, `${this.land}|glade`, (c) => c);
+      m.scale.setScalar(0.5 + (k % 3) * 0.12);
+      this.add(group(m), g.x + Math.sin(a) * (GLADE - 0.35), g.z + Math.cos(a) * (GLADE - 0.35), k);
+    }
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + Math.PI / 3, x = g.x + Math.sin(a) * MOUNDS, z = g.z + Math.cos(a) * MOUNDS;
+      const d = new Sculpt();
+      d.ball(0, 0, 0, 0.55, 0.22, 0.55, grad(0x5a3f34, 0x8a6248), 9, (v) => 1 + 0.08 * Math.sin(v.x * 9 + k) * Math.cos(v.z * 8));
+      const inner = group(d.mesh());
+      this.add(group(inner), x, z, 0);
+      view.mounds.push({ x, z, inner, plant: null, pop: 0 });
+      if (g.beds[k]) this.setPlant(view, k, g.beds[k]!);
+    }
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2, r = k % 3 ? GLADE - 0.5 : 1.1;
+      const puff = this.puffs[k % 5].clone();
+      puff.scale.setScalar(0.55 + (k % 4) * 0.14);
+      view.mist.push({ thing: this.add(group(puff), g.x + Math.sin(a) * r, g.z + Math.cos(a) * r, rnd() * 6), inner: puff, phase: k * 0.8 });
+    }
+    for (let k = 0; k < 26; k++) {
+      const a = rnd() * 6.28, r = 0.8 + rnd() * (GLADE - 1.2);
+      const x = g.x + Math.sin(a) * r, z = g.z + Math.cos(a) * r;
+      if (view.mounds.some((m) => Math.hypot(m.x - x, m.z - z) < 0.75)) continue;
+      const f = plantOf(k % 4 ? 'fleur' : 'herbe', k % 4, `${this.land}|glade`, (c) => c);
+      f.castShadow = false;
+      const h = new THREE.Group();
+      h.add(f);
+      h.userData.k = 0.9 + rnd() * 0.5;
+      h.scale.setScalar(view.sleep ? 0.001 : h.userData.k);
+      this.add(group(h), x, z, rnd() * 6);
+      view.bloom.push(h);
+    }
+    this.gladeMist(view, 0);
+    return view;
+  }
+  private setPlant(v: GladeView, k: number, id: string): void {
+    const m = v.mounds[k], p = finish(buildPlant(SPECIES_BY_ID[id], 4, 1, 0));
+    p.scale.setScalar(1.15);
+    p.position.y = 0.16;
+    m.inner.add(p);
+    m.plant = p;
+    v.beds[k] = id;
+  }
+  /** La brume d'une clairière : elle flotte sur place, puis monte et s'efface au réveil. */
+  private gladeMist(v: GladeView, t: number): void {
+    v.mist.forEach((o, k) => {
+      const base = 0.55 + (k % 4) * 0.14;
+      o.inner.visible = v.sleep > 0.01;
+      o.inner.position.y = 0.25 + Math.sin(t * 0.7 + o.phase) * 0.14 + (1 - v.sleep) * 4;
+      o.inner.scale.setScalar(Math.max(0.001, base * Math.min(1, v.sleep * 1.6)));
+    });
+  }
+  /** Clairière endormie la plus proche parmi les régions ouvertes : direction et distance. */
+  get story(): { angle: number; dist: number } | null {
+    let best: { angle: number; dist: number } | null = null;
+    for (const g of this.glades) {
+      if (!g.asleep || g.ring >= this.reach) continue;
+      const dist = Math.hypot(g.x - this.px, g.z - this.pz);
+      if (!best || dist < best.dist) best = { angle: Math.atan2(-(g.x - this.px), g.z - this.pz), dist };
+    }
+    return best;
+  }
+  /** Position à l'écran de la butte à portée. */
+  bedRect(): { x: number; y: number } | null {
+    const g = this.bed && this.glades.find((x) => x.ring === this.bed!.ring);
+    if (!g || !this.bed) return null;
+    const m = g.mounds[this.bed.k], q = this.screen(m.inner.parent!.position.clone().multiplyScalar(1 + 1.1 / R));
+    return q.ok ? q : null;
+  }
+  get digging(): number { return Math.min(1, this.dig / 0.7); }
+  /** Pose la plante choisie dans la butte creusée ; à la troisième, la clairière se réveille. */
+  private plantBed(): void {
+    const at = this.bed, g = at && this.glades.find((x) => x.ring === at.ring);
+    this.dig = 0;
+    this.down = null;
+    if (!at || !g) return;
+    const id = this.onBed(at.ring, at.k);
+    if (!id) return;
+    this.setPlant(g, at.k, id);
+    g.mounds[at.k].pop = 1;
+    this.bed = null;
+    if (g.beds.every(Boolean)) { this.waking = 4.6; this.wokenRing = at.ring; g.asleep = false; }
+    this.onChange();
+  }
+  /** Ouvre la région suivante sans quitter l'expédition : la mer de nuages recule, de nouvelles plantes apparaissent. */
+  extend(list: { id: string; hidden: boolean; tier: number; ring: number }[]): void {
+    if (this.reach >= RINGS.length) return;
+    this.reach++;
+    this.oldWall = this.wall;
+    this.wall = [];
+    this.raise();
+    this.seat(list);
+    for (const th of this.things) this.wrap(th);
   }
 
   /** Fait défiler la peinture du sol sous le personnage. */
@@ -708,11 +870,13 @@ export class Planet {
   }
 
   private onDown(e: PointerEvent): void {
-    if (!this.active || this.ended || this.picking) return;
+    if (!this.active || this.ended || this.picking || this.waking > 0) return;
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.at(e);
     const onPlant = this.onPlant(p);
     this.down = { x: p.x, y: p.y, sx: p.x, sy: p.y, t: performance.now(), rub: onPlant && this.nearHidden };
+    const spot = this.bedRect();
+    if (spot && Math.hypot(p.x - spot.x, p.y - spot.y - 34) < 70) { this.dig = 0.001; this.fx = 0; this.fz = -1; this.onChange(); return; }
     if (!onPlant) this.stick = { x: p.x, y: p.y, dx: 0, dy: 0 };
     this.onChange();
   }
@@ -721,6 +885,7 @@ export class Planet {
     const d = this.down;
     if (!d || !this.active) return;
     const p = this.at(e);
+    if (this.dig > 0) { if (Math.hypot(p.x - d.sx, p.y - d.sy) > 60) this.dig = 0; return; }
     if (d.rub) {
       // On frotte le fourré pour écarter ses branches.
       const f = this.finds[this.near];
@@ -750,6 +915,7 @@ export class Planet {
   private onUp(e: PointerEvent): void {
     const d = this.down;
     this.down = null;
+    if (this.dig > 0) { this.dig = 0; this.onChange(); return; }
     const hadStick = !!this.stick;
     this.stick = null;
     if (hadStick) this.onChange();
@@ -803,7 +969,7 @@ export class Planet {
     const t = now / 1000;
     const cam = this.camera;
 
-    if (!this.ended && !this.picking) {
+    if (!this.ended && !this.picking && this.waking <= 0) {
       const before = Math.ceil(this.left);
       this.left = Math.max(0, this.left - dt);
       if (Math.ceil(this.left) !== before) this.onChange();
@@ -821,7 +987,7 @@ export class Planet {
 
     // Marche : le personnage va là où pousse le pouce, et la planète roule sous lui.
     let moving = false;
-    if (this.stick && !this.picking && !this.ended) {
+    if (this.stick && !this.picking && !this.ended && this.waking <= 0) {
       const sx = this.stick.dx / 70, sz = this.stick.dy / 70, len = Math.hypot(sx, sz);
       if (len > 0.12) {
         moving = true;
@@ -857,7 +1023,7 @@ export class Planet {
 
     // La caméra : de très haut au départ (on voit toute la planète), puis elle plonge derrière le personnage.
     this.intro = Math.max(0, this.intro - dt);
-    const goal = this.intro > 0 ? 66 : this.picking ? 9 : this.ended ? 30 : 13;
+    const goal = this.intro > 0 ? 66 : this.waking > 0 ? 24 : this.picking ? 9 : this.ended ? 30 : 13;
     this.zoom += (goal - this.zoom) * Math.min(1, dt * (this.zoom > 16 && !this.ended ? 1.6 : 3));
     const z = this.zoom, far = Math.max(0, Math.min(1, (z - 16) / 34));
     // De loin, on regarde la planète entière ; de près, le personnage, un peu en avant de lui.
@@ -865,6 +1031,41 @@ export class Planet {
     cam.up.set(0, far > 0.5 ? 0 : 1, far > 0.5 ? -1 : 0);
     cam.lookAt(0, (R + 0.6) * (1 - far), -2.0 * (1 - far));
     cam.updateMatrixWorld(true);
+
+    // Clairières : la butte à portée, le doigt qui creuse, la brume qui se lève.
+    if (this.dig > 0) {
+      this.dig += dt;
+      if (Math.floor(this.dig * 6) !== Math.floor((this.dig - dt) * 6)) this.onEvent('dig');
+      if (this.dig >= 0.7) this.plantBed();
+    } else if (!this.picking && this.waking <= 0) {
+      let hit: { ring: number; k: number } | null = null, near = 1.7;
+      for (const g of this.glades) if (g.asleep) g.mounds.forEach((m, k) => { const d = Math.hypot(m.x - this.px, m.z - this.pz); if (!g.beds[k] && d < near) { near = d; hit = { ring: g.ring, k }; } });
+      const h = hit as { ring: number; k: number } | null;
+      if (h?.ring !== this.bed?.ring || h?.k !== this.bed?.k) { this.bed = h; this.onChange(); }
+    }
+    for (const g of this.glades) {
+      if (Math.hypot(g.x - this.px, g.z - this.pz) > 26) continue;
+      if (!g.asleep && g.sleep > 0 && this.waking < 3.6) {
+        g.sleep = Math.max(0, g.sleep - dt * 0.42);
+        this.uni!.uG.value[g.ring].z = g.sleep;
+        g.bloom.forEach((b, i) => { const k = Math.max(0, Math.min(1, (1 - g.sleep) * 2.2 - (i / g.bloom.length) * 1.1)); b.scale.setScalar(Math.max(0.001, b.userData.k * k * (1 + 0.35 * Math.sin(k * Math.PI)))); });
+      }
+      this.gladeMist(g, t);
+      g.mounds.forEach((m, k) => {
+        const dug = this.dig > 0 && this.bed?.ring === g.ring && this.bed.k === k;
+        m.inner.rotation.z = dug ? Math.sin(t * 40) * 0.06 : 0;
+        if (m.pop > 0) { m.pop = Math.max(0, m.pop - dt * 1.3); m.plant?.scale.setScalar(1.15 * (1 - m.pop) * (1 + 0.5 * Math.sin(m.pop * Math.PI))); }
+      });
+    }
+    if (this.waking > 0) {
+      this.waking -= dt;
+      if (this.waking <= 0) { const ring = this.wokenRing; this.waking = 0; this.onWake(ring); }
+    }
+    if (this.uni && this.uni.uEdge.value < this.edge) this.uni.uEdge.value = Math.min(this.edge, this.uni.uEdge.value + dt * 14);
+    if (this.oldWall.length) {
+      for (const o of this.oldWall) { o.inner.scale.multiplyScalar(Math.max(0, 1 - dt * 1.1)); o.inner.position.y += dt * 1.2; }
+      if (this.oldWall[0].inner.scale.x < 0.03) { const gone = new Set(this.oldWall.map((o) => o.thing)); for (const o of gone) this.world.remove(o.obj); this.things = this.things.filter((o) => !gone.has(o)); this.oldWall = []; }
+    }
 
     // On ramasse ce sur quoi on marche.
     for (const k of this.pickups) {
@@ -888,7 +1089,7 @@ export class Planet {
     this.clouds.rotation.y = t * 0.02;
 
     // La plante à portée de main : la plus proche.
-    if (!this.picking) {
+    if (!this.picking && !this.bed) {
       let best = -1, bestD = REACH;
       this.finds.forEach((fd, i) => {
         if (fd.taken) return;

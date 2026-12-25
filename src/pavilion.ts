@@ -423,6 +423,18 @@ function garden(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Add): 
   });
 }
 
+/** La montgolfière d'Ama, nacelle à l'origine. */
+export function buildBalloon(): THREE.Mesh {
+  const s = new Sculpt();
+  s.place(0, 0, 0, 0, 0, 0, 1, () => {
+    const cols = [0xe2504a, 0xfaf0d8, 0xf2b84a, 0xfaf0d8];
+    for (let i = 0; i < 12; i++) s.place(0, 0, 0, (i / 12) * Math.PI * 2, 0, 0, 1, () => s.leaf({ len: 4.4, w: 1.5, shape: 'spoon', paint: cols[i % 4], bend: 0, seg: 9, thick: 0.6, fold: -0.2 }));
+    s.ball(0, 2.7, 0, 1.55, 1.75, 1.55, (t) => new THREE.Color(t > 0.5 ? 0xe2504a : 0xf2b84a), 12);
+    s.place(0, -1.0, 0, 0, 0, 0, 1, () => s.lathe([[0, 0], [0.36, 0], [0.42, 0.5], [0.34, 0.5], [0, 0.3]], 0xb07a48, 10));
+    for (const e of [-1, 1]) for (const f of [-1, 1]) s.tube([V(e * 0.3, -0.5, f * 0.3), V(e * 0.5, 1.1, f * 0.5)], 0.02, 0.02, 0x6a4a34, 3);
+  });
+  return s.mesh(false);
+}
 /** Nuages et montgolfière : ils dérivent lentement autour de la serre. */
 function sky(add: Add): void {
   for (let k = 0; k < 9; k++) {
@@ -434,16 +446,7 @@ function sky(add: Add): void {
     g.userData.drift = 0.004 + (k % 3) * 0.002;
     add(g);
   }
-  // La montgolfière d'Ama.
-  const g = new THREE.Group(), s = new Sculpt();
-  s.place(0, 0, 0, 0, 0, 0, 1, () => {
-    const cols = [0xe2504a, 0xfaf0d8, 0xf2b84a, 0xfaf0d8];
-    for (let i = 0; i < 12; i++) s.place(0, 0, 0, (i / 12) * Math.PI * 2, 0, 0, 1, () => s.leaf({ len: 4.4, w: 1.5, shape: 'spoon', paint: cols[i % 4], bend: 0, seg: 9, thick: 0.6, fold: -0.2 }));
-    s.ball(0, 2.7, 0, 1.55, 1.75, 1.55, (t) => new THREE.Color(t > 0.5 ? 0xe2504a : 0xf2b84a), 12);
-    s.place(0, -1.0, 0, 0, 0, 0, 1, () => s.lathe([[0, 0], [0.36, 0], [0.42, 0.5], [0.34, 0.5], [0, 0.3]], 0xb07a48, 10));
-    for (const e of [-1, 1]) for (const f of [-1, 1]) s.tube([V(e * 0.3, -0.5, f * 0.3), V(e * 0.5, 1.1, f * 0.5)], 0.02, 0.02, 0x6a4a34, 3);
-  });
-  const b = s.mesh(false);
+  const g = new THREE.Group(), b = buildBalloon();
   b.position.set(0, 11, -32);
   g.add(b);
   g.rotation.y = -0.52;

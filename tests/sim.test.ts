@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
 import * as sim from '../src/sim';
+import * as journey from '../src/journey';
+import { CLEARINGS } from '../src/story';
 
 function rngOf(seed: number): sim.Rng {
   let a = seed;
@@ -8,6 +10,16 @@ function rngOf(seed: number): sim.Rng {
     a = (a * 1664525 + 1013904223) % 4294967296;
     return a / 4294967296;
   };
+}
+
+/** Met en terre ce que demande une clairière, puis lève la brume. */
+function revive(s: sim.State, b: number): void {
+  CLEARINGS[b].want.forEach((w, k) => {
+    const sp = SPECIES.find((x) => x.family === w.family && (!w.rare || x.rarity !== 'commun'))!;
+    s.stock.push({ sp: sp.id, q: 80, vr: 0 });
+    expect(journey.replant(s, b, k)?.sp).toBe(sp.id);
+  });
+  expect(journey.wake(s, b)?.page).toBe(true);
 }
 
 describe('simulation', () => {
@@ -300,13 +312,20 @@ describe('simulation', () => {
     expect(got.length).toBe(sim.basketCap(s) + 1);
     expect(Object.values(s.seeds).reduce((a, b) => a + b, 0)).toBe(5);
     expect(sim.trekFinds(s, 0, rng).length).toBe(0);
-    // Une seule sortie par journée de jeu : on repart au lever du jour suivant, une heure plus tard.
+    // Les trois premières sorties s'enchaînent après quatre minutes de repos.
+    sim.advance(s, 200 * 1000);
+    expect(sim.trekFinds(s, 0, rng).length).toBe(0);
     sim.advance(s, 241 * 1000);
+    expect(sim.trekFinds(s, 0, rng).length).toBe(18);
+    // Ensuite, une seule par journée de jeu : on repart au lever du jour suivant.
+    s.trek!.done = 5;
+    s.seeds = {};
+    sim.trekEnd(s, []);
+    sim.advance(s, 700 * 1000);
     expect(sim.trekFinds(s, 0, rng).length).toBe(0);
     sim.advance(s, 3601 * 1000);
     expect(sim.trekFinds(s, 0, rng).length).toBe(18);
     s.coins = 2000;
-    expect(sim.openBiome(s, 1)).toBe(true);
     expect(sim.buyBasket(s)).toBe(true);
     expect(sim.basketCap(s)).toBe(6);
     expect(sim.buyTrekGear(s, 'lantern')).toBe(true);
@@ -335,11 +354,15 @@ describe('simulation', () => {
   it('ouvre les régions de la planète de proche en proche', () => {
     const s = sim.newState(0);
     s.coins = 5000;
+    s.stockCap = 12;
     expect(sim.trekReach(s)).toBe(1);
     expect(sim.planetFinds(s, Math.random).length).toBe(9);
-    expect(sim.openBiome(s, 2)).toBe(false);
-    expect(sim.openBiome(s, 1)).toBe(true);
-    expect(sim.openBiome(s, 2)).toBe(true);
+    // On ne paie plus les régions : c'est en ravivant la clairière d'avant que la brume recule.
+    expect(sim.openBiome(s, 1)).toBe(false);
+    revive(s, 0);
+    expect(sim.trekReach(s)).toBe(2);
+    revive(s, 1);
+    expect(sim.trekReach(s)).toBe(3);
     const finds = sim.planetFinds(s, Math.random);
     expect(finds.length).toBe(22);
     expect(finds.filter((f) => f.ring === 2 && f.tier === 2).length).toBe(3);
@@ -416,7 +439,8 @@ describe('jour, nuit et arrosage automatique', () => {
     const finds = sim.planetFinds(s, Math.random);
     expect(finds.length).toBe(9);
     for (const f of finds) expect(SPECIES_BY_ID[f.id].home).toBe('jungle');
-    expect(sim.openBiome(s, 4)).toBe(true);
+    revive(s, 3);
+    expect(sim.trekReach(s)).toBe(2);
     expect(sim.planetFinds(s, Math.random).some((f) => SPECIES_BY_ID[f.id].home === 'mangrove')).toBe(true);
     // Chez soi, on ne trouve jamais les plantes des autres continents, ni dans les sachets.
     for (const f of sim.planetFinds(s, Math.random, 0)) expect(SPECIES_BY_ID[f.id].home).toBeUndefined();

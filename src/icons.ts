@@ -96,6 +96,10 @@ const ICONS: Record<string, string> = {
   tree: '<path d="M12 21.500v-7" stroke-width="3"/><path d="M12 3a5 5 0 0 1 4.8 3.600A4.5 4.5 0 0 1 16 15.500H8a4.5 4.5 0 0 1-.8-8.900A5 5 0 0 1 12 3z" fill="#7a9a4a"/>',
   sprout: '<path d="M12 21.500v-9.5"/><path d="M12 12.500C12 8.5 9 6.5 5 6.500c0 4 3 6 7 6zM12 10.500c0-4 3-6 7-6 0 4-3 6-7 6z" fill="#8fd16a"/>',
   seed: '<path d="M12 4c5 3 7 7 6 11-1 3-3 5-6 5s-5-2-6-5c-1-4 1-8 6-11z" fill="#b07a4f"/><path d="M10 9c-1.5 2-2 4-1.5 6" stroke="#e2b98a" stroke-width="1.2"/>',
+  gear: '<path d="M10.3 2.500h3.400l.5 2.600 1.900.8 2.200-1.500 2.400 2.400-1.500 2.200.8 1.900 2.500.5v3.200l-2.500.5-.8 1.900 1.500 2.200-2.400 2.400-2.200-1.500-1.900.8-.5 2.600h-3.400l-.5-2.600-1.900-.8-2.200 1.500-2.400-2.400 1.500-2.200-.8-1.900-2.500-.5v-3.200l2.500-.5.8-1.900-1.500-2.200 2.400-2.400 2.200 1.500 1.900-.8z" fill="#b9c2d6"/><circle cx="12" cy="12" r="3.400" fill="#fff"/>',
+  mail: '<rect x="2.500" y="5" width="19" height="14" rx="1.500" fill="#fff6dc"/><path d="M3 6l9 7.500L21 6"/><circle cx="12" cy="14.500" r="2.300" fill="#e2574c" stroke-width="1.200"/>',
+  note: '<path d="M9 17V5.500l10-2V15"/><ellipse cx="6.500" cy="17.500" rx="2.800" ry="2.200" fill="#8a6fd0"/><ellipse cx="16.500" cy="15.500" rx="2.800" ry="2.200" fill="#8a6fd0"/>',
+  bell: '<path d="M5 17.500c1.800-2 2-4 2-7a5 5 0 0 1 10 0c0 3 .2 5 2 7z" fill="#f6c443"/><path d="M10 20c.8 1.300 3.200 1.300 4 0M12 3v2.500"/>',
   hgreen: heart('#6fbf6a'),
   hgold: heart('#f8cf45'),
   hwhite: heart('#fff'),
@@ -103,7 +107,7 @@ const ICONS: Record<string, string> = {
 
 /** Émoji écrit dans les textes du jeu → dessin. Les séquences sont notées sans sélecteur de variante. */
 const OF: Record<string, string> = {
-  '🪙': 'coin', '🏺': 'pot', '🧱': 'clay', '💧': 'drop', '💦': 'drop', '💎': 'gem', '⭐': 'star', '☆': 'staro', '✨': 'sparkle',
+  '⚙': 'gear', '✉': 'mail', '🎵': 'note', '🔔': 'bell', '💤': 'sleep', '🪙': 'coin', '🏺': 'pot', '🧱': 'clay', '💧': 'drop', '💦': 'drop', '💎': 'gem', '⭐': 'star', '☆': 'staro', '✨': 'sparkle',
   '🎁': 'gift', '📦': 'box', '📥': 'box', '🧺': 'basket', '🛒': 'cart', '📖': 'book', '🎓': 'cap', '🎨': 'palette', '🧪': 'flask',
   '🧬': 'dna', '📈': 'chart', '🔒': 'lock', '🔥': 'flame', '🥾': 'boot', '✂': 'scissors', '🐛': 'bug', '🐞': 'bug', '🏛': 'museum',
   '🚪': 'door', '🔍': 'search', '🚿': 'can', '✅': 'check', '👥': 'people', '🌀': 'swirl', '🖐': 'hand', '✋': 'hand', '👆': 'hand',
@@ -278,30 +282,36 @@ let SNAP: Snap | null = null;
  * Renvoie null si le moteur n'est pas prêt : l'appelant garde alors son dessin.
  */
 export function photo(obj: THREE.Object3D, size = 240): HTMLCanvasElement | null {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xe8e6ff, 0xd8bcd0, 1.9));
+  const sun = new THREE.DirectionalLight(0xfff1d0, 2.1);
+  sun.position.set(2, 4, -3);
+  scene.add(sun, obj);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+  const box = new THREE.Box3().setFromObject(obj), mid = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
+  const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.15, d = r / Math.tan((cam.fov * Math.PI) / 360);
+  cam.position.set(mid.x + d * 0.45, mid.y + d * 0.28, mid.z - d * 0.85);
+  cam.lookAt(mid);
+  const c = develop(scene, cam, size, size);
+  scene.remove(obj);
+  return c;
+}
+
+/** Tire une image d'une scène 3D quelconque, avec le trait du jeu. Null si le moteur n'est pas prêt. */
+export function develop(scene: THREE.Scene, cam: THREE.Camera, w: number, h: number): HTMLCanvasElement | null {
   if (!SNAP) return null;
-  const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
   try {
-    const px = new Uint8Array(size * size * 4);
-    const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c7a8, 1.3));
-    const sun = new THREE.DirectionalLight(0xfff1d0, 1.5);
-    sun.position.set(2, 4, -3);
-    scene.add(sun, obj);
-    const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
-    const box = new THREE.Box3().setFromObject(obj), mid = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
-    const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.15, d = r / Math.tan((cam.fov * Math.PI) / 360);
-    cam.position.set(mid.x + d * 0.45, mid.y + d * 0.28, mid.z - d * 0.85);
-    cam.lookAt(mid);
+    const px = new Uint8Array(w * h * 4);
     SNAP(scene, cam, rt, px);
-    scene.remove(obj);
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
+    canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    const img = ctx.createImageData(size, size);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const src = ((size - 1 - y) * size + x) * 4, dst = (y * size + x) * 4, a = px[src + 3], k = a ? 255 / a : 0;
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const src = ((h - 1 - y) * w + x) * 4, dst = (y * w + x) * 4, a = px[src + 3], k = a ? 255 / a : 0;
         for (let c = 0; c < 3; c++) img.data[dst + c] = toSrgb[Math.min(255, Math.round(px[src + c] * k))];
         img.data[dst + 3] = a;
       }
@@ -309,7 +319,7 @@ export function photo(obj: THREE.Object3D, size = 240): HTMLCanvasElement | null
     ctx.putImageData(img, 0, 0);
     return canvas;
   } catch (e) {
-    console.warn('photo', e);
+    console.warn('image', e);
     return null;
   } finally {
     rt.dispose();

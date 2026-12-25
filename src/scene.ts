@@ -297,6 +297,9 @@ export class Scene3D {
     this.pannedAt = -1;
   }
 
+  /** Tourne la vue vers un cap, en degrés, sans changer d'endroit. */
+  face(deg: number): void { this.walk(0, deg); }
+
   /** Passe la porte : on marche jusqu'à l'autre endroit, tourné vers `deg`. */
   walk(spot: number, deg: number): void {
     this.spot = spot;
@@ -586,6 +589,9 @@ export class Scene3D {
     this.world.add(g);
     this.light = -1;
   }
+
+  /** La serre telle qu'elle est, pour y photographier une case de bande dessinée. */
+  get room(): THREE.Scene { return this.scene; }
 
   /** Rend une petite scène à part dans une texture, avec le même trait que la serre, et en lit les pixels. */
   snap(scene: THREE.Scene, cam: THREE.Camera, rt: THREE.WebGLRenderTarget, out: Uint8Array): void {

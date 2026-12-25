@@ -1,19 +1,35 @@
 import { SPECIES } from './data';
 import './style.css';
 import { Scene3D } from './scene';
+import * as extras from './extras';
+import * as journey from './journey';
+import { ALL_PAGES } from './story';
 import * as sim from './sim';
 import { UI } from './ui';
 import { installIcons } from './icons';
+import { setNight, setPlace, startMusic } from './music';
+import { loadPrefs, prefs, savePrefs } from './prefs';
+import { measure, qualityLevel } from './quality';
 
-// Si le jeu plante, on le dit à l'écran plutôt que de rester muet : c'est le seul moyen de le savoir sur un téléphone.
+/**
+ * Un incident ne doit jamais laisser un écran muet. Au premier, on prévient et on propose de relancer : la partie est enregistrée.
+ * Le détail technique reste replié, à recopier si besoin.
+ */
+let reported = false;
 const report = (what: unknown) => {
+  console.error(what);
+  if (reported) return;
+  reported = true;
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff;border:2px solid #c0392b;border-radius:10px;padding:8px 10px;font:12px/1.35 monospace;color:#7a1f14;max-height:40vh;overflow:auto';
-  el.textContent = 'Erreur : ' + (what instanceof Error ? `${what.message}\n${what.stack ?? ''}` : String(what));
-  el.onclick = () => el.remove();
+  el.className = 'crash';
+  const detail = what instanceof Error ? `${what.message}\n${what.stack ?? ''}` : String(what);
+  el.innerHTML = '<div><b>Aïe, un pot est tombé.</b><p>Le jeu a rencontré un problème. Ta partie est enregistrée.</p><button class="btn primary">Relancer</button><button class="linkb">Continuer quand même</button><details><summary>Détail technique</summary><pre></pre></details></div>';
+  el.querySelector('pre')!.textContent = detail.slice(0, 1500);
+  el.querySelector<HTMLElement>('.btn')!.onclick = () => location.reload();
+  el.querySelector<HTMLElement>('.linkb')!.onclick = () => { el.remove(); setTimeout(() => { reported = false; }, 30000); };
   document.body.append(el);
 };
-window.addEventListener('error', (e) => report(e.error ?? e.message));
+window.addEventListener('error', (e) => { if (e.message !== 'ResizeObserver loop completed with undelivered notifications.') report(e.error ?? e.message); });
 window.addEventListener('unhandledrejection', (e) => report(e.reason));
 
 const night = document.getElementById('night')!;
@@ -25,58 +41,87 @@ const t0 = Date.now();
 /** Horloge du jeu. `?vitesse=20` accélère le temps pour tester l'équilibrage. */
 const clock = () => t0 + (Date.now() - t0) * speed;
 
+loadPrefs();
 let state = sim.load(clock());
 const away = sim.advance(state, clock());
 
-const scene = new Scene3D(document.getElementById('gl') as HTMLCanvasElement);
-const ui = new UI(state, scene, () => {
-  sim.wipe();
-  state = sim.newState(clock());
+const canvas = document.getElementById('gl') as HTMLCanvasElement;
+const scene = new Scene3D(canvas);
+/** Remplace la partie en cours par une autre, et repart du bon pied. */
+const swap = (s: sim.State) => {
+  state = s;
+  sim.save(state);
   ui.setState(state);
-});
+  ui.begin();
+};
+const ui = new UI(state, scene,
+  () => { sim.wipe(); swap(sim.newState(clock())); },
+  () => { swap(extras.passOn(state, clock())); ui.celebrateLegacy(); },
+  (s) => swap(s));
+
+// Un téléphone peut reprendre la carte graphique à tout moment : on recharge plutôt que de rester sur un écran vide.
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); sim.save(state); setTimeout(() => location.reload(), 400); });
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function daily(): void {
+  // Le cadeau attend que l'histoire soit lancée : pas de message par-dessus la première planche.
+  if (!state.stats.opened) return;
   const now = new Date();
   const gift = sim.claimDaily(state, ymd(now), ymd(new Date(now.getTime() - 86400000)));
   if (gift) setTimeout(() => ui.toast(`🎁 Cadeau du jour ${gift.streak} : +${gift.coins} 🪙, +${gift.clay} argile, un sachet${gift.fert ? ' et une dose d\'engrais' : ''}. Reviens demain pour plus !`), 2600);
 }
 daily();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) daily(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) sim.save(state); else daily(); });
+window.addEventListener('pagehide', () => sim.save(state));
 
-if (away > 90) {
+if (away > 90 && state.stats.planted) {
   const mins = Math.round(away / 60);
   const txt = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} min`;
   setTimeout(() => ui.toast(`Bon retour ! Tes plantes ont poussé pendant ${txt}.`), 600);
 }
 
-window.addEventListener('resize', () => { scene.resize(); ui.refresh(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) sim.save(state); });
-window.addEventListener('pagehide', () => sim.save(state));
-
 let last = performance.now();
-let uiAcc = 1;
+let uiAcc = 0;
 let saveAcc = 0;
 function frame(nowMs: number): void {
-  const dt = Math.min(0.1, (nowMs - last) / 1000);
+  requestAnimationFrame(frame);
+  const raw = (nowMs - last) / 1000, dt = Math.min(0.1, raw);
   last = nowMs;
-  sim.advance(state, clock());
-  scene.sync(state);
-  const light = sim.daylight(state);
-  scene.setDaylight(light);
-  if (light !== shown) { shown = light; night.style.opacity = String(1 - light); }
-  scene.render(nowMs / 1000, dt);
-  ui.layout();
+  const passed = sim.advance(state, clock());
+  extras.stepNursery(state, passed);
+  journey.stepFog(state);
+  // Quand une autre scène occupe l'écran, la serre se repose : le téléphone chauffe deux fois moins.
+  if (!ui.away) {
+    scene.sync(state);
+    const light = sim.daylight(state);
+    scene.setDaylight(light);
+    if (light !== shown) { shown = light; night.style.opacity = String(1 - light); }
+    scene.render(nowMs / 1000, dt);
+    ui.layout();
+    ui.tick(dt);
+  }
+  if (measure(raw)) { prefs.auto = qualityLevel(); savePrefs(); }
   uiAcc += dt;
-  if (uiAcc > 0.25) { uiAcc = 0; ui.refresh(); }
+  if (uiAcc > 0.25) {
+    uiAcc = 0;
+    ui.refresh();
+    setPlace(ui.place);
+    setNight(sim.isNight(state));
+  }
   saveAcc += dt;
   if (saveAcc > 4) { saveAcc = 0; sim.save(state); }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+startMusic();
 
 // Accès console pour le débogage et les tests.
-(window as unknown as Record<string, unknown>).grainier = { get state() { return state; }, sim, scene, ui, ids: SPECIES.map((sp) => sp.id) };
+(window as unknown as Record<string, unknown>).grainier = { get state() { return state; }, sim, scene, ui, journey, extras, pages: ALL_PAGES, ids: SPECIES.map((sp) => sp.id) };
 
 // Les icônes arrivent après le démarrage : elles ne doivent jamais pouvoir l'empêcher.
 installIcons((sc, cam, rt, out) => scene.snap(sc, cam, rt, out));
+if (!params.has('sans-histoire')) ui.begin();
+
+// Hors ligne : seulement sur le site servi pour de vrai, jamais dans l'aperçu en un seul fichier.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && document.querySelector('link[rel=manifest]') && location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* le jeu marche très bien sans */ });
+}
