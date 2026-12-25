@@ -5,8 +5,9 @@ import { fitOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } fr
 import type { State } from './sim';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { potModel } from './pots';
-import { artStyle, finish } from './styles';
-import { box, THEME } from './themes';
+import { artStyle, cloudMat, finish } from './styles';
+import { box } from './props';
+import { THEME } from './themes';
 import type { V3 } from './themes';
 
 interface SlotView {
@@ -24,6 +25,10 @@ interface SlotView {
   base: THREE.Vector3;
 }
 
+/** Libère la mémoire graphique d'un modèle sculpté qu'on ne montrera plus. */
+function drop(o: THREE.Object3D): void {
+  o.traverse((m) => { if (m.userData.own) (m as THREE.Mesh).geometry.dispose(); });
+}
 const v3 = (p: V3) => new THREE.Vector3(p[0], p[1], p[2]);
 /** En première personne, la vue se cale tous les huitièmes de tour. */
 const STEP = Math.PI / 4;
@@ -53,6 +58,9 @@ export class Scene3D {
   private beds: THREE.Object3D[] = [];
   private flutters: THREE.Object3D[] = [];
   private sunrays: THREE.Mesh[] = [];
+  /** Nuages et montgolfière. */
+  private drifts: THREE.Object3D[] = [];
+  private jet: THREE.Object3D | null = null;
   private sky: THREE.Group | null = null;
   private skyMats: THREE.Material[] = [];
   private bulbs: THREE.MeshBasicMaterial | null = null;
@@ -98,12 +106,13 @@ export class Scene3D {
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera, far = 24;
     sc.left = -far; sc.right = far; sc.top = far; sc.bottom = -far; sc.near = 1; sc.far = 34 + far;
-    sun.shadow.bias = -0.002;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.035;
     sun.shadow.radius = st.shadowRadius;
     add(sun);
 
     t.build(add);
-    this.world.traverse((o) => { if (o.userData.water) this.waters.push(o); if (o.userData.door) this.doors.push(o); if (o.userData.ext || o.userData.plot) this.beds.push(o); if (o.userData.flutter !== undefined) this.flutters.push(o); if (o.userData.sunray) this.sunrays.push(o as THREE.Mesh); });
+    this.world.traverse((o) => { if (o.userData.water) this.waters.push(o); if (o.userData.door) this.doors.push(o); if (o.userData.ext || o.userData.plot) this.beds.push(o); if (o.userData.flutter !== undefined) this.flutters.push(o); if (o.userData.sunray) this.sunrays.push(o as THREE.Mesh); if (o.userData.drift) this.drifts.push(o); if (o.userData.jet) this.jet = o; });
     this.buildSky();
 
     const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
@@ -333,7 +342,7 @@ export class Scene3D {
       const v = this.shows[k];
       const key = h ? `${h.sp}|${h.vr}` : '';
       if (key === v.key) return;
-      if (v.plant) v.root.remove(v.plant);
+      if (v.plant) { v.root.remove(v.plant); drop(v.plant); }
       v.plant = h ? finish(buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr)) : null;
       if (v.plant) {
         v.plant.position.y = POT_TOP;
@@ -373,18 +382,21 @@ export class Scene3D {
         const fit = fitOf(sp, zoneClimate(s, zoneOfSlot(i)));
         const health = Math.min(fit, p.water > 0 ? 1 : 0.75) * (p.pests > 0 ? 0.8 : 1);
         const st = stageOf(p.prog);
-        key = `${p.sp}|${st}|${Math.round(health * 5)}|${st >= 2 ? p.vr : 0}`;
+        // La plante grandit par petits pas : quatre modèles par étape.
+        const fine = st >= 4 ? 4 : Math.max(st, Math.min(st + 0.99, Math.floor(p.prog * 16) / 4));
+        key = `${p.sp}|${fine}|${Math.round(health * 5)}|${st >= 2 ? p.vr : 0}`;
         if (key !== v.key) {
-          if (v.plant) v.root.remove(v.plant);
-          v.plant = finish(buildPlant(sp, st, health, st >= 2 ? p.vr : 0));
+          if (v.plant) { v.root.remove(v.plant); drop(v.plant); }
+          v.plant = finish(buildPlant(sp, fine, health, st >= 2 ? p.vr : 0));
+          v.plant.userData.base = v.plant.scale.x;
           v.root.add(v.plant);
-          if (v.key.split('|')[1] !== key.split('|')[1]) v.pop = 1;
+          if (Math.floor(+v.key.split('|')[1]) !== st) v.pop = 1;
         }
-        const frac = st >= 4 ? 1 : p.prog * 4 - st;
         v.plant!.position.y = POT_TOP * scale;
-        v.plant!.userData.grow = (0.82 + 0.18 * frac) * [1, 1.1, 1.2][(sp.size ?? 1) - 1];
+        v.plant!.userData.grow = [1, 1.1, 1.2][(sp.size ?? 1) - 1];
       } else if (v.plant) {
         v.root.remove(v.plant);
+        drop(v.plant);
         v.plant = null;
       }
       v.key = key;
@@ -432,7 +444,7 @@ export class Scene3D {
       if (this.lifted !== i) sv.root.position.lerp(sv.base, Math.min(1, dt * 14));
       if (sv.plant) {
         const grow = (sv.plant.userData.grow as number) ?? 1;
-        sv.plant.scale.setScalar(1.25 * grow);
+        sv.plant.scale.setScalar(((sv.plant.userData.base as number) ?? 1.25) * grow);
         sv.plant.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.035;
         sv.plant.rotation.x = Math.cos(t * 1.1 + i * 0.9) * 0.025;
       }
@@ -453,6 +465,8 @@ export class Scene3D {
       f.position.set(Math.sin(a) * r, 1.0 + (n % 4) * 0.35 + Math.sin(t * 1.3 + n * 2) * 0.2, Math.cos(a) * r);
       (f.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.5 * Math.sin(t * 3 + n);
     });
+    this.drifts.forEach((d) => { d.rotation.y += d.userData.drift * dt; if (d.userData.balloon) d.position.y = Math.sin(t * 0.3) * 0.8; });
+    if (this.jet) { this.jet.rotation.y = t * 5; this.jet.scale.x = 1 + Math.sin(t * 17) * 0.12; }
     this.flutters.forEach((f) => { f.rotation.x = 0.45 + Math.sin(t * 6 + (f.userData.flutter as number) * 1.3) * 0.35; f.rotation.z = Math.sin(t * 4.3 + (f.userData.flutter as number)) * 0.2; });
     this.bugs.forEach((b) => {
       const n = b.userData.k as number;
@@ -484,8 +498,9 @@ export class Scene3D {
     // Étoiles et lune sont accrochées au ciel 3D : elles tournent avec le regard.
     // Guirlande et lucioles s'allument avec la nuit.
     if (this.bulbs) this.bulbs.color.setHex(0xf4efe0).lerp(BULB_ON, 1 - k);
-    if (this.nightLamp) this.nightLamp.intensity = (1 - k) * 14;
+    if (this.nightLamp) this.nightLamp.intensity = (1 - k) * 9;
     for (const f of this.flies) f.visible = k < 0.5;
+    cloudMat().color.setRGB(0.32, 0.38, 0.62).lerp(new THREE.Color(0xffffff), k).lerp(DUSK_SUN, dusk * 0.25);
     if (this.sky) {
       this.sky.visible = k < 0.98;
       const o = Math.min(1, (1 - k) * 1.3);
@@ -505,8 +520,8 @@ export class Scene3D {
     // Le fil retombe en festons entre les points d'accroche ; une ampoule pend sous chaque point du fil.
     const pts: THREE.Vector3[] = [];
     for (let k = 0; k <= 192; k++) {
-      const a = (k / 192) * Math.PI * 2, r = 4.35;
-      pts.push(new THREE.Vector3(Math.sin(a) * r, 3.68 - Math.abs(Math.sin((k / 4) * Math.PI / 6)) * 0.25, Math.cos(a) * r));
+      const a = (k / 192) * Math.PI * 2, r = 6.35;
+      pts.push(new THREE.Vector3(Math.sin(a) * r, 5.22 - Math.abs(Math.sin((k / 4) * Math.PI / 6)) * 0.42, Math.cos(a) * r));
     }
     const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2b2118 }));
     wire.userData.raw = true;
@@ -521,8 +536,8 @@ export class Scene3D {
       c.userData.raw = true;
       this.world.add(b, c);
     }
-    const lamp = new THREE.PointLight(0xffc878, 0, 9, 1.2);
-    lamp.position.set(0, 3.2, 0);
+    const lamp = new THREE.PointLight(0xffc878, 0, 13, 1.1);
+    lamp.position.set(0, 4.4, 0);
     this.nightLamp = lamp;
     this.world.add(lamp);
     // Des lucioles flottent près des plantes.
