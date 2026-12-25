@@ -15,7 +15,7 @@ export const at = (deg: number, lx: number, y: number, dist: number): V3 => {
   const a = (deg * Math.PI) / 180;
   return [lx * Math.cos(a) + dist * Math.sin(a), y, lx * Math.sin(a) - dist * Math.cos(a)];
 };
-export const P = { A: 5.0, pots: 4.3, bench: 0.78, zoneDeg: [0, 90, 180, 270], showDeg: 315, out: 9.6, tier: 0.3, tierAt: 2.75 };
+export const P = { A: 5.0, pots: 4.3, bench: 0.78, zoneDeg: [0, 90, 180, 270], showDeg: 315, out: 9.6, tier: 0.07, tierAt: 2.72, step: 0.38 };
 
 const WHITE = 0xf8f6ee, CREAM = 0xf2e4c8, WOOD = 0xb98456, HONEY = 0xe0b070, DARK = 0x8a5f42, BRASS = 0xe8b840, TEAL = 0x4f9a90;
 const S = 2 * P.A * Math.tan(Math.PI / 8) + 0.06;
@@ -113,8 +113,9 @@ function frame(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
 /** Un établi : plateau épais, tablier festonné, pieds tournés, étagère basse. */
 function bench(color: number, leg: number, h = P.bench): THREE.Object3D[] {
   const z = -P.pots - 0.05;
-  return [box(3.75, 0.1, 1.04, color, 0, h - 0.05, z), box(3.6, 0.14, 0.05, leg, 0, h - 0.17, z + 0.46), box(3.5, 0.05, 0.8, leg, 0, 0.2, z),
-    ...[-1.72, 1.72].flatMap((x) => [0.42, -0.42].flatMap((e) => [cyl(0.06, 0.05, h - 0.1, leg, x, (h - 0.1) / 2, z + e, 8), ball(0.08, 0.05, 0.08, shade(leg, 0.15), x, 0.42, z + e)]))];
+  // Pas plus large que son pan de mur : au-delà, les coins entraient dans les meubles voisins.
+  return [box(3.34, 0.1, 1.04, color, 0, h - 0.05, z), box(3.2, 0.14, 0.05, leg, 0, h - 0.17, z + 0.46), box(3.1, 0.05, 0.8, leg, 0, 0.2, z),
+    ...[-1.52, 1.52].flatMap((x) => [0.42, -0.42].flatMap((e) => [cyl(0.06, 0.05, h - 0.1, leg, x, (h - 0.1) / 2, z + e, 8), ball(0.08, 0.05, 0.08, shade(leg, 0.15), x, 0.42, z + e)]))];
 }
 
 /** Sous le store : planches turquoise, lierre, planches d'herbier et toile rayée. */
@@ -123,8 +124,8 @@ function shadeCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void 
   for (let k = 0; k < 9; k++) wall(0, box(w - 0.02, 3.2, 0.07, k % 2 ? 0x5fa79c : 0x579d93, (k - 4) * w, 2.22, -A + 0.04, false));
   wall(0, box(S - 0.1, 0.12, 0.1, 0x3f7f78, 0, 1.2, -A + 0.09, false), box(S - 0.1, 0.12, 0.1, 0x3f7f78, 0, 3.5, -A + 0.09, false), ...bench(0x9a7050, DARK));
   // Étagère : pots en attente, lanterne, bocaux.
-  for (const e of [-1, 1]) wall(0, box(1.0, 0.06, 0.34, WOOD, e * 1.45, 2.42, -A + 0.26), box(0.05, 0.22, 0.24, DARK, e * 1.45 - 0.36, 2.29, -A + 0.2, false), box(0.05, 0.22, 0.24, DARK, e * 1.45 + 0.36, 2.29, -A + 0.2, false));
-  wall(0, ...potStack(-1.72, 2.45, -A + 0.26, 3, 0.85), ...jar(-1.32, 2.45, -A + 0.26, 0xf2b84a), ...jar(-1.1, 2.45, -A + 0.26, 0xd86a5a), lantern(1.7, 2.45, -A + 0.26), ...jar(1.36, 2.45, -A + 0.26, 0x8fc45a), ...jar(1.15, 2.45, -A + 0.26, 0xb08ae0));
+  for (const e of [-1, 1]) wall(0, box(1.0, 0.06, 0.34, WOOD, e * 1.45, 2.66, -A + 0.26), box(0.05, 0.22, 0.24, DARK, e * 1.45 - 0.36, 2.53, -A + 0.2, false), box(0.05, 0.22, 0.24, DARK, e * 1.45 + 0.36, 2.53, -A + 0.2, false));
+  wall(0, ...potStack(-1.72, 2.69, -A + 0.26, 3, 0.85), ...jar(-1.32, 2.69, -A + 0.26, 0xf2b84a), ...jar(-1.1, 2.69, -A + 0.26, 0xd86a5a), lantern(1.7, 2.69, -A + 0.26), ...jar(1.36, 2.69, -A + 0.26, 0x8fc45a), ...jar(1.15, 2.69, -A + 0.26, 0xb08ae0));
   // Planches d'herbier encadrées.
   for (const [x, col] of [[-0.42, 0xe2604f], [0.42, 0x8a6ad0]] as const) {
     const s = new Sculpt();
@@ -139,15 +140,16 @@ function shadeCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void 
   const cloth = new THREE.Group(), n = 9, sw = 4.05 / n;
   for (let k = 0; k < n; k++) {
     const col = k % 2 ? 0xfaf4e4 : 0x3f9a86, x = (k - (n - 1) / 2) * sw;
-    cloth.add(box(sw, 0.04, 1.75, col, x, 0, 0));
-    const lip = cyl(sw / 2, sw / 2, 0.04, col, x, -0.17, 0.87, 14, false);
+    cloth.add(box(sw, 0.04, 1.0, col, x, 0, 0));
+    const lip = cyl(sw / 2, sw / 2, 0.04, col, x, -0.17, 0.5, 14, false);
     lip.rotation.x = Math.PI / 2;
-    cloth.add(lip, box(sw, 0.17, 0.04, col, x, -0.08, 0.87, false));
+    cloth.add(lip, box(sw, 0.17, 0.04, col, x, -0.08, 0.5, false));
   }
-  cloth.position.set(0, 3.42, -4.12);
-  cloth.rotation.x = 0.2;
+  // Il s'arrête à l'aplomb de l'établi : le pot suspendu pend devant, sans le traverser.
+  cloth.position.set(0, 3.5, -4.46);
+  cloth.rotation.x = 0.24;
   wall(0, cloth);
-  for (const x of [-1.95, 1.95]) { const rod = cyl(0.025, 0.025, 1.5, BRASS, x, 3.0, -4.15, 6, false); rod.rotation.x = -1.05; wall(0, rod); }
+  for (const x of [-1.95, 1.95]) { const rod = cyl(0.025, 0.025, 1.0, BRASS, x, 3.08, -4.45, 6, false); rod.rotation.x = -0.95; wall(0, rod); }
   wall(0, vine([V(-2.0, 0.6, -A + 0.3), V(-1.95, 1.6, -A + 0.24), V(-2.02, 2.5, -A + 0.3), V(-1.8, 3.4, -A + 0.25), V(-1.2, 3.62, -A + 0.2), V(-0.5, 3.66, -A + 0.2)], 0x4f9a55, 0.2, { seed: 5, every: 0.09 }),
     vine([V(2.0, 1.4, -A + 0.3), V(1.98, 2.3, -A + 0.26), V(1.94, 3.3, -A + 0.25), V(1.3, 3.64, -A + 0.2)], 0x5aa85c, 0.19, { seed: 9, every: 0.1 }));
 }
@@ -155,27 +157,29 @@ function shadeCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void 
 /** Le bassin : une vasque de pierre, son bec de cuivre, des nénuphars et des joncs. */
 function pondCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Add): void {
   const { A } = P, st = 0xc3bccb;
-  wall(90, box(3.9, P.bench, 1.0, st, 0, P.bench / 2, -4.42), box(4.0, 0.09, 1.1, shade(st, 0.25), 0, P.bench - 0.03, -4.42),
-    // La cuve, devant : quatre margelles arrondies autour de l'eau.
-    box(3.9, 0.46, 0.14, st, 0, 0.23, -3.08), box(0.16, 0.46, 0.8, st, -1.88, 0.23, -3.45), box(0.16, 0.46, 0.8, st, 1.88, 0.23, -3.45),
-    box(4.04, 0.08, 0.24, shade(st, 0.25), 0, 0.5, -3.08), box(0.26, 0.08, 0.86, shade(st, 0.25), -1.88, 0.5, -3.45), box(0.26, 0.08, 0.86, shade(st, 0.25), 1.88, 0.5, -3.45));
-  for (let k = 0; k < 9; k++) wall(90, box(0.36, 0.15, 0.03, shade(st, k % 2 ? -0.12 : -0.05), -1.66 + k * 0.415, k % 2 ? 0.3 : 0.15, -3.0, false));
-  const pool = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 0.62), soft(0x58c4dc));
-  pool.position.set(...at(90, 0, 0.4, 3.46));
+  const W = 3.34, B = 2.9, zf = -3.28, zc = -3.6;
+  wall(90, box(W, P.bench, 1.0, st, 0, P.bench / 2, -4.42), box(W + 0.1, 0.09, 1.1, shade(st, 0.25), 0, P.bench - 0.03, -4.42),
+    // La cuve, devant, plus étroite que l'établi : quatre margelles arrondies autour de l'eau.
+    box(B, 0.46, 0.14, st, 0, 0.23, zf), ...[-1, 1].flatMap((e) => [box(0.16, 0.46, 0.66, st, e * (B / 2 - 0.07), 0.23, zc), box(0.26, 0.08, 0.7, shade(st, 0.25), e * (B / 2 - 0.07), 0.5, zc)]),
+    box(B + 0.14, 0.08, 0.22, shade(st, 0.25), 0, 0.5, zf));
+  for (let k = 0; k < 7; k++) wall(90, box(0.36, 0.15, 0.03, shade(st, k % 2 ? -0.12 : -0.05), -1.24 + k * 0.415, k % 2 ? 0.3 : 0.15, zf + 0.08, false));
+  const pool = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.05, 0.6), soft(0x58c4dc));
+  pool.position.set(...at(90, 0, 0.4, 3.62));
   pool.rotation.y = -Math.PI / 2;
   pool.userData.water = true;
   pool.receiveShadow = true;
   add(pool);
   const s = new Sculpt();
-  for (const [x, z, r] of [[-1.35, -3.5, 0.2], [-0.95, -3.36, 0.15], [1.2, -3.42, 0.21], [0.75, -3.55, 0.14], [1.6, -3.6, 0.13]]) s.place(x, 0.445, z, x * 5, Math.PI / 2, 0, 1, () => s.blade(r, (a) => (Math.cos(a) < -0.96 ? 0.25 : 1), grad(0x4f9f58, 0x86cc6a), 16, 0, 0.06));
-  for (const [x, z] of [[-1.3, -3.48], [1.24, -3.45]]) s.place(x, 0.47, z, 0, 0, 0, 1, () => { for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) s.place(0, 0, 0, i * 0.785 + r * 0.4, 1.0 - r * 0.45, 0, 1, () => s.leaf({ len: 0.15, w: 0.07, shape: 'ovate', bend: -0.4, paint: grad(0xffffff, x > 0 ? 0xf6a8c8 : 0xf6d8ea), seg: 3 })); s.ball(0, 0.04, 0, 0.035, 0.03, 0.035, 0xf6c84a, 3); });
-  for (let i = 0; i < 9; i++) { const x = (i % 2 ? 1.62 : -1.68) + ((i * 37) % 10) * 0.018, h = 0.75 + (i % 4) * 0.13; s.place(x, 0.4, -3.72 + (i % 3) * 0.06, i, 0.06 + (i % 3) * 0.05, 0, 1, () => { s.leaf({ len: h, w: 0.05, shape: 'spike', bend: 0.25, paint: grad(0x4f8f4a, 0x9acb6a), seg: 5 }); if (i % 3 === 0) { s.tube([V(0, 0, 0), V(0, h * 1.05, 0)], 0.01, 0.01, 0x7a9a4a, 4); s.ball(0, h * 0.98, 0, 0.035, 0.11, 0.035, 0x7a4a30, 5); } }); }
+  for (const [x, z, r] of [[-0.98, -3.6, 0.19], [-0.58, -3.5, 0.14], [0.94, -3.55, 0.2], [0.3, -3.52, 0.13], [-0.15, -3.62, 0.12]]) s.place(x, 0.445, z, x * 5, Math.PI / 2, 0, 1, () => s.blade(r, (a) => (Math.cos(a) < -0.96 ? 0.25 : 1), grad(0x4f9f58, 0x86cc6a), 16, 0, 0.06));
+  for (const [x, z] of [[-0.95, -3.58], [0.97, -3.56]]) s.place(x, 0.47, z, 0, 0, 0, 1, () => { for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) s.place(0, 0, 0, i * 0.785 + r * 0.4, 1.0 - r * 0.45, 0, 1, () => s.leaf({ len: 0.15, w: 0.07, shape: 'ovate', bend: -0.4, paint: grad(0xffffff, x > 0 ? 0xf6a8c8 : 0xf6d8ea), seg: 3 })); s.ball(0, 0.04, 0, 0.035, 0.03, 0.035, 0xf6c84a, 3); });
+  for (let i = 0; i < 9; i++) { const x = (i % 2 ? 1.2 : -1.32) + ((i * 37) % 10) * 0.012, h = 0.42 + (i % 4) * 0.07; s.place(x, 0.4, -3.46 + (i % 3) * 0.05, i, 0.06 + (i % 3) * 0.05, 0, 1, () => { s.leaf({ len: h, w: 0.05, shape: 'spike', bend: 0.25, paint: grad(0x4f8f4a, 0x9acb6a), seg: 5 }); if (i % 3 === 0) { s.tube([V(0, 0, 0), V(0, h * 1.05, 0)], 0.01, 0.01, 0x7a9a4a, 4); s.ball(0, h * 0.98, 0, 0.035, 0.11, 0.035, 0x7a4a30, 5); } }); }
   wall(90, s.mesh());
-  // Bec verseur en cuivre, posé au mur.
-  const copper = 0xd8804a, beak = cyl(0.05, 0.05, 0.5, copper, 0, 0.98, -4.0, 8);
+  // Bec verseur en cuivre, entre deux pots, et son tuyau qui monte jusqu'au cadran de la cuve.
+  const copper = 0xd8804a, bx = 0.575, beak = cyl(0.045, 0.045, 1.1, copper, bx, 0.98, -4.3, 8);
   beak.rotation.x = Math.PI / 2;
-  wall(90, beak, cyl(0.05, 0.05, 0.3, copper, 0, 0.86, -3.78, 8), arch(0.09, 0.02, BRASS, 0, 1.08, -4.2, Math.PI * 2));
-  const jet = cyl(0.035, 0.05, 0.42, 0xa8e8f4, 0, 0.6, -3.76, 8, false);
+  wall(90, beak, cyl(0.05, 0.05, 0.24, copper, bx, 0.88, -3.77, 8), cyl(0.04, 0.04, 1.68, copper, bx, 1.8, -A + 0.16, 8), cyl(0.04, 0.04, 0.6, copper, 0.29, 2.64, -A + 0.16, 8, false),
+    ...(() => { const d = cyl(0.27, 0.27, 0.08, 0xfaf4e4, 0, 2.64, -A + 0.2, 20); d.rotation.x = Math.PI / 2; const n = box(0.03, 0.2, 0.03, 0xe2504a, 0.05, 2.7, -A + 0.27, false); n.rotation.z = -0.5; return [d, n]; })(), arch(0.27, 0.035, BRASS, 0, 2.64, -A + 0.24, Math.PI * 2));
+  const jet = cyl(0.035, 0.05, 0.36, 0xa8e8f4, bx, 0.6, -3.77, 8, false);
   jet.userData.live = true;
   jet.userData.jet = true;
   wall(90, jet);
@@ -198,15 +202,15 @@ function doorCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
     box(1.2, 1.45, 0.05, 0xbfeaf2, 0, 2.05, -A + 0.06, false), box(0.06, 1.45, 0.08, green, 0, 2.05, -A + 0.07, false), box(1.2, 0.06, 0.08, green, 0, 2.05, -A + 0.07, false),
     ball(0.07, 0.07, 0.07, BRASS, 0.62, 1.32, -A + 0.13), box(0.1, 0.24, 0.03, BRASS, 0.62, 1.28, -A + 0.08, false));
   door.userData.door = true;
-  const boot = (x: number, r: number) => { const g = new THREE.Group(); g.add(cyl(0.1, 0.09, 0.34, 0xd8a23a, 0, 0.23, 0, 10), ball(0.1, 0.09, 0.17, 0xd8a23a, 0, 0.09, 0.07), cyl(0.115, 0.115, 0.05, 0xf2c860, 0, 0.4, 0, 10)); g.position.set(x, 0, -4.05); g.rotation.y = r; return g; };
+  const boot = (x: number, r: number) => { const g = new THREE.Group(); g.add(cyl(0.1, 0.09, 0.34, 0xd8a23a, 0, 0.23, 0, 10), ball(0.1, 0.09, 0.17, 0xd8a23a, 0, 0.09, 0.07), cyl(0.115, 0.115, 0.05, 0xf2c860, 0, 0.4, 0, 10)); g.position.set(x, 0, -4.02); g.rotation.y = r; return g; };
   const pack = new THREE.Group();
   pack.add(ball(0.33, 0.38, 0.22, 0xd8604a, 0, 0.4, 0), ball(0.24, 0.17, 0.14, 0xc04a3a, 0, 0.28, 0.16), ball(0.31, 0.12, 0.23, 0xe8806a, 0, 0.7, 0.01), cyl(0.09, 0.09, 0.72, 0x5a9a6a, 0, 0.88, 0, 10), box(0.05, 0.5, 0.05, 0x7a4a30, -0.17, 0.45, 0.2, false), box(0.05, 0.5, 0.05, 0x7a4a30, 0.17, 0.45, 0.2, false), ball(0.03, 0.04, 0.02, BRASS, -0.17, 0.36, 0.3, false), ball(0.03, 0.04, 0.02, BRASS, 0.17, 0.36, 0.3, false));
   (pack.children[3] as THREE.Mesh).rotation.z = Math.PI / 2;
-  pack.position.set(-1.42, 0.5, -4.5);
+  pack.position.set(-1.3, 0.5, -4.5);
   pack.rotation.y = 0.25;
   const staff = cyl(0.025, 0.03, 1.7, 0x9a6a44, -1.9, 0.85, -4.72, 6);
   staff.rotation.z = 0.1;
-  wall(135, door, crate(-1.42, 0, -4.5, 0.9, 0.5, 0.62, 0.05), pack, boot(-1.5, 0.15), boot(-1.2, -0.1), staff,
+  wall(135, door, crate(-1.3, 0, -4.5, 0.86, 0.5, 0.62, 0.05), pack, boot(-1.36, 0.15), boot(-1.08, -0.1), staff,
     box(1.5, 0.03, 0.85, 0xc9604a, 0, 0.015, -A + 0.72, false), box(1.32, 0.035, 0.68, 0xe8a070, 0, 0.018, -A + 0.72, false),
     // Boîte aux lettres : les sachets de graines y arrivent.
     cyl(0.05, 0.06, 1.1, DARK, 1.5, 0.55, -4.7, 8), box(0.54, 0.26, 0.42, 0xe2504a, 1.5, 1.2, -4.7), (() => { const r = cyl(0.21, 0.21, 0.54, 0xe2504a, 1.5, 1.33, -4.7, 16); r.rotation.z = Math.PI / 2; return r; })(),
@@ -307,9 +311,8 @@ function shopCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
   top.position.set(0, 2.25, 0.05);
   top.rotation.x = 0.32;
   g.add(top);
-  g.position.set(-0.85, 0, -4.35);
-  g.rotation.y = 0.1;
-  wall(225, g, sack(0.25, -4.45, 0xe8d8b0, 0.95), sack(0.5, -4.0, 0xd8a878, 0.7, 0.6), sack(-1.85, -3.9, 0xcfe0b8, 0.7, 0.3),
+  g.position.set(-0.72, 0, -4.5);
+  wall(225, g, sack(0.36, -4.5, 0xe8d8b0, 0.95), sack(0.56, -4.05, 0xd8a878, 0.7, 0.6), 
     // Ardoise sur chevalet.
     box(1.12, 0.92, 0.05, WOOD, 1.2, 1.5, -4.5), box(0.98, 0.78, 0.06, 0x35524e, 1.2, 1.5, -4.49, false), box(0.06, 1.95, 0.06, DARK, 0.72, 0.95, -4.6), box(0.06, 1.95, 0.06, DARK, 1.68, 0.95, -4.6));
   // Une courbe à la craie.
@@ -374,7 +377,7 @@ function outside(add: Add): void {
   };
   house(168, 24, 1.15, 0xf6e6c8, 0xd8604a); house(180, 27, 1.3, 0xf2d8b0, 0xb8504a, true); house(192, 25, 1.1, 0xfaf0dc, 0xe08a4a); house(205, 28, 1.2, 0xe8dce8, 0x7a6ab0); house(42, 28, 1.2, 0xf6e6c8, 0xe07a4a); house(54, 31, 1.3, 0xf2ddc0, 0xc8504a); house(262, 30, 1.25, 0xfaf0dc, 0x4f9a90); house(312, 27, 1.2, 0xf6e6c8, 0xd86a5a);
   // Arbres.
-  ([[20, 11, 4.6, 0x6fb85c], [33, 14, 5.4, 0x8cc85a], [58, 12, 4.4, 0x5fae66], [70, 15, 5.8, 0x7cc06a], [82, 11.5, 4.2, 0x9ad070], [100, 13, 5.2, 0x5fae66], [112, 11, 4.0, 0x86c860], [163, 13, 4.4, 0x7cc06a], [198, 12.5, 4.8, 0xa6d468], [214, 12, 4.3, 0x6fb85c], [236, 13.5, 5.4, 0x5fae66], [248, 11.5, 4.0, 0x8cc85a], [283, 13, 5, 0x7cc06a], [296, 11.5, 4.4, 0xf4b6cc, 1], [322, 12.5, 5, 0x6fb85c], [334, 14, 5.6, 0x9ad070]] as number[][]).forEach(([d, r, h, c, b], i) => { const [x, , z] = at(d, 0, 0, r); land.add(tree(x, z, h, c, i + 1, b ? 0xffffff : i % 5 === 2 ? 0xf6f0ff : undefined)); });
+  ([[20, 11, 4.6, 0x6fb85c], [33, 14, 5.4, 0x8cc85a], [58, 12, 4.4, 0x5fae66], [70, 15, 5.8, 0x7cc06a], [82, 11.5, 4.2, 0x9ad070], [100, 13, 5.2, 0x5fae66], [114, 17, 5.0, 0x86c860], [163, 13, 4.4, 0x7cc06a], [198, 12.5, 4.8, 0xa6d468], [214, 12, 4.3, 0x6fb85c], [236, 13.5, 5.4, 0x5fae66], [248, 11.5, 4.0, 0x8cc85a], [283, 13, 5, 0x7cc06a], [296, 11.5, 4.4, 0xf4b6cc, 1], [322, 12.5, 5, 0x6fb85c], [334, 14, 5.6, 0x9ad070]] as number[][]).forEach(([d, r, h, c, b], i) => { const [x, , z] = at(d, 0, 0, r); land.add(tree(x, z, h, c, i + 1, b ? 0xffffff : i % 5 === 2 ? 0xf6f0ff : undefined)); });
   // Massifs fleuris au pied de la verrière.
   const petals = [0xf07a9a, 0xf6d04a, 0xffffff, 0x9a7ae0, 0xf08a4a];
   for (let k = 0; k < 40; k++) {

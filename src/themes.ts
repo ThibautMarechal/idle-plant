@@ -64,11 +64,11 @@ const pavillon: Theme = {
     hot: [
       { act: 'atelier', label: '🏺 Atelier', at: at(45, -0.5, 1.5, 4.4), spot: 0, r: 0.8 },
       { act: 'almanac', label: '📖 Almanach', at: at(45, 0.85, 1.3, 4.15), spot: 0, r: 0.45 },
-      { act: 'shop', label: '🛒 Boutique', at: at(225, -0.75, 0.95, 4.3), spot: 0, r: 0.8 },
+      { act: 'shop', label: '🛒 Boutique', at: at(225, -0.7, 0.95, 4.4), spot: 0, r: 0.8 },
       { act: 'market', label: '📈 Marché', at: at(225, 1.05, 1.5, 4.5), spot: 0, r: 0.7 },
       { act: 'packets', label: '🎁 Sachets', at: at(135, 1.5, 1.35, 4.7), spot: 0, r: 0.5 },
       { act: 'trek', label: '🥾 Expédition', at: at(135, -1.3, 1.15, 4.6), spot: 0, r: 0.6 },
-      { act: 'water', label: '💧 Arrosage', at: at(90, 0, 0.18, 3.2), spot: 0, r: 0.6 },
+      { act: 'water', label: '💧 Arrosage', at: at(90, 0, 2.64, 4.75), spot: 0, r: 0.5 },
       { act: 'cave', label: '🍄 Cave', at: at(315, 0, 0.1, 3.0), spot: 0, r: 0.6 },
       { act: 'door', label: '🚪', at: at(135, 0, 1.7, 5.0), spot: -1, r: 0.9 },
       { act: 'gext1', label: '🔒 Potager', at: fromGarden(45, 0, 1.1, P.pots), spot: 1, r: 0.9 },
@@ -76,12 +76,12 @@ const pavillon: Theme = {
     ],
   },
   slots: [...P.zoneDeg.flatMap((d) => [-1.15, 0, 1.15].map((lx): V3 => at(d, lx, P.bench, P.pots - (lx ? 0.12 : 0)))),
-    ...P.zoneDeg.map((d): V3 => at(d, 0, d ? 2.95 : 2.8, d ? P.pots + 0.25 : 3.45)),
+    ...P.zoneDeg.map((d): V3 => at(d, 0, 2.8, 3.3)),
     ...[-1.15, 0, 1.15].map((lx): V3 => at(135, lx, 0.7, P.out + P.pots - (lx ? 0.12 : 0))),
     // Parcelles du jardin : à gauche puis à droite de là où l'on se tient.
     ...[45, 225].flatMap((d) => [-1.15, 0, 1.15].map((lx): V3 => fromGarden(d, lx, 0.7, P.pots - (lx ? 0.12 : 0)))),
-    // Gradins, quand la verrière est agrandie : trois pots plus bas, devant chaque établi.
-    ...P.zoneDeg.flatMap((d) => [-0.95, 0, 0.95].map((lx): V3 => at(d, lx, P.tier, P.tierAt)))],
+      // Gradins, quand la verrière est agrandie : trois pots au sol devant l'établi, dont les pots montent alors d'une marche (`P.step`).
+    ...P.zoneDeg.flatMap((d) => [-1.0, 0, 1.0].map((lx): V3 => at(d, lx, P.tier, P.tierAt)))],
   shows: [-1.14, -0.38, 0.38, 1.14].map((lx): V3 => at(P.showDeg, lx, 1.05, 4.45)),
   bounds: [[-5.5, 0, -5.5], [5.5, 4, 5.5]],
   pot: [0xc9714a, 0xd9825a],
@@ -90,7 +90,7 @@ const pavillon: Theme = {
   sun: [0xfff0d0, 2.15, [1.5, 12, 5]],
   mist: at(90, 1.5, 1.0, 4.2),
   mistDir: [0.1, 0.9, -2.4],
-  gear: { mist: at(90, -1.7, 2.7, 4.8), lamp: at(180, 1.75, 2.75, 4.5), heat: at(180, -0.58, 0.78, 4.78), fan: at(270, 0.58, P.bench, 4.7) },
+  gear: { mist: at(90, -1.7, 2.7, 4.8), lamp: at(180, 0.575, 2.5, 4.7), heat: at(180, -0.58, 0.78, 4.78), fan: at(270, 0.58, P.bench, 4.7) },
   build: buildPavilion,
 };
 

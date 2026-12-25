@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TIER_FIRST, SOILS, BASE_SLOTS, GARDEN_FIRST, GARDEN_INDEX, POT_SIZES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES_BY_ID } from './data';
+import { TIER_FIRST, SOILS, ZONES, BASE_SLOTS, GARDEN_FIRST, GARDEN_INDEX, POT_SIZES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES_BY_ID } from './data';
 import { buildPlant, buildPot, mat, POT_TOP } from './plants3d';
 import { fitOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } from './sim';
 import type { State } from './sim';
@@ -9,6 +9,8 @@ import { artStyle, cloudMat, finish } from './styles';
 import { box } from './props';
 import { onQuality, quality } from './quality';
 import { inkOutline, setup } from './stage';
+import { P } from './pavilion';
+import { shade } from './sculpt';
 import { THEME } from './themes';
 import type { V3 } from './themes';
 
@@ -132,6 +134,7 @@ export class Scene3D {
     });
     for (let i = 0; i < SLOT_COUNT; i++) this.slots.push(this.buildSlot(i));
     this.buildGear();
+    this.buildSteps();
     finish(this.world);
 
     this.camera.rotation.order = 'YXZ';
@@ -167,10 +170,11 @@ export class Scene3D {
     // Brumisateur.
     place(add('mist', box(0.5, 0.16, 0.22, 0xe8eef0, 0, 0, 0), box(0.1, 0.1, 0.1, 0x6fc7e0, 0, -0.12, 0.05)), g.mist);
     // Lampe horticole sur pied.
-    const ly = g.lamp[1];
+    // Le pied est posé sur l'établi, entre deux pots.
+    const ly = g.lamp[1] - this.theme.slots[SLOTS_PER_ZONE * 2][1];
     const glow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.26), new THREE.MeshBasicMaterial({ color: 0xff9ad8 }));
     glow.position.set(0, -0.07, 0);
-    place(add('lamp', box(0.6, 0.1, 0.34, 0x4a4a52, 0, 0, 0), glow, box(0.05, ly, 0.05, 0x4a4a52, -0.3, -ly / 2, -0.12)), g.lamp);
+    place(add('lamp', box(0.6, 0.1, 0.34, 0x4a4a52, 0, 0, 0), glow, box(0.05, ly, 0.05, 0x4a4a52, 0, -ly / 2, -0.12)), g.lamp);
     // Radiateur.
     const fins: THREE.Object3D[] = [];
     for (let k = 0; k < 5; k++) fins.push(box(0.1, 0.5, 0.2, 0xf2efe6, k * 0.13 - 0.26, 0.3, 0));
@@ -225,7 +229,7 @@ export class Scene3D {
     } else if (i >= BASE_SLOTS && i < GARDEN_FIRST) {
       hanger = new THREE.Group();
       hanger.add(box(0.95, 0.06, 0.6, 0xb98a5a, 0, -0.03, 0));
-      for (const sx of [-0.42, 0.42]) hanger.add(box(0.025, 1.9, 0.025, 0xe8dcc0, sx, 0.95, 0, false));
+      for (const sx of [-0.42, 0.42]) hanger.add(box(0.025, 2.45, 0.025, 0xe8dcc0, sx, 1.225, 0, false));
       hanger.visible = false;
       root.add(hanger);
     }
@@ -331,10 +335,31 @@ export class Scene3D {
   /** Cadrage d'un coin : on se rapproche tant que son premier rang de pots n'est pas installé. */
   private rest = 1.25;
   private tiers: boolean[] = [];
+  private steps: THREE.Object3D[] = [];
+  /** Agrandie, une zone se range en gradins : l'établi gagne une marche, et le rang de devant ne cache plus celui du fond. */
+  private buildSteps(): void {
+    ZONES.forEach((_, z) => {
+      const p = v3(this.theme.slots[z * SLOTS_PER_ZONE + 1]), k = p.length() ? Math.hypot(p.x, p.z) / P.pots : 1, h = P.step * k, col = [0x9a7050, 0xc3bccb, 0xe6cfa0, 0xe0b070][z];
+      const g = new THREE.Group();
+      g.add(box(3.24 * k, h, 1.0 * k, shade(col, -0.12), 0, h / 2, 0), box(3.32 * k, 0.07, 1.06 * k, shade(col, 0.1), 0, h - 0.035, 0));
+      g.position.set(p.x, p.y, p.z);
+      g.rotation.y = -Math.atan2(p.x, -p.z);
+      g.visible = false;
+      this.steps.push(g);
+      this.world.add(g);
+    });
+  }
+  private raise(z: number, on: boolean): void {
+    const y = this.theme.slots[z * SLOTS_PER_ZONE][1] + (on ? (P.step * this.theme.fp.eye) / 1.5 : 0);
+    this.steps[z].visible = on;
+    for (let k = 0; k < SLOTS_PER_ZONE; k++) { const v = this.slots[z * SLOTS_PER_ZONE + k]; if (v.base.y !== y) { v.base.y = y; v.root.position.y = y; v.crate.position.y = y; } }
+    const gear = z === 2 ? this.gear.heat : z === 3 ? this.gear.fan : null;
+    if (gear) gear.position.y = y;
+  }
   private restFor(yaw: number): number {
     if (this.spot) return 1.18;
     const k = ((Math.round(yaw / STEP) % 8) + 8) % 8;
-    return k % 2 ? 1.08 : this.tiers[k / 2] ? 1 : 1.36;
+    return k % 2 ? 1.08 : this.tiers[k / 2] ? 0.98 : 1.36;
   }
 
   private applyView(): void {
@@ -350,6 +375,7 @@ export class Scene3D {
   /** Aligne le décor sur l'état du jeu. Ne reconstruit un modèle que si son aspect change. */
   sync(s: State): void {
     this.tiers = s.tiers ?? [];
+    ZONES.forEach((_, z) => this.raise(z, !!this.tiers[z] && s.zonesOpen[z]));
     for (const d of this.doors) d.visible = !s.zonesOpen[GARDEN_INDEX];
     for (const b of this.beds) b.visible = b.userData.ext ? (s.gardenExt ?? 0) >= b.userData.ext : (s.gardenExt ?? 0) < b.userData.plot;
     for (const k of Object.keys(this.gear)) this.gear[k].visible = !!s.upgrades[k as keyof State['upgrades']];
@@ -385,6 +411,7 @@ export class Scene3D {
           const soilMat = mat(SOILS[slot.soil ?? 'universel'].color);
           v.pot.traverse((o) => { if (o.userData.soil) (o as THREE.Mesh).material = soilMat; });
           v.pot.scale.setScalar(scale);
+          v.drip.scale.setScalar(scale);
           v.root.add(v.pot);
           if (v.key !== '') v.pop = 1;
         }
@@ -488,6 +515,8 @@ export class Scene3D {
       this.applyView();
     }
     this.slots.forEach((sv, i) => {
+      // De près, le rang de devant s'efface : il serait entre l'œil et le pot.
+      if (i >= TIER_FIRST) sv.root.visible = !(this.near0 >= 0 && this.near0 < BASE_SLOTS);
       sv.pop = Math.max(0, sv.pop - dt * 2.6);
       const bounce = 1 + Math.sin(sv.pop * Math.PI) * 0.22;
       sv.root.scale.set(bounce, 1 + Math.sin(sv.pop * Math.PI) * 0.3, bounce);
@@ -529,7 +558,7 @@ export class Scene3D {
       const n = b.userData.k as number;
       const a = t * 0.35 + n * 1.9;
       const home = this.slots[(n * 5 + 1) % BASE_SLOTS].base;
-      b.position.set(home.x + Math.cos(a) * 0.45, home.y + 0.05, home.z + Math.sin(a) * 0.45);
+      b.position.set(home.x + Math.cos(a) * 0.66, home.y + 0.05, home.z + Math.sin(a) * 0.66);
     });
     if (this.fanBlades) this.fanBlades.rotation.z = t * 9;
     this.shows.forEach((sv, n) => { if (sv.plant) sv.plant.rotation.z = Math.sin(t * 1.1 + n) * 0.03; });
