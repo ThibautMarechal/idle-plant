@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
+import { BIOMES, growsIn, SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
 import { LIVE } from '../src/focus';
 import * as sim from '../src/sim';
 import * as journey from '../src/journey';
@@ -141,7 +141,7 @@ describe('simulation', () => {
   it('le premier sachet permet de démarrer', () => {
     const s = sim.newState(0);
     const got = sim.openFreePacket(s, rngOf(1))!;
-    expect(got.map((g) => g.id)).toEqual(['basilic', 'menthe', 'pensee']);
+    expect(got.map((g) => g.id)).toEqual(['basilic', 'zinnia', 'dahlia']);
     expect(s.packets).toBe(1);
   });
 
@@ -383,6 +383,10 @@ describe('simulation', () => {
     expect(sim.zoneClimate(s, sim.zoneOfSlot(16)).temp).toBeLessThan(spring);
   });
 
+  it('chaque espèce se trouve dans exactement une région, et les fougères tropicales ne poussent pas sous les sapins', () => {
+    for (const sp of SPECIES) expect(BIOMES.filter((b) => growsIn(sp, b)).length, sp.id).toBe(1);
+    expect(growsIn(SPECIES_BY_ID.boston, BIOMES[0])).toBe(false);
+  });
   it('expédition : trouvailles du milieu, panier limité, et on repart quand on veut', () => {
     const s = sim.newState(0);
     let k = 0;
@@ -390,7 +394,7 @@ describe('simulation', () => {
     const finds = sim.trekFinds(s, 0, rng);
     expect(finds.length).toBe(18);
     for (const f of finds.filter((x) => x.tier === 2)) expect(SPECIES_BY_ID[f.id].rarity).not.toBe('commun');
-    for (const f of finds) expect(['fougeres', 'arbustes', 'fleurs']).toContain(SPECIES_BY_ID[f.id].family);
+    for (const f of finds) expect(growsIn(SPECIES_BY_ID[f.id], BIOMES[0]) && sim.sizeOf(SPECIES_BY_ID[f.id]) === 1).toBe(true);
     for (const f of finds.filter((x) => x.hidden)) expect(SPECIES_BY_ID[f.id].rarity).not.toBe('commun');
     expect(sim.trekFinds(s, 1, rng).length).toBe(0);
     const ids = finds.map((f) => f.id);

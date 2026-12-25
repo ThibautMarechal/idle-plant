@@ -32,7 +32,7 @@ type Blade = 'heart' | 'monstera' | 'round' | 'arrow' | 'palm' | 'maple' | 'long
 type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } & (
   | { form: 'rosette'; n: number; len: number; w: number; shape?: LeafSpec['shape']; tip?: number; thick?: number; bend?: number; open?: number; stalk?: number; clones?: number; bands?: number; upright?: number; fold?: number }
   | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number }
-  | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number }
+  | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number; fan?: boolean }
   | { form: 'antler'; n: number; len: number }
   | { form: 'strap'; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
   | { form: 'blades'; n: number; h: number; size: number; blade: Blade; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number }
@@ -64,8 +64,8 @@ const LOOKS: Record<string, Look> = {
   sedum: { form: 'stems', n: 9, h: 0.36, spread: 0.7, nodes: 4, len: 0.15, w: 0.1, shape: 'spoon', whorl: 3, tip: 0xc6e8d0, crown: true, fl: { kind: 'cluster', size: 0.17, heart: 0xf6c0cc, n: 6 } },
   adenium: { form: 'tree', h: 0.5, crown: 0.26, clumps: 5, bark: 0xb8a68a, leaves: 'lance', leafSize: 0.2, fat: 3.2, twist: 0.5, solid: false, fl: { kind: 'five', size: 0.15, heart: 0xfff0e0, n: 9 } },
   // Aromatiques
-  basilic: { form: 'stems', n: 7, h: 0.46, spread: 0.5, nodes: 4, len: 0.2, w: 0.14, shape: 'ovate', fl: { kind: 'spike', size: 0.14, n: 5 } },
-  menthe: { form: 'stems', n: 8, h: 0.5, spread: 0.55, nodes: 5, len: 0.17, w: 0.1, shape: 'ovate', wave: 0.16, tip: 0x7fd08a, fl: { kind: 'spike', size: 0.15, n: 6 } },
+  basilic: { form: 'stems', n: 8, h: 0.4, spread: 0.62, nodes: 4, len: 0.21, w: 0.165, shape: 'ovate', fl: { kind: 'spike', size: 0.14, n: 5 } },
+  menthe: { form: 'stems', n: 7, h: 0.66, spread: 0.36, nodes: 7, len: 0.16, w: 0.072, shape: 'ovate', wave: 0.16, tip: 0x7fd08a, fl: { kind: 'spike', size: 0.15, n: 6 } },
   lavande: { form: 'stems', n: 14, h: 0.36, spread: 0.6, nodes: 5, len: 0.17, w: 0.03, shape: 'strap', whorl: 3, fl: { kind: 'spike', size: 0.19, scape: { n: 14, h: 0.68, lean: 0.38, color: 0x7f9a7a } } },
   thym: { k: 1.15, form: 'stems', n: 12, h: 0.26, spread: 0.95, nodes: 5, len: 0.08, w: 0.055, whorl: 3, wood: true, curve: -0.5, fl: { kind: 'cluster', size: 0.075, n: 10, heart: 0xffffff } },
   romarin: { form: 'stems', n: 8, h: 0.62, spread: 0.45, nodes: 11, len: 0.13, w: 0.024, shape: 'strap', whorl: 4, wood: true, tip: 0x9fc0a0, fl: { kind: 'five', size: 0.05, n: 12, heart: 0xffffff } },
@@ -77,7 +77,7 @@ const LOOKS: Record<string, Look> = {
   safran: { k: 1.2, form: 'strap', n: 20, len: 0.42, w: 0.025, bend: 0.7, lean: 0.5, rib: 0xe0eccf, fl: { kind: 'crocus', size: 0.19, heart: 0xf0481a, scape: { n: 4, h: 0.22, lean: 0.35, color: 0xe6dcf0 } } },
   // Fougères
   boston: { form: 'fern', n: 18, len: 0.72, pin: 0.12, curve: 2.0, gap: 11 },
-  capillaire: { form: 'fern', n: 15, len: 0.56, pin: 0.1, curve: 1.3, gap: 6, stem: 0x3a2a26, plumes: 2 },
+  capillaire: { form: 'fern', n: 13, len: 0.58, pin: 0.15, curve: 1.3, gap: 6, stem: 0x3a2a26, plumes: 3, fan: true },
   platycerium: { form: 'antler', n: 7, len: 0.72 },
   asplenium: { form: 'strap', n: 15, len: 0.68, w: 0.17, bend: 0.75, lean: 0.75, wave: 0.18, rib: 0x4a3a2a },
   cyathea: { form: 'fern', n: 13, len: 0.6, pin: 0.17, curve: 1.6, gap: 9, trunk: 0.5 },
@@ -309,7 +309,7 @@ function fern(G: Grower, L: Look & { form: 'fern' }): void {
         s.place(at.p.x, at.p.y, at.p.z, ry, at.tilt, 0, 1, () => {
           s.place(0, 0, 0, 0, 0, e * -1.15, 1, () => {
             if (plumes > 1) {
-              for (let j = 0; j < plumes; j++) s.place(0, (wide * (j + 0.6)) / plumes, 0, 0, 0.1, e * (j % 2 ? 0.5 : -0.35), 1, () => s.leaf({ len: wide * 0.62, w: wide * (gap < 7 ? 0.55 : 0.3), shape: gap < 7 ? 'spoon' : 'oval', paint: G.paint(i * 40 + k), seg: 3 }));
+              for (let j = 0; j < plumes; j++) s.place(0, (wide * (j + 0.6)) / plumes, 0, 0, 0.1, e * (j % 2 ? 0.5 : -0.35), 1, () => s.leaf({ len: wide * (L.fan ? 0.42 : 0.62), w: wide * (L.fan ? 0.5 : gap < 7 ? 0.55 : 0.3), shape: gap < 7 ? 'spoon' : 'oval', paint: G.paint(i * 40 + k), seg: 3 }));
             } else if (gap < 6) for (const z of [-0.7, 0, 0.7]) s.place(0, 0, 0, 0, 0, z, 1, () => s.leaf({ len: wide, w: wide * 0.55, shape: 'spoon', wave: 0.35, paint: G.paint(i * 40 + k), seg: 4 }));
             else s.leaf({ len: wide, w: Math.min(wide * 0.5, (len / gap) * 0.86), shape: 'oval', bend: 0.25, paint: G.paint(i * 40 + k), seg: 3 });
           });

@@ -164,7 +164,9 @@ export class SeedLab {
     const t = this.tool as Wake;
     this.wrong++;
     this.shake = 0.5;
-    this.say(this.wrong >= 2 ? `${WAKES[t].no} Relis bien : « ${clue(this.id)} »` : WAKES[t].no, 'no');
+    // Un rhizome enterré entier repart bel et bien : la réponse n'est pas fausse, elle ne fait que ne pas multiplier.
+    const no = t === 'terre' && SEEDS[this.id].wake === 'couteau' ? 'Elle finirait par repartir, mais une plante resterait une plante. Pour en avoir une nouvelle, il faut d\'abord séparer un morceau.' : WAKES[t].no;
+    this.say(this.wrong >= 2 ? `${no} Relis bien : « ${clue(this.id)} »` : no, 'no');
     $('wake').querySelector(`[data-tool=${t}]`)?.classList.add('off');
     if (this.wrong >= 3) $('wake').querySelector(`[data-tool=${SEEDS[this.id].wake}]`)?.classList.add('hot');
     play('tap'); this.host.buzz(45);

@@ -647,7 +647,7 @@ export const PAINT_H = 48;
 export interface Biome { id: string; name: string; icon: string; fams: Family[]; price: number; text: string; sky: [string, string]; ground: number; fog: number; slow: string; need?: number }
 /** Trois milieux par continent, du plus proche de la serre au plus lointain. */
 export const BIOMES: Biome[] = [
-  { id: 'foret', name: 'La forêt', icon: '🌲', fams: ['fougeres', 'arbustes', 'fleurs'], price: 0, text: 'Sous-bois frais : fougères, arbustes et fleurs.', sky: ['#bfe3ee', '#e9f4dc'], ground: 0x8fc27a, fog: 0xd9ecd4, slow: 'Des ronces !' },
+  { id: 'foret', name: 'La forêt', icon: '🌲', fams: ['fougeres', 'arbustes', 'fleurs'], price: 0, text: 'Sous-bois frais : fougères, arbustes et fleurs des pays doux.', sky: ['#bfe3ee', '#e9f4dc'], ground: 0x8fc27a, fog: 0xd9ecd4, slow: 'Des ronces !' },
   { id: 'marais', name: 'Le marais', icon: '🪷', fams: ['carnivores', 'tropicales', 'orchidees'], price: 400, text: 'Eau tiède et brume : carnivores, tropicales et orchidées.', sky: ['#b9d8d6', '#e4efe0'], ground: 0x6fa98a, fog: 0xcfe3dc, slow: 'De la vase !' },
   { id: 'dunes', name: 'Les dunes', icon: '🏜️', fams: ['succulentes', 'aromatiques'], price: 900, text: 'Sable chaud et vent sec : succulentes et aromatiques.', sky: ['#a9d8f2', '#fbe9c6'], ground: 0xe9d3a0, fog: 0xf6e7c8, slow: 'Du sable mou !' },
   { id: 'jungle', name: 'La jungle', icon: '🌴', fams: ['tropicales', 'fougeres', 'orchidees'], price: 3000, need: 25, text: 'Chaleur moite et lianes : des géantes qu\'on ne trouve nulle part ailleurs.', sky: ['#bfe3ee', '#e9f4dc'], ground: 0x4fb060, fog: 0xd9ecd4, slow: 'Des lianes !' },
@@ -657,6 +657,17 @@ export const BIOMES: Biome[] = [
   { id: 'toundra', name: 'La toundra', icon: '❄️', fams: ['fleurs', 'aromatiques'], price: 22000, text: 'Mousses, vent et sol gelé : de petites fleurs très coriaces.', sky: ['#b9d8d6', '#e4efe0'], ground: 0xc4c8a4, fog: 0xcfe3dc, slow: 'Une tourbière !' },
   { id: 'cimes', name: 'Les cimes', icon: '🏔️', fams: ['fleurs', 'succulentes', 'arbustes'], price: 30000, text: 'Neige et rocaille : les joyaux des hautes montagnes.', sky: ['#a9d8f2', '#fbe9c6'], ground: 0xeef3f6, fog: 0xf6e7c8, slow: 'De la neige profonde !' },
 ];
+/**
+ * Près de la serre, la famille ne suffit pas à dire où pousse une plante : une fougère tropicale n'a rien à faire
+ * sous des sapins. Celles-ci vivent dans la région qui ressemble le plus à leur vrai milieu.
+ */
+const WILD_AT: Record<string, string> = {
+  boston: 'marais', capillaire: 'marais', platycerium: 'marais', asplenium: 'marais', hibiscus: 'marais', gardenia: 'marais', passiflore: 'marais', jade: 'marais', strelitzia: 'marais', fuchsia: 'marais', basilic: 'marais', menthe: 'marais', verveine: 'marais',
+  figuier: 'dunes', olivier: 'dunes', citronnier: 'dunes', bougainvillee: 'dunes', pelargonium: 'dunes', gerbera: 'dunes', freesia: 'dunes', zinnia: 'dunes', dahlia: 'dunes', souci: 'dunes', semper: 'dunes',
+  persil: 'foret', ciboulette: 'foret',
+};
+/** Les régions où l'on rencontre une espèce en expédition. */
+export const growsIn = (sp: Species, b: Biome): boolean => (sp.home ? sp.home === b.id : BIOMES.indexOf(b) < LAND_BIOMES && (WILD_AT[sp.id] ? WILD_AT[sp.id] === b.id : b.fams.includes(sp.family)));
 /** Les continents de la planète : chacun regroupe trois milieux de BIOMES, dans l'ordre. */
 export const LANDS: { id: string; name: string; icon: string; text: string }[] = [
   { id: 'pays', name: 'Le pays de la serre', icon: '🌍', text: 'Autour de chez toi.' },

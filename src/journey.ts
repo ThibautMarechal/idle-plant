@@ -184,4 +184,9 @@ export function unlocked(s: State, f: Feature): boolean {
   if (f === 'trek') return sim.trekOf(s).done > 0;
   return false;
 }
+/** Ce que répond un lieu encore fermé quand on le touche. */
+export function opensAt(s: State, f: Feature): string {
+  const n = FROM[f] - sim.collection(s).bloomed;
+  return `Ce coin s'ouvrira avec ${n} nouvelle${n > 1 ? 's' : ''} espèce${n > 1 ? 's' : ''} fleurie${n > 1 ? 's' : ''}.`;
+}
 export const FEATURES = Object.keys(FROM) as Feature[];

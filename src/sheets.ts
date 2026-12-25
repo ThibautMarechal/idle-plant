@@ -1,5 +1,5 @@
 /** Le contenu de chaque panneau, un par fonction. `ui` donne l'état et le panneau ouvert. */
-import { MUSHROOMS, SOILS, SOIL_IDS, BASKETS, LANDS, LAND_BIOMES, DAY_LENGTH, GARDEN_EXT, TANKS, GEAR, GEAR_IDS, BIOMES, GARDEN, GARDEN_FIRST, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, LEVEL_WORDS, POT_SIZES, RARITIES, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
+import { MUSHROOMS, SOILS, SOIL_IDS, BASKETS, LANDS, LAND_BIOMES, growsIn, DAY_LENGTH, GARDEN_EXT, TANKS, GEAR, GEAR_IDS, BIOMES, GARDEN, GARDEN_FIRST, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, LEVEL_WORDS, POT_SIZES, RARITIES, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Species } from './data';
 import { CUTTABLE } from './botany';
 import { LIVE } from './focus';
@@ -51,6 +51,7 @@ export function vitrineHtml(ui: UI): string {
   const s = ui.s;
   const tips = Math.floor(s.tips);
   const perMin = sim.showcaseRate(s) * 60;
+  const cap = Math.floor(sim.showcaseRate(s) * sim.TIP_CAP_SECONDS), full = cap > 0 && tips >= cap - 1;
   const free = s.showcase.filter((h) => !h).length;
   const rows = s.showcase.map((h, k) => {
     if (!h) return '';
@@ -60,10 +61,10 @@ export function vitrineHtml(ui: UI): string {
   }).join('');
   return head('🏛️ Vitrine') + `<div class="sh-body">
     <p class="sub">Les plantes exposées attirent des visiteurs qui laissent des pourboires, même en ton absence.</p>
-    <div class="facts"><span class="chip">👥 ${fmt(s.visitors)} visiteurs</span><span class="chip">🪙 ${perMin.toFixed(1).replace('.', ',')} par minute</span></div>
+    <div class="facts"><span class="chip">👥 ${fmt(s.visitors)} visiteurs</span><span class="chip">🪙 ${perMin.toFixed(1).replace('.', ',')} par minute</span><span class="chip${full ? ' ok' : ''}">${full ? 'Caisse pleine' : `Caisse de ${fmt(cap)} 🪙`}</span></div>
     <button class="btn gold wide" data-act="tips" ${tips > 0 ? '' : 'disabled'}>Ramasser les pourboires · ${fmt(tips)} 🪙</button>
     ${rows}
-    ${free ? `<p class="sub center">${free} socle${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''} : touche une plante en fleur, puis « Exposer ».</p>` : ''}</div>`;
+    ${free ? `<p class="sub center">${free} socle${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''} : touche une plante en fleur, puis «\u00a0Exposer\u00a0».</p>` : ''}</div>`;
 }
 
 /** Arrosage automatique : la cuve, la pompe, une vanne par zone. */
@@ -137,7 +138,7 @@ export function buyPotHtml(ui: UI): string {
   const s = ui.s;
   const price = sim.potPrice(s);
   const can = s.coins >= price;
-  const shelf = s.shelf.map((pd, k) => `<button class="card" data-act="place" data-arg="${k}"><div class="ico">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">Façonné à l'atelier</div></div><div class="end">Poser</div></button>`).join('');
+  const shelf = s.shelf.map((pd, k) => `<button class="card" data-act="place" data-arg="${k}"><div class="ico" data-pot="${k}">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">Façonné à l'atelier</div></div><div class="end">Poser</div></button>`).join('');
   return head('🏺 Emplacement libre') + `<div class="sh-body">${zoneLine(ui, ui.arg)}
     ${shelf ? `<h3>Tes pots façonnés</h3>${shelf}` : ''}
     <h3>Pot tout fait</h3>
@@ -159,7 +160,7 @@ export function atelierHtml(ui: UI): string {
     const what = n === 0 ? 'Pour la plupart des plantes.' : n === 1 ? 'Pour les grandes plantes et les petits arbustes.' : 'Pour les arbres : figuier, olivier, citronnier, érable.';
     return `<button class="card" data-act="wheel" data-arg="${n + 1}" ${ok ? '' : 'style="opacity:.6"'}><div class="ico" style="font-size:${18 + n * 7}px">🏺</div><div class="mid"><div class="nm">${d.name} · ${d.clay} 🧱</div><div class="ds">${what} Cuisson ${d.fire < 60 ? d.fire + ' s' : Math.round(d.fire / 60) + ' min'}.</div></div><div class="end">Tourner</div></button>`;
   }).join('');
-  const shelf = s.shelf.map((pd, n) => `<div class="card"><div class="ico">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">Touche un emplacement libre de la serre pour le poser.</div></div><button class="btn small" data-act="paintshelf" data-arg="${n}">🎨 Peindre</button></div>`).join('');
+  const shelf = s.shelf.map((pd, n) => `<div class="card"><div class="ico" data-pot="${n}">🏺</div><div class="mid"><div class="nm">${potLabel(pd)}</div><div class="ds">À poser dans un emplacement libre.</div></div><button class="btn small" data-act="paintshelf" data-arg="${n}">🎨 Peindre</button></div>`).join('');
   const next = sim.CLAY_EVERY - s.clayAcc;
   return head('🏺 Atelier de poterie') + `<div class="sh-body">
     <div class="kv"><span>🧱 Argile</span><b>${s.clay}${s.clay > sim.clayCap(s) ? '' : ` / ${sim.clayCap(s)}`}${s.clay < sim.clayCap(s) ? ` · +1 dans ${clock(next)}` : ' · bac plein'}</b></div>
@@ -201,7 +202,7 @@ export function plantHtml(ui: UI): string {
   const more = ripe ? `<h3>Et cette fleur ?</h3><div class="tiles">${CUTTABLE.has(sp.id) ? tile('cutting', '✂️', 'Bouturer') : ''}${LIVE.cross && fee && sim.collection(s).bloomed >= 9 ? tile('cross', '🧬', 'Croiser', s.slots.some((_, j) => !sim.crossBlock(s, ui.arg, j)) ? { note: `${fee} 🪙` } : { off: true, note: 'sans partenaire' }) : ''}${journey.unlocked(s, 'vitrine') ? tile('show', '🏛️', 'Exposer', { off: !s.showcase.some((h) => !h) }) : ''}</div>` : '';
   return head(`${EMOJI[sp.id]} ${esc(vname(sp, vr))}`) + `<div class="sh-body">
     <div class="facts"><span class="chip">⭐ ${sim.qualityWord(p.q)}</span><span class="chip">${THIRST[sp.thirst ?? 2]}</span>${sim.harmony(slot) ? '<span class="chip ok">💚 pot accordé</span>' : ''}${sim.inSeason(s, sp) ? '<span class="chip ok">de saison</span>' : ''}${vr ? `<span class="chip var">✨ ${sim.VARIANT_NAMES[vr]} · ${RARITIES[sim.VARIANT_RARITY[vr]].name}</span>` : ''}</div>
-    ${ripe ? '<p class="sub">Elle a fleuri. Pour la prochaine :</p>' : ''}${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil)}${more === EMPTY ? '' : more}${acts}</div>`;
+    ${ripe ? '<p class="sub">Elle a fleuri. Pour la prochaine :</p>' : ''}${conditions(sp, sim.zoneClimate(s, sim.zoneOfSlot(ui.arg)), soil, ripe)}${more === EMPTY ? '' : more}${acts}</div>`;
 }
 
 export function packetsHtml(ui: UI): string {
@@ -274,7 +275,7 @@ export function ficheHtml(ui: UI, sp: Species): string {
   const mins = Math.round(sp.grow / 60);
   const grow = sp.grow >= DAY_LENGTH ? `${String(Math.round(sp.grow / DAY_LENGTH * 10) / 10).replace('.', ',')} jour${sp.grow >= 2 * DAY_LENGTH ? 's' : ''}` : `${mins} min`;
   const zones = [...ZONES, ...(s.zonesOpen[GARDEN_INDEX] ? [GARDEN] : [])].filter((z) => sim.fitOf(sp, sim.zoneClimate(s, z)) >= 1).map((z) => ui.zname(ZONES.indexOf(z)));
-  const wild = (sp.home ? BIOMES.filter((b) => b.id === sp.home) : BIOMES.slice(0, LAND_BIOMES).filter((b) => b.fams.includes(sp.family))).map((b) => `${b.icon} ${b.name}${sp.home ? ` (${LANDS[Math.floor(BIOMES.indexOf(b) / LAND_BIOMES)].name.toLowerCase()})` : ''}`);
+  const wild = BIOMES.filter((b) => growsIn(sp, b)).map((b) => `${b.icon} ${b.name}${sp.home ? ` (${LANDS[Math.floor(BIOMES.indexOf(b) / LAND_BIOMES)].name.toLowerCase()})` : ''}`);
   const growing = s.slots.filter((sl) => sl.plant?.sp === sp.id).length;
   const kv = (k: string, v: string) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   return head(`${EMOJI[sp.id]} ${esc(sp.name)}`) + `<div class="sh-body">

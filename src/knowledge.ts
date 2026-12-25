@@ -88,14 +88,14 @@ export const NOTIONS: Notion[] = [
   { id: 'spathe', of: 'fleur', title: 'La spathe', text: 'Le grand « pétale » est une feuille transformée, la spathe. Les vraies fleurs, minuscules, sont serrées sur la colonne du milieu. C\'est la marque des arums.', on: (b) => b.flower[0] === 'spathe' },
   { id: 'bractee', of: 'fleur', title: 'La bractée', text: 'Certaines plantes colorent les feuilles qui entourent leurs fleurs. Ces faux pétales s\'appellent des bractées, et durent bien plus longtemps que la fleur.', on: (b, sp) => falsePetals(b, sp) },
   { id: 'labelle', of: 'fleur', title: 'Le labelle', text: 'Une orchidée a trois sépales et trois pétales. L\'un d\'eux, le labelle, est différent : c\'est la piste d\'atterrissage des insectes.', on: (b) => b.flower[0] === 'orchidee' },
-  { id: 'levres', of: 'fleur', title: 'La fleur à deux lèvres', text: 'Une lèvre en haut, une lèvre en bas où l\'abeille se pose. Quand elle entre, les étamines lui frottent le dos de pollen.', on: (b) => b.flower[0] === 'levres' },
+  { id: 'levres', of: 'fleur', title: 'La fleur à deux lèvres', text: 'Une lèvre en haut, une lèvre en bas où l\'abeille se pose. Elle repart poudrée de pollen : sur le dos avec la sauge, sous le ventre avec le basilic.', on: (b) => b.flower[0] === 'levres' },
   { id: 'cone', of: 'fleur', title: 'La graine nue', text: 'Les conifères n\'ont pas de vraies fleurs. Leurs graines ne sont pas enfermées dans un fruit : elles mûrissent à nu, entre les écailles d\'un cône.', on: (b, sp) => b.flower[0] === 'cone' && sp.id !== 'figuier' },
   { id: 'figue', of: 'fleur', title: 'La fleur cachée', text: 'La figue est un sac tapissé de fleurs à l\'intérieur. Chez les figuiers sauvages, une guêpe minuscule entre par le petit trou du bout pour les polliniser.', on: (_b, sp) => sp.id === 'figuier' },
   { id: 'vent', of: 'fleur', title: 'Fleurs du vent', text: 'Un chaton n\'a ni couleur ni parfum : il n\'a personne à séduire. Il laisse le vent porter son pollen.', on: (b) => b.flower[0] === 'chaton' },
   { id: 'ombelle', of: 'fleur', title: 'L\'ombelle', text: 'Toutes les petites tiges partent du même point, comme les baleines d\'un parapluie. La carotte, le persil et la ciguë fleurissent ainsi.', on: (b) => b.flower[2] === 'ombelle' },
   { id: 'trois', of: 'fleur', title: 'Compter par trois', text: 'Six pièces, c\'est deux fois trois. Les fleurs qui comptent par trois sont presque toujours des monocotylédones, celles aux nervures parallèles.', on: (b, sp) => b.flower[1] === 6 && !['gardenia', 'cephalotus'].includes(sp.id) },
   { id: 'epi', of: 'fleur', title: 'L\'épi et la grappe', text: 'Sur un épi, les fleurs sont collées à la tige. Sur une grappe, chacune a sa petite queue. C\'est la seule différence.', on: (b) => b.flower[2] === 'epi' || b.flower[2] === 'grappe' },
-  { id: 'cinq', of: 'fleur', title: 'Compter par cinq', text: 'Quatre ou cinq pièces, ou leurs multiples : c\'est le compte habituel des plantes aux nervures en plume ou en éventail.', on: (b) => [4, 5].includes(b.flower[1]) && b.flower[0] !== 'orchidee' },
+  { id: 'cinq', of: 'fleur', title: 'Par quatre ou par cinq', text: 'Quatre ou cinq pièces, ou leurs multiples : c\'est le compte habituel des plantes aux nervures en plume ou en éventail.', on: (b) => [4, 5].includes(b.flower[1]) && b.flower[0] !== 'orchidee' },
   { id: 'hiver', of: 'graine', title: 'La graine qui compte l\'hiver', text: 'Une graine qui germerait en octobre gèlerait en décembre. Beaucoup attendent donc plusieurs semaines de froid humide. Les jardiniers l\'imitent au réfrigérateur : c\'est la stratification.', on: (_b, sp) => SEEDS[sp.id].wake === 'froid' },
   { id: 'feu', of: 'graine', title: 'Les filles du feu', text: 'Dans les maquis, un incendie laisse un sol nu et plein de soleil. Certaines graines reconnaissent la fumée, et germent quand la place est libre.', on: (_b, sp) => SEEDS[sp.id].wake === 'fumee' },
   { id: 'jour', of: 'graine', title: 'Petite graine, grande lumière', text: 'Plus une graine est petite, moins elle a de réserves. Les plus fines ne germent qu\'à la lumière : c\'est la preuve que la surface est toute proche. On ne les enterre jamais.', on: (_b, sp) => SEEDS[sp.id].wake === 'lumiere' },
@@ -166,7 +166,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (form === 'passion') return choose('Que vois-tu autour du cœur ?', 'Une couronne de fils', ['Des épines', 'Des clochettes'], b.flowerText, rng);
     if (form === 'iris') return choose('Comment sont ses six pièces ?', 'Trois debout, trois qui tombent', ['Toutes debout', 'Toutes à plat'], b.flowerText, rng, 'trois');
     if (NAMED[form]) list.push(choose('Que montre la loupe ?', NAMED[form], Object.values(NAMED), b.flowerText, rng, { orchidee: 'labelle', bractees: 'bractee' }[form as string] ?? form));
-    if (n && n <= 8 && (COUNTED.includes(form) || form === 'coupe' && n <= 5)) list.push(choose('Compte les pièces de la fleur.', NUM[n], ['Quatre', 'Cinq', 'Six', 'Trois', 'Huit'], n % 3 === 0 ? `${NUM[n]} : elle compte par trois.` : `${NUM[n]} pièces.`, rng, n % 3 ? 'cinq' : 'trois'));
+    if (n && n <= 8 && (COUNTED.includes(form) || form === 'coupe' && n <= 5)) list.push(choose('Compte les pièces colorées de la fleur.', NUM[n], ['Quatre', 'Cinq', 'Six', 'Trois', 'Huit'], n % 3 === 0 ? `${NUM[n]} : elle compte par trois.` : `${NUM[n]} pièces.`, rng, n % 3 ? 'cinq' : 'trois'));
     if (port !== 'seule' && form !== 'bractees') list.push(choose('Comment ses fleurs sont-elles rangées ?', PORT[port], port === 'epi' ? ['En parapluie', 'En boule'] : port === 'grappe' ? ['En parapluie', 'En boule'] : Object.values(PORT), b.flowerText, rng, port === 'grappe' ? 'epi' : port));
     if (!list.length) list.push(choose('Cette fleur est…', form === 'double' ? 'Pleine de pétales' : 'Seule au bout de sa tige', ['En épi serré', 'En parapluie'], b.flowerText, rng));
   }
@@ -234,6 +234,19 @@ export const WISHES: Wish[] = [
 ];
 export const WISH_BY_ID: Record<string, Wish> = Object.fromEntries(WISHES.map((w) => [w.id, w]));
 export const grants = (w: Wish, id: string): boolean => w.fits(SPECIES_BY_ID[id], BOTANY[id]);
+const SURE: Record<string, string> = {
+  chat: 'Un chat peut la croquer sans danger.', ombre: 'Elle se plaît à l\'ombre.', soleil: 'Elle adore le plein soleil.', oubli: 'Elle supporte très bien la soif.', buee: 'Elle aime l\'air humide.', froid: 'Elle aime la fraîcheur.', nuit: 'Elle vit la nuit.', arbre: 'C\'est un arbuste, avec du vrai bois.',
+  insectes: 'Ses feuilles sont des pièges à insectes.', gourde: 'Elle garde son eau dans ses feuilles épaisses.', parapluie: 'La tige s\'attache au milieu de sa feuille ronde.', doux: 'Un duvet couvre ses feuilles.', coeur: 'Ses feuilles sont en forme de cœur.', decoupee: 'Son feuillage est découpé en petites folioles.',
+  jamais: 'Elle ne fleurit jamais.', cent: 'Chacune de ses fleurs en réunit des dizaines.', clochette: 'Ses fleurs pendent en clochettes.', piste: 'C\'est une orchidée : un de ses pétales sert de piste.', six: 'Sa fleur compte six pièces.',
+};
+/** Pourquoi cette plante répond à la demande, avec ce qui se voit ou se lit sur sa page. */
+export function because(w: Wish, id: string): string {
+  const b = BOTANY[id], sp = SPECIES_BY_ID[id];
+  if (SURE[w.id]) return SURE[w.id];
+  if (w.topic === 'fleur') return b.flowerText;
+  if (w.topic === 'milieu') return /^Nulle/.test(b.wild) ? `Son origine : ${sp.origin}.` : b.wild;
+  return b.useText;
+}
 /** Le joueur a-t-il déjà lu de quoi répondre ? Alors la bonne plante s'allume dans sa main. */
 export const sure = (s: State, w: Wish, id: string): boolean => (w.topic === 'soin' ? marks(s, id) >= 2 : known(s, id, w.topic));
 /** Une envie que l'une de ces plantes peut combler, mais pas toutes : il faut choisir. */

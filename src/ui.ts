@@ -5,6 +5,7 @@ import { buildPlant } from './plants3d';
 import { Studio } from './studio';
 import { buildHero } from './planet';
 import { TrekUI } from './trekui';
+import { potModel } from './pots';
 import { bigPic, objectPic, photo } from './icons';
 import { BOTANY } from './botany';
 import { Care, isCare } from './care';
@@ -176,12 +177,12 @@ export class UI {
     this.stall.onChange = () => this.stallHud();
     this.stall.onEvent = (kind, gain, wish, sp) => {
       const w = wish && typeof wish === 'object' ? wish : null;
-      if (w && sp && (kind === 'great' || kind === 'sale')) { play('rare'); this.buzz(30); this.toast(this.told(sp, gain ?? 0)); return; }
+      if (w && sp && (kind === 'great' || kind === 'sale')) { play('rare'); this.buzz(30); this.toast(`Oui ! ${know.because(w, sp)} ${this.told(sp, gain ?? 0, true)}`); return; }
       if (w && sp && kind === 'refuse') { play('tap'); this.buzz(50); this.toast(w.no(SPECIES_BY_ID[sp])); return; }
       if (kind === 'great') { play('rare'); this.buzz(30); this.toast(`Client ravi ! +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'sale') { play('coin'); this.buzz(15); this.toast(`Vendu : +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'refuse') { play('tap'); this.buzz(50); this.toast('Ce n\'est pas ce qu\'il cherche.'); }
-      else if (kind === 'leave') { play('tap'); this.toast('Un client repart les mains vides : la série est perdue.'); }
+      else if (kind === 'leave') { play('tap'); this.toast(this.stall.left ? 'Un client repart les mains vides : la série est perdue.' : 'Un client repart les mains vides.'); }
     };
     this.stall.onEnd = () => this.stallEnd();
     this.comic = new Comic(() => this.scene.room);
@@ -444,6 +445,9 @@ export class UI {
       b.innerHTML = `<span>${h.label}</span>`;
       b.onclick = () => {
         if (Date.now() - this.swipedAt < 350) return;
+        // Un lieu encore fermé répond quand même : il dit quand il s'ouvrira.
+        const need = HOT_FEATURE[h.act];
+        if (need && !journey.unlocked(this.s, need) && h.act !== 'door') { play('tap'); this.toast(journey.opensAt(this.s, need)); return; }
         if (h.act.startsWith('gext')) return this.open('gext', Number(h.act.slice(4)) - 1);
         if (h.act === 'cave') return this.act('cave-go', '');
         if (h.act !== 'door') return this.act('nav', h.act);
@@ -719,7 +723,7 @@ export class UI {
       case 'admire': this.viewSlot = this.arg; this.openStudio('view'); break;
       case 'st-close':
         // Un dessin commencé ne se perd pas d'un doigt qui glisse.
-        if (this.studio.mode === 'paint' && this.studio.touched && Date.now() - this.leaveAt > 4000) { this.leaveAt = Date.now(); this.toast('Ton dessin n\'est pas posé. « Terminer » le garde, touche encore la croix pour l\'abandonner.'); break; }
+        if (this.studio.mode !== 'view' && this.studio.touched && Date.now() - this.leaveAt > 4000) { this.leaveAt = Date.now(); this.toast(this.studio.mode === 'paint' ? 'Ton dessin n\'est pas posé. « Terminer » le garde, touche encore la croix pour l\'abandonner.' : 'Ton pot n\'est pas cuit. Touche encore la croix pour abandonner sa forme.'); break; }
         this.closeStudio(); break;
       case 'st-size': this.studio.size = n; this.studioTools(); break;
       case 'st-reset': this.studio.resetWheel(); break;
@@ -914,6 +918,25 @@ export class UI {
   changedAt = 0;
   private doneAt = 0;
   /** Objectif atteint : la récompense vient toute seule, sans bouton. */
+  private potShots = new Map<string, HTMLCanvasElement>();
+  /** Les pots façonnés se montrent tels qu'on les a tournés et peints. */
+  private potPics(): void {
+    $('sheet').querySelectorAll<HTMLElement>('[data-pot]').forEach((el) => {
+      const pd = this.s.shelf[Number(el.dataset.pot)];
+      if (!pd) return;
+      const key = el.dataset.pot + JSON.stringify(pd);
+      let c = this.potShots.get(key);
+      if (!c) {
+        const shot = photo(finish(potModel(pd, THEME.pot)), 110);
+        if (!shot) return;
+        c = shot;
+        if (this.potShots.size > 24) this.potShots.clear();
+        this.potShots.set(key, c);
+      }
+      el.replaceChildren(c);
+    });
+  }
+
   private claim(): void {
     const r = sim.claimQuest(this.s);
     if (!r) return;
@@ -1005,8 +1028,9 @@ export class UI {
   }
 
   /** Le client dit ce qu'il fera de sa plante : le carnet le note la première fois. */
-  private told(id: string, gain: number): string {
+  private told(id: string, gain: number, short = false): string {
     const l = know.learn(this.s, id, 'usage');
+    if (short) return `+${fmt(gain + (l.fresh ? l.coins : 0))} 🪙${l.fresh ? ' et une note de plus au carnet.' : ''}`;
     return l.fresh ? `+${fmt(gain + l.coins)} 🪙 ${SPECIES_BY_ID[id].name}, noté dans le carnet : ${BOTANY[id].useText}` : `Bien trouvé ! +${fmt(gain)} 🪙`;
   }
 
@@ -1023,7 +1047,9 @@ export class UI {
     if (html !== this.stallHtml) { this.stallHtml = html; box.innerHTML = html; }
     bs.forEach((b, k) => {
       const el = box.children[k] as HTMLElement;
-      el.style.left = b.x + 'px';
+      // Trois colonnes : deux bulles voisines ne se recouvrent jamais.
+      const W = box.clientWidth || 390, col = Math.max(0, Math.min(2, Math.floor((b.x / W) * 3)));
+      el.style.left = (W * (col + 0.5)) / 3 + 'px';
       el.style.top = b.y + 'px';
       (el.querySelector('u') as HTMLElement).style.width = Math.max(0, b.left) * 100 + '%';
     });
@@ -1532,10 +1558,10 @@ export class UI {
         alert = s.upgrades.water && left < 1;
         txt = !s.upgrades.water ? '💧 Arrosage' : left < 1 ? '💧 Cuve vide !' : `💧 ${Math.floor(left)} / ${cap}`;
       }
-      else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length ? `💐 Étal · ${s.stock.length}` : h.label; }
+      else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length > journey.promised(s).keep.length ? `💐 Étal · ${s.stock.length - journey.promised(s).keep.length}` : h.label; }
       const need = HOT_FEATURE[h.act] ?? (h.act.startsWith('gext') ? 'jardin' : null);
       // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
-      const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek');
+      const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek') || h.act !== 'door' && !!HOT_FEATURE[h.act] && !!need && !journey.unlocked(s, need) && h.act !== 'water';
       if (need && !journey.unlocked(s, need)) txt = '';
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
@@ -1602,6 +1628,7 @@ export class UI {
         this.lastSheet = html;
         fillPics($('sheet'));
         fillPlates($('sheet'));
+        this.potPics();
         this.heroPic();
         if (fold) $('sheet').querySelector('.fold')?.setAttribute('open', '');
         const nb = $('sheet').querySelector('.sh-body');

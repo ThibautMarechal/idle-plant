@@ -18,6 +18,8 @@ const big = (id: string, part: string) => `<span class="plate" data-plate="${id}
 const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : ''}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
 const lesson = (l: Learned) => (l.notion ? `<div class="notion"><b>${esc(l.notion.title)}</b><p>${esc(l.notion.text)}</p></div>` : '');
 
+const card0 = (el: HTMLElement) => el.querySelector('.plate')?.classList.add('close');
+
 export class Learn {
   private done: () => void = () => {};
   constructor(private host: Host) {
@@ -74,9 +76,12 @@ export class Learn {
         const el = $('learn').querySelectorAll<HTMLElement>('.ln-opts .btn')[Number(a)], ask = $('learn').querySelector('.ln-ask')!;
         el.classList.add('wrong'); el.removeAttribute('data-learn');
         ask.innerHTML = `<b class="no">Pas tout à fait.</b> ${esc(q.ask)}`;
+        // On rapproche la loupe : la réponse est sur le dessin.
+        card0($('learn'));
         return;
       }
       this.look = null;
+      $('learn').querySelector('.plate')?.classList.remove('close');
       const l = know.learn(s, this.id, this.mark, q.about);
       if (ok) { l.coins += 10; s.coins += 10; }
       play('good'); this.host.buzz(25);

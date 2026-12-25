@@ -4,7 +4,7 @@ import { borrow, fit } from './stage';
 import { SPECIES_BY_ID } from './data';
 import type { Family } from './data';
 import { buildPlant } from './plants3d';
-import { bake, finish, mat, matMap } from './styles';
+import { airy, bake, finish, mat, matMap } from './styles';
 import { buildPerson, carry, passerby, stride } from './people';
 import { ball, box, cloud, css, cyl, jar, painted, tree } from './props';
 import { shade } from './sculpt';
@@ -88,7 +88,8 @@ export class Stall {
     this.ended = 0;
     this.count = 0;
     this.nextIn = 0.8;
-    this.queue = stock.length + 2;
+    // Pas plus de curieux que de plantes : personne ne repart fâché d'un étal vide.
+    this.queue = stock.length + (stock.length > 3 ? 1 : 0);
     this.build(stock);
     this.active = true;
     this.resize();
@@ -198,7 +199,7 @@ export class Stall {
       const row = i < perRow ? 0 : 1, cnt = row ? n - perRow : perRow, col = row ? i - perRow : i;
       const root = new THREE.Group();
       root.add(cyl(0.2, 0.11, 0.26, 0xe0b884, 0, 0.13, 0, 14), cyl(0.21, 0.2, 0.04, 0xf0d0a0, 0, 0.27, 0, 14), cyl(0.17, 0.17, 0.02, 0x5a3f2c, 0, 0.285, 0, 12, false), cyl(0.152, 0.146, 0.035, [0xe2504a, 0x4fa89a, 0xf2b84a, 0x8a7ad0][i % 4], 0, 0.12, 0, 14));
-      const plant = buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr);
+      const plant = airy(buildPlant(SPECIES_BY_ID[h.sp], 4, 1, h.vr));
       plant.scale.setScalar(0.55);
       root.scale.setScalar(0.85 * shrink);
       plant.position.y = 0.28;
@@ -224,7 +225,10 @@ export class Stall {
     const left = this.items.filter((i) => !i.sold).map((i) => i.h);
     const hurry = Math.max(11, 17 - this.count * 0.8);
     // Une description se lit et se réfléchit : on laisse plus de temps.
-    const wish = this.wishOf(left), max = wish && typeof wish === 'object' ? hurry * 2.2 : hurry;
+    let wish = this.wishOf(left);
+    // Deux clients voisins ne demandent pas la même chose.
+    for (let n = 0; n < 6 && wish && this.clients.some((c) => (c.state === 'in' || c.state === 'wait') && c.wish === wish); n++) wish = this.wishOf(left);
+    const max = wish && typeof wish === 'object' ? hurry * 2.2 : hurry;
     this.clients.push({ seat, wish, patience: max, max, state: 'in', root, x: SEATS[seat], shake: 0, hop: 0, dir });
     this.count++;
     this.queue--;
@@ -347,7 +351,7 @@ export class Stall {
         this.onEvent('arrive');
       }
       const busy = this.clients.some((c) => c.state === 'in' || c.state === 'wait');
-      if (!busy && (this.left === 0 || this.queue === 0)) this.ended = 0.01;
+      if (this.left === 0 || (!busy && this.queue === 0)) this.ended = 0.01;
     } else {
       // Fermeture : on laisse partir tout le monde, puis on compte la recette.
       for (const c of this.clients) if (c.state === 'in' || c.state === 'wait') c.state = 'angry';

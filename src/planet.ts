@@ -745,7 +745,7 @@ export class Planet {
     for (const g of this.glades) {
       if (!g.asleep || g.ring >= this.reach) continue;
       const dist = Math.hypot(g.x - this.px, g.z - this.pz);
-      if (!best || dist < best.dist) best = { angle: Math.atan2(-(g.x - this.px), g.z - this.pz), dist };
+      if (!best || dist < best.dist) best = { angle: Math.atan2(g.x - this.px, -(g.z - this.pz)), dist };
     }
     return best;
   }
@@ -873,7 +873,7 @@ export class Planet {
     const f = this.finds[this.near];
     if (!f) return false;
     const s = this.screen(this.above(f, 0.6));
-    return s.ok && Math.hypot(p.x - s.x, p.y - s.y) < 78;
+    return s.ok && Math.hypot(p.x - s.x, p.y - s.y) < 62;
   }
 
   private onDown(e: PointerEvent): void {

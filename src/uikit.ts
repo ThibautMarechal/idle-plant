@@ -29,7 +29,7 @@ export const theSoil = (k: SoilId) => SOIL_ART[k] + SOILS[k].name.toLowerCase();
 export const fmt = (n: number) => Math.round(n).toLocaleString('fr-FR');
 export const mult = (p: number) => '×' + p.toFixed(2).replace('.', ',');
 export const stars = (n: number) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
-export const vname = (sp: Species, vr: number) => sp.name + (vr ? ' ' + sim.VARIANTS[vr] : '');
+export const vname = (sp: Species, vr: number) => sp.name + (vr ? ', variante ' + sim.VARIANTS[vr] : '');
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 export const clock = (sec: number) => { const w = Math.max(0, Math.ceil(sec)); return `${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}`; };
 /** Pastille de couleur et nom d'un pot. */
@@ -57,7 +57,7 @@ export function needsChips(sp: Species, c?: { light: number; temp: number; hum: 
 }
 
 /** Diagnostic en langage de jardinier : dit toujours pourquoi ça va bien ou mal. */
-export function conditions(sp: Species, c: { light: number; temp: number; hum: number }, soil?: SoilId): string {
+export function conditions(sp: Species, c: { light: number; temp: number; hum: number }, soil?: SoilId, worst = false): string {
   const line = (k: 'light' | 'temp' | 'hum', label: string, hi: string, lo: string) => {
     const d = c[k] - sp[k];
     if (d === 0) return `<div>✅ ${label} : ${LEVEL_WORDS[k][c[k]].toLowerCase()}, parfait</div>`;
@@ -68,6 +68,11 @@ export function conditions(sp: Species, c: { light: number; temp: number; hum: n
     if (soil === undefined) return '<div class="cond ok">✅ Cet emplacement lui convient parfaitement.</div>';
     if (soil === sp.soil) return '<div class="cond ok">✅ Cet emplacement et cette terre lui conviennent parfaitement.</div>';
     return `<div class="cond"><div>✅ L'emplacement lui convient parfaitement.</div>${soilLine}</div>`;
+  }
+  if (worst) {
+    // Pour une plante déjà fleurie, un seul conseil : celui qui changerait le plus la prochaine.
+    const k = (['light', 'temp', 'hum'] as const).reduce((a, x) => (Math.abs(c[x] - sp[x]) > Math.abs(c[a] - sp[a]) ? x : a), 'light');
+    return `<div class="cond"><div>⚠️ ${{ light: c.light > sp.light ? 'Moins de soleil : ici, ses feuilles frisent.' : 'Plus de lumière : ici, elle s\'étire.', temp: c.temp > sp.temp ? 'Un coin plus frais.' : 'Un coin plus chaud.', hum: c.hum > sp.hum ? 'Un air plus sec.' : 'Un air plus humide.' }[k]}</div></div>`;
   }
   return `<div class="cond">${
     line('light', 'Lumière', 'Trop de soleil : ses feuilles frisent et jaunissent.', 'Pas assez de lumière : elle s\'étiole.')

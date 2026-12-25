@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.5';
+export const VERSION = '3.6';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -43,7 +43,7 @@ function herbHtml(ui: UI, quiz: boolean): string {
   const count = (f: Family) => { const l = SPECIES.filter((sp) => sp.family === f); return [l.filter((sp) => s.disc[sp.id]?.bloomed).length, l.length]; };
   const cell = (sp: Species) => {
     const d = s.disc[sp.id];
-    if (!d?.seen) return `<div class="sp locked"><span class="e">❔</span>${sp.home ? BIOMES.find((b) => b.id === sp.home)!.name : 'À découvrir'}</div>`;
+    if (!d?.seen && !d?.bloomed) return `<div class="sp locked"><span class="e">❔</span>${sp.home ? BIOMES.find((b) => b.id === sp.home)!.name : 'À découvrir'}</div>`;
     return `<button class="sp" data-act="fiche" data-arg="${sp.id}" style="--rar:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[sp.id]}</span>${esc(sp.name)}${d.bloomed ? `<span class="st">${stars(sim.starsOf(d))}</span><span class="pips">${MARKS.map((_, k) => `<i class="${k < marks(s, sp.id) ? 'on' : ''}"></i>`).join('')}</span>` : '<span class="chip">à faire fleurir</span>'}</button>`;
   };
   return `<div class="album"><b>${col.bloomed}<small> / ${SPECIES.length} plantes</small></b><span><b class="rk">${rk.name}</b>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''} découvertes<br>${totals(s).full} page${totals(s).full > 1 ? 's' : ''} complète${totals(s).full > 1 ? 's' : ''}</span>${quiz ? '<button class="btn gold small" data-act="nav" data-arg="quiz">Question du jour</button>' : ''}</div>
@@ -136,8 +136,8 @@ export function marketHtml(ui: UI): string {
       return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${keep.includes(k) ? ' · <b>gardée pour la clairière</b>' : ''}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 && !keep.includes(k) ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
     }).join('');
     return head(LIVE.market ? '📈 Marché' : '💐 L\'étal') + `<div class="sh-body">${LIVE.market ? t.bar : ''}
-      <button class="btn gold big" data-act="stall-go" ${s.stock.length ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
-      <p class="sub center">Des clients te décrivent ce qu'ils cherchent. Trouve la bonne plante : ils paient jusqu'à 70 % de plus.</p>
+      <button class="btn gold big" data-act="stall-go" ${s.stock.length > keep.length ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
+      <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Tes plantes sont gardées pour la clairière. Fais-en fleurir d\'autres pour les vendre ici.' : 'Des clients te décrivent ce qu\'ils cherchent. Trouve la bonne plante : ils paient jusqu\'à 70 % de plus.'}</p>
       <h3>Ta réserve · ${s.stock.length} sur ${s.stockCap}</h3>${stock || '<p class="sub">La réserve est vide. Glisse une plante en fleur sur « Réserve » pour la garder.</p>'}</div>`;
   }
   const f = (FAMILY_IDS.includes(ui.tabs.cours as Family) ? ui.tabs.cours : best) as Family, m = s.market[f], tr = trend(m.hist), fc = extras.forecast(s, f), on = !!s.alerts?.[f];
@@ -174,9 +174,9 @@ export function trekHtml(ui: UI): string {
   }).join('');
   const sleep = journey.asleep(s, land);
   return head('🥾 Expédition') + `<div class="sh-body">${pack ? t.bar : ''}${go}
-    <p class="sub center">Approche une plante inconnue et compare-la à ton carnet : reconnue, elle est à toi. Rentre avant la nuit, sinon tu perds la moitié du panier.</p>
-    ${sleep >= 0 ? clearingCard(s, sleep) : ''}
-    <h3>Où aller</h3><div class="lands">${lands}</div><div class="regs">${regions}</div>${travel}</div>`;
+    <p class="sub center">Approche une plante inconnue et compare-la à ton carnet : reconnue, elle entre dans tes notes. Rentre avant la nuit, sinon tu perds la moitié du panier.</p>
+    ${!tr.done ? `${card(BIOMES[0].icon, BIOMES[0].name, BIOMES[0].text)}</div>` : `${sleep >= 0 ? clearingCard(s, sleep) : ''}
+    <h3>Où aller</h3><div class="lands">${lands}</div><div class="regs">${regions}</div>${travel}</div>`}`;
 }
 
 function bagHtml(s: sim.State): string {

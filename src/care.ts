@@ -394,7 +394,7 @@ export class Care {
   }
   private poured(level: number): void {
     const s = this.ui.s, i = this.slot, r = sim.pour(s, i, level);
-    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Parfait !', 'win'); this.ui.burst(i, 'or'); }
+    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Parfait ! Elle repart.', 'win'); this.ui.burst(i, 'or'); }
     else if (r === 'trop') { play('bad'); this.ui.buzz(60); this.ui.float(i, 'Trop d\'eau !', 'lose'); this.ui.burst(i, 'eau'); }
     else if (r === 'court') this.ui.float(i, 'Encore un peu ?');
     this.ui.scene.pop(i);

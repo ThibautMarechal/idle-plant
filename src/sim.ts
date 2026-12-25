@@ -4,7 +4,7 @@ import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledg
 import type { Wish } from './knowledge';
 import { LIVE } from './focus';
 import { REGULARS, REGULAR_IDS } from './story';
-import { TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
+import { growsIn, TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
 
 /** `vr` : variante, 0 normale, 1 panachée, 2 dorée. */
@@ -890,10 +890,8 @@ export function setLand(s: State, land: number): boolean {
   return true;
 }
 /** Espèces d'un milieu : sur les autres continents, uniquement celles qui n'existent que là. */
-function biomePool(b: number): Species[] {
-  const B = BIOMES[b];
-  const own = SPECIES.filter((sp) => sp.home === B.id);
-  return own.length ? own : SPECIES.filter((sp) => !sp.home && B.fams.includes(sp.family));
+export function biomePool(b: number): Species[] {
+  return SPECIES.filter((sp) => growsIn(sp, BIOMES[b]));
 }
 export function openBiome(s: State, b: number): boolean {
   const t = trekOf(s);
@@ -1045,7 +1043,8 @@ export function buyBasket(s: State): boolean {
  */
 export function trekFinds(s: State, b: number, rng: Rng): { id: string; hidden: boolean; tier: number }[] {
   if (!trekOf(s).open[b]) return [];
-  const all = biomePool(b);
+  // Tant qu'on n'a que des petits pots, on ne rencontre que des plantes qu'on pourra semer en rentrant.
+  const small = trekOf(s).done < 3 && onlySmallPots(s), all = biomePool(b).filter((sp) => !small || sizeOf(sp) === 1);
   const out: { id: string; hidden: boolean; tier: number }[] = [];
   for (let i = 0; i < 18; i++) {
     const tier = i < 8 ? 0 : i < 14 ? 1 : 2;
@@ -1098,14 +1097,16 @@ export function trekEnd(s: State, ids: string[], bonus: string[] = [], loot: { c
   return grant(s, [...kept, ...bonus.filter((id) => kept.includes(id)).slice(0, kept.length)]);
 }
 
+/** Aucun pot moyen ni grand, ni dans la serre ni sur l'étagère. */
+const onlySmallPots = (s: State): boolean => !s.slots.some((sl) => potSize(sl) > 1) && !s.shelf.some((p) => p.size > 1);
 export function openFreePacket(s: State, rng: Rng = Math.random) {
   if (s.packets <= 0) return null;
   s.packets--;
   s.stats.opened++;
-  // Le tout premier sachet garantit de quoi démarrer dans de bonnes conditions.
+  // Le tout premier sachet garantit de quoi démarrer dans de bonnes conditions : trois plantes qui aiment la table ensoleillée.
   // Et tant qu'on n'a que des petits pots, les premiers sachets ne contiennent rien qu'on ne puisse semer tout de suite.
-  const ids = s.stats.opened === 1 ? ['basilic', 'menthe', 'pensee'] : rollSeeds(s, rng);
-  if (s.stats.opened > 1 && s.stats.opened <= 8 && !s.slots.some((sl) => potSize(sl) > 1) && !s.shelf.some((p) => p.size > 1)) {
+  const ids = s.stats.opened === 1 ? ['basilic', 'zinnia', 'dahlia'] : rollSeeds(s, rng);
+  if (s.stats.opened > 1 && s.stats.opened <= 8 && onlySmallPots(s)) {
     ids.forEach((id, k) => { for (let n = 0; n < 40 && sizeOf(SPECIES_BY_ID[ids[k]]) > 1; n++) ids[k] = rollSeeds(s, rng)[0]; });
   }
   return grant(s, ids);
@@ -1135,7 +1136,8 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   discOf(s, id).seen = true;
   s.seeds[id]--;
   if (s.seeds[id] === 0) delete s.seeds[id];
-  const vr = rollVariant(rng() / (1 + 0.2 * root(s, 'chance')));
+  // Une variante n'étonne que si l'on connaît déjà la plante ordinaire : pas avant trois espèces.
+  const roll = rollVariant(rng() / (1 + 0.2 * root(s, 'chance'))), vr = collection(s).bloomed < 3 ? 0 : roll;
   // On sait réveiller cette graine : elle part avec de l'avance, et plus belle.
   const awake = known(s, id, 'graine');
   slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: 1, pests: 0, q: awake ? 60 : 50, vr };
@@ -1309,8 +1311,8 @@ export function stallWish(left: Harvest[], rng: Rng = Math.random, seen = 0): Fa
   const r = rng();
   if (r < 0.12 || !left.length) return null;
   // La plupart des clients ne connaissent pas les noms : ils racontent ce qu'ils cherchent.
-  if (seen >= 4 && rng() < 0.75) { const w = wishFor(left.map((h) => h.sp), rng); if (w) return w; }
-  if (r < 0.24) return FAMILY_IDS[Math.floor(rng() * FAMILY_IDS.length)];
+  if (seen >= 1 && rng() < 0.75) { const w = wishFor(left.map((h) => h.sp), rng); if (w) return w; }
+  if (r < 0.24 && left.length > 3) return FAMILY_IDS[Math.floor(rng() * FAMILY_IDS.length)];
   return SPECIES_BY_ID[left[Math.floor(rng() * left.length)].sp].family;
 }
 /** Ce que paie un client de l'étal, par rapport au cours : mieux s'il a ce qu'il voulait, vite, et à la suite d'autres clients ravis. */
