@@ -279,6 +279,7 @@ export function harvestHtml(ui: UI): string {
 export function packetsHtml(ui: UI): string {
   const s = ui.s;
   const wait = Math.max(0, Math.ceil(s.packetIn));
+  const spare = sim.spareSeeds(s);
   const timer = `${Math.floor(wait / 60)} min ${String(wait % 60).padStart(2, '0')}`;
   const seeds = Object.keys(s.seeds).map((id) => {
     const sp = SPECIES_BY_ID[id];
@@ -288,7 +289,7 @@ export function packetsHtml(ui: UI): string {
     <p class="sub">Un sachet gratuit toutes les ${Math.round(sim.PACKET_EVERY / 60)} minutes, jusqu'à ${sim.MAX_PACKETS} en attente.</p>
     <button class="btn gold wide" data-act="free" ${s.packets > 0 ? '' : 'disabled'}>${s.packets > 0 ? `Ouvrir un sachet gratuit (${s.packets})` : `Prochain sachet dans ${timer}`}</button>
     <button class="btn wide" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Sachet mystère · ${sim.PRICES.packet} 🪙</button>
-    <h3>Mes graines</h3><p class="sub">Une graine en trop devient une dose d'engrais 🧪 (tu en as ${s.fert}).</p>${seeds || '<p class="sub">Aucune graine en attente. Touche un pot vide dans la serre pour semer.</p>'}</div>`;
+    <h3>Mes graines</h3><p class="sub">Une graine en trop devient une dose d'engrais 🧪 (tu en as ${s.fert}).</p>${spare > 1 ? `<button class="btn wide" data-act="compostall">Composter le surplus · +${spare} 🧪</button><p class="sub center">Tu gardes ${sim.SEED_KEEP} graines de chaque.</p>` : ''}${seeds || '<p class="sub">Aucune graine en attente. Touche un pot vide dans la serre pour semer.</p>'}</div>`;
 }
 
 export function seasonHtml(ui: UI): string {

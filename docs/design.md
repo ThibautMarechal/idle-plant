@@ -4,6 +4,19 @@
 
 ---
 
+> **État de la version 3 (décembre 2026).** Ce document est le concept de départ. Il a été relu en entier, et voici ce que le jeu en garde.
+>
+> | Concept | Dans le jeu |
+> |---|---|
+> | Sachet quotidien, culture, serre à zones, ravageurs, collection | Construit. Chaque geste se fait au doigt |
+> | Marché lisible : tendances, nouvelles, saisons, alertes | Construit : courbe annotée, prévision de saison, alertes, jeunes plants à acheter bas |
+> | Réserve, vente, étal | Construit : l'étal se tient soi-même et paie jusqu'à 70 % de plus |
+> | Fiche botanique et quiz | Construit : trois questions par jour sur les plantes qu'on a fait fleurir |
+> | Prestige | Construit : on transmet sa serre et on garde carnet, amis et racines |
+> | Fil conducteur (ajouté) | La brume, neuf clairières, dix planches, trois habitués |
+> | Multijoueur, clubs, marché partagé | Pas construit : demande un serveur |
+> | Achats | Pas construits. Règles du chapitre 10 inchangées : jamais de sachet au hasard contre de l'argent |
+
 ## 1. Piliers de design
 
 

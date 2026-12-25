@@ -110,6 +110,13 @@ describe('envies de revenir', () => {
     expect(s.slots[i].plant?.prog).toBe(extras.NURSERY_PROG);
   });
 
+  it('le surplus de graines se composte en gardant trois de chaque', () => {
+    const s = sim.newState(0);
+    s.seeds = { menthe: 10, lavande: 2, pensee: 4 };
+    expect(sim.compostSpare(s)).toBe(8);
+    expect(s.seeds).toEqual({ menthe: 3, lavande: 2, pensee: 3 });
+  });
+
   it('une alerte ne sonne qu\'une fois par hausse', () => {
     const s = sim.newState(0);
     extras.toggleAlert(s, 'fleurs');

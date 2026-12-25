@@ -599,13 +599,17 @@ export class Scene3D {
     const prev = r.getRenderTarget();
     const color = r.getClearColor(new THREE.Color());
     const alpha = r.getClearAlpha();
+    // Une image fixe se fait une seule fois : elle garde ses ombres, même quand le jeu tourne en version légère.
+    const shadows = r.shadowMap.enabled;
     try {
+      r.shadowMap.enabled = true;
       r.setRenderTarget(rt);
       r.setClearColor(0x000000, 0);
       r.clear();
       this.outline.render(scene, cam);
       r.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, out);
     } finally {
+      r.shadowMap.enabled = shadows;
       r.setRenderTarget(prev);
       r.setClearColor(color, alpha);
     }

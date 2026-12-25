@@ -168,7 +168,7 @@ h3 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing
 /* Effets */
 .float { position: absolute; font-weight: 900; font-size: 20px; transform: translate(-50%, -50%); animation: floatup 1s ease-out forwards; text-shadow: 0 2px 0 #fff, 0 0 8px #fff; white-space: nowrap; }
 @keyframes floatup { to { transform: translate(-50%, -190%); opacity: 0; } }
-#toast { position: absolute; left: 50%; top: 96px; transform: translate(-50%, -20px); background: #3b3a33; color: #fff; padding: 10px 16px; border-radius: 16px; font-size: 13.5px; font-weight: 700; opacity: 0; transition: all 0.25s; pointer-events: none; width: max-content; max-width: 86%; text-wrap: balance; text-align: center; z-index: 10; margin-top: var(--safe-t); }
+#toast { position: absolute; left: 50%; top: 96px; transform: translate(-50%, -20px); background: #3b3a33; color: #fff; padding: 10px 16px; border-radius: 16px; font-size: 13.5px; font-weight: 700; opacity: 0; transition: all 0.25s; pointer-events: none; width: max-content; max-width: min(86%, 300px); text-wrap: balance; text-align: center; z-index: 10; margin-top: var(--safe-t); }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* Vitrine, glisser-déposer, cartes à retourner */
@@ -321,7 +321,7 @@ body[data-style="bd"] .hudrow .pill { padding: 7px 8px; font-size: 14px; }
 #bottom { gap: 6px; padding-bottom: calc(8px + var(--safe-b)); }
 #order { display: none; }
 #quest { padding: 5px 6px 5px 10px; font-size: 12px; gap: 6px; border-radius: 14px; }
-#quest .qt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#quest .qt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; overflow: hidden; min-width: 0; }
 #quest .chip { flex: none; font-size: 11px; padding: 2px 7px; }
 #quest .chip.ord { font-weight: 800; }
 .seedchip.bag.open { font-size: 16px; font-weight: 800; }

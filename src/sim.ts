@@ -1204,6 +1204,18 @@ export function collectTips(s: State): number {
 }
 
 /** Composte une graine en trop : elle devient une dose d'engrais. */
+/** Combien de chaque graine on garde quand on composte le surplus. */
+export const SEED_KEEP = 3;
+export function spareSeeds(s: State): number {
+  return Object.values(s.seeds).reduce((a, n) => a + Math.max(0, n - SEED_KEEP), 0);
+}
+export function compostSpare(s: State): number {
+  const n = spareSeeds(s);
+  for (const id of Object.keys(s.seeds)) s.seeds[id] = Math.min(SEED_KEEP, s.seeds[id]);
+  s.fert += n;
+  s.composted += n;
+  return n;
+}
 export function compost(s: State, id: string): boolean {
   if (!(s.seeds[id] > 0)) return false;
   s.seeds[id]--;

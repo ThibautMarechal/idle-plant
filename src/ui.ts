@@ -35,7 +35,7 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; overview?: boolean; tip: 
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
   plant: { tip: 'Glisse une graine de la barquette sur un pot vide, ou touche un pot vide.' },
   bloom1: { tip: 'Arrose ta plante et laisse-la pousser : elle fleurit toute seule.' },
-  store: { tip: 'Touche ta plante en fleur, puis « Ranger » ou « Vendre ».' },
+  store: { tip: 'Touche ta plante en fleur, puis « Réserve » ou « Vendre ».' },
   trek1: { sheet: 'trek', tip: 'Choisis un coin à visiter, puis pars avant la nuit.' },
   clear1: { sheet: 'almanac', tip: 'Emporte dans ton panier les trois plantes demandées, puis suis l\'aiguille violette jusqu\'à la clairière.' },
   clear2: { sheet: 'almanac', tip: 'La clairière du marais demande trois plantes de plus.' },
@@ -531,14 +531,15 @@ export class UI {
   }
 
   /** Un coin de la serre se découvre : on le dit une fois, en une phrase, et la vue s'y tourne. */
+  private foundAt = 0;
   private discover(): void {
-    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000) return;
+    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 35000) return;
     const s = this.s, h = (s.hints ??= {});
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
       h['f_' + d.id] = true;
       if (!d.text) continue;
-      this.tipAt = Date.now();
+      this.tipAt = this.foundAt = Date.now();
       const m = $('modal');
       m.innerHTML = `<div class="mtitle">${d.title}</div><div class="newspot">${d.icon}</div><div class="fact">${d.text}</div><button class="btn primary" data-act="closemodal">Voir</button>`;
       m.classList.add('on');
@@ -610,6 +611,7 @@ export class UI {
         if (got) { this.toast(`Les visiteurs ont laissé ${fmt(got)} 🪙`); this.bumpCoins(); this.buzz(20); }
         break;
       }
+      case 'compostall': this.toast(`+${sim.compostSpare(s)} doses d'engrais 🧪`); play('plant'); break;
       case 'compost':
         if (sim.compost(s, arg)) { this.toast('Compostée : +1 dose d\'engrais 🧪'); this.buzz(10); }
         break;
@@ -1036,7 +1038,10 @@ export class UI {
     try { navigator.vibrate?.(ms); } catch { /* pas de vibreur */ }
   }
 
+  /** Message arrivé pendant une planche : il attend qu'elle se referme. */
+  private held = '';
   toast(text: string): void {
+    if (this.comic?.active) { this.held = text; return; }
     const t = $('toast');
     // Jamais de « ! » seul au début d'une ligne, et le temps de lire les messages longs.
     t.textContent = text.replace(/ ([!?:;»])/g, '\u00a0$1');
@@ -1335,7 +1340,7 @@ export class UI {
       if (html !== this.seedsHtml) { this.seedsHtml = html; $('seeds').innerHTML = html; }
       // Chaque geste est expliqué une seule fois, au moment où il devient utile.
       const tip = (k: string, on: boolean, text: string) => {
-        if (!on || s.hints?.[k] || this.kind !== 'none' || this.studio.mode || this.out.trek.active || this.stall.active || Date.now() - this.tipAt < 6000) return;
+        if (!on || s.hints?.[k] || this.busy || Date.now() - this.tipAt < 6000) return;
         (s.hints ??= {})[k] = true;
         this.tipAt = Date.now();
         this.toast(text);
@@ -1353,6 +1358,7 @@ export class UI {
       tip('land', !sim.landOpen(s, 1) && sim.collection(s).bloomed >= 20, '🌴 Un autre continent t\'attend au-delà de l\'océan : fais fleurir 25 espèces, puis débloque-le depuis le sac à dos de l\'expédition.');
       tip('drag', s.slots.filter((sl) => sl.pot).length >= 2 && s.stats.planted >= 2, '✋ Un pot se déplace en le faisant glisser du doigt vers un autre emplacement.');
     }
+    if (this.held && !this.comic.active) { const text = this.held; this.held = ''; this.toast(text); }
     this.discover();
     for (const f of extras.ringing(s)) { this.toast(`🔔 ${FAMILIES[f].icon} Les ${FAMILIES[f].name.toLowerCase()} montent à ×${s.market[f].p.toFixed(2).replace('.', ',')}. C'est le moment de vendre !`); play('good'); }
     // Emplacements

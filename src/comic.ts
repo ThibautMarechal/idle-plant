@@ -214,7 +214,7 @@ function shoot(p: Panel, seed: number, w: number, h: number, text: number, room:
     house.rotation.y = Math.PI;
     const hold = new THREE.Group(); hold.add(house);
     onTop(hold, 0.0, 0, 0.55);
-    if (night) { const l = new THREE.PointLight(0xffd070, 26, 6, 1.4); l.position.set(0, R + 1.1, 1.7); root.add(l); }
+    if (night) { const l = new THREE.PointLight(0xffc060, 5.5, 6, 1.4); l.position.set(0, R + 1.1, 1.7); root.add(l); }
     const kinds: Flora[] = joy ? ['sapin', 'feuillu', 'buisson', 'palmier', 'fleur', 'cactus', 'champignon', 'fleur', 'buisson'] : ['sapin', 'sapin', 'buisson'];
     for (let i = 0; i < (joy ? 90 : 46); i++) { const th = 0.42 + r() * 1.5, ph = (r() * 2 - 1) * 1.75; const n = kinds[i % kinds.length]; onTop(plantOf(n, i % 4, 'bd|' + joy, (c) => (joy ? c : mixHex(c, 0x6a7ab0, 0.45))), th, ph, n === 'fleur' ? 1.1 : 0.42 + r() * 0.2); }
     if (joy) {

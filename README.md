@@ -2,27 +2,36 @@
 
 Jeu idle de plantes : on sème, on soigne, on vend au bon moment. Le document de design complet est dans [docs/design.md](docs/design.md).
 
-On se tient au milieu d'une verrière octogonale, en 3D, dessinée façon bande dessinée. On sème, on soigne, on vend au bon moment, et chaque geste se fait au doigt : modeler et peindre les pots, bouturer, polliniser, pomper l'eau, cueillir en expédition ou dans la cave à champignons. Tout tourne dans le navigateur, sans serveur, avec une sauvegarde locale.
+On se tient au milieu d'une verrière octogonale, en 3D, dessinée façon bande dessinée. On sème, on soigne, on vend au bon moment, et chaque geste se fait au doigt : modeler et peindre les pots, bouturer, polliniser, cueillir en expédition. Dehors, une brume a endormi la planète : on la fait reculer en replantant neuf clairières, et chacune rend une page du carnet de Mélisse. Tout tourne dans le navigateur, sans serveur ni publicité, hors ligne, avec une sauvegarde locale.
 
 ## Lancer le jeu
 
 ```bash
 npm install
 npm run dev      # serveur de développement, accessible depuis le téléphone sur le réseau local
-npm test         # tests de la simulation
+npm test         # règles du jeu
 npm run build    # version de production dans dist/
+npm run e2e      # parcours complets dans un vrai navigateur, sur dist/ (npx playwright install chromium la première fois)
+npm run single   # le jeu en un seul fichier : dist/le-grainier.html
 ```
 
-Ajouter `?vitesse=20` à l'adresse accélère le temps, pratique pour régler l'équilibrage.
+- `?vitesse=20` accélère le temps, `?sans-histoire=1` saute la planche d'ouverture.
+- `BALANCE=1 HOURS=8 npx vitest run tests/balance --disable-console-intercept` simule un joueur actif et affiche son rythme.
+- Chaque demande de fusion lance les tests, la construction et les parcours (`.github/workflows/verifier.yml`).
 
 ## Organisation
 
-La simulation ne dépend pas de l'écran ; tout le reste l'affiche ou la pilote.
+Les règles ne dépendent pas de l'écran ; tout le reste les affiche ou les pilote.
 
-- `src/data.ts` : le catalogue (espèces, familles, zones, terres, champignons, équipements, prix).
-- `src/sim.ts` : la simulation pure (croissance, soins, marché, achats, cave, expéditions, sauvegarde). C'est elle que testent `tests/`.
-- `src/main.ts` : le démarrage et la boucle d'animation.
-- `src/scene.ts`, `src/themes.ts`, `src/plants3d.ts`, `src/pots.ts`, `src/styles.ts` : la verrière en 3D, vue à la première personne, ses plantes, ses pots et le rendu encré.
-- `src/ui.ts` : l'interface tactile de la serre (gestes, outils, fenêtres) ; `src/sheets.ts` dessine les fiches du bas ; `src/uikit.ts` et `src/icons.ts` regroupent les petits outils et les icônes dessinées.
-- Écrans à part, chacun dans son fichier : `src/studio.ts` (atelier de poterie), `src/planet.ts` et `src/pick.ts` (expédition et cueillette), `src/stall.ts` (étal du fleuriste), `src/cellar.ts` et `src/caveui.ts` (cave à champignons), `src/cutting.ts` (bouturage), `src/pollen.ts` (pollinisation).
-- `scripts/build-single.mjs` : regroupe le jeu en un seul fichier HTML, pour l'aperçu dans Claude.
+- Règles : `data.ts` (catalogue), `sim.ts` (croissance, marché, achats, cave, sauvegarde), `story.ts` (textes et planches), `journey.ts` (clairières, habitués, découverte progressive), `extras.ts` (pépiniériste, alertes, question du jour, papillons, transmission de la serre).
+- Image : `styles.ts` (encre, trame, matériaux), `sculpt.ts`, `plants3d.ts`, `flowers.ts`, `props.ts`, `people.ts`, `themes.ts`, `pavilion.ts`, `scene.ts` (la verrière), `stage.ts` (le moteur 3D partagé par les autres scènes), `quality.ts` (détail ajusté au téléphone).
+- Écrans : `ui.ts` (gestes de la serre), `sheets.ts` et `panels.ts` (panneaux), `trekui.ts`, `planet.ts` et `pick.ts` (expédition), `comic.ts` (planches), `stall.ts`, `studio.ts`, `cellar.ts` et `caveui.ts`, `cutting.ts`, `pollen.ts`, `visitor.ts` (papillons).
+- Son : `sound.ts` (effets) et `music.ts` (musique composée à la volée), sans fichier audio.
+
+## Sauvegarde
+
+La partie est écrite toutes les quatre secondes dans `localStorage`, avec une copie de secours toutes les cinq minutes, reprise si la première est illisible. Les réglages permettent de copier la partie et de la coller sur un autre appareil. `sim.parse` remet à niveau toutes les anciennes versions : la compléter à chaque nouveau champ obligatoire.
+
+## Mettre en ligne
+
+`dist/` est un site statique, à servir en HTTPS à la racine d'un domaine. Le jeu s'installe alors sur l'écran d'accueil et marche hors ligne (`public/sw.js`). Changer `CACHE` dans ce fichier vide les anciennes copies.
