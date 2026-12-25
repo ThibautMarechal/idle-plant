@@ -292,7 +292,7 @@ button.card:active, .sp:active, .tile:active, .land:active { transform: scale(0.
 .pk2 .half { position: absolute; inset: 0; } .pk2 canvas { width: 100%; height: 100%; }
 .pk2 .top { clip-path: inset(0 0 73.500% 0); transform-origin: 20% 24%; } .pk2 .low { clip-path: inset(26.500% 0 0 0); }
 .cutline { position: absolute; left: 20%; right: 16%; top: 27%; height: 0; border-top: 4px dashed #fff; animation: blink 0.9s ease-in-out infinite alternate; }
-.pk2.open { animation: none; } .pk2.open .cutline { display: none; } .pk2.open .top { transition: transform 0.5s ease-in, opacity 0.5s; transform: translate(170px, -190px) rotate(110deg) !important; opacity: 0; } .pk2.open .low { animation: poof 0.52s ease-in forwards; }
+.pk2.open { animation: none; } .pk2.open .cutline { display: none; } .pk2.open .top { transition: transform 0.5s ease-in, opacity 0.5s; transform: translate(170px, -190px) rotate(110deg) !important; opacity: 0; } 
 .take { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #ffeecb; font-size: 16px; } .take b { font-family: var(--title); font-weight: 400; font-size: 52px; color: #ffe06a; text-shadow: var(--cerne); }
 
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
@@ -391,10 +391,18 @@ button.card:active, .sp:active, .tile:active, .land:active { transform: scale(0.
 #pick.on { display: flex; }
 
 /* Graines à ouvrir : après un sachet ou une cueillette. La grille s'adapte au nombre de graines. */
-.seeds { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 14px 6px; width: min(100%, calc(var(--cols, 3) * 122px)); max-height: 58vh; overflow-y: auto; padding: 14px 10px 6px; justify-items: center; align-items: start; }
+.seeds { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: var(--row, 158px); gap: 6px; width: min(100%, calc(var(--cols, 3) * 122px)); padding: 14px 10px 6px; justify-items: center; align-items: start; }
+/* L'écran du sachet est posé une fois pour toutes : titre en haut, cases au milieu, boutons en bas. Rien ne se recentre. */
+#modal.pack > .mtitle { position: absolute; top: calc(64px + var(--safe-t)); left: 50%; width: max-content; max-width: calc(100% - 28px); white-space: nowrap; translate: -50% 0; }
+#modal.pack > .seeds { position: absolute; left: 50%; translate: -50% 0; top: calc(150px + var(--safe-t)); bottom: calc(158px + var(--safe-b)); align-content: center; align-content: safe center; overflow-y: auto; scrollbar-width: none; }
+#modal.pack:not(.ready) > .seeds { overflow: visible; }
+#modal.pack > .pk2 { position: absolute; left: 50%; top: 50%; margin: calc(min(300px, 74vw) / -2) 0 0 calc(min(300px, 74vw) / -2); z-index: 2; }
+#modal.pack > .mrowb { position: absolute; left: 20px; right: 20px; bottom: calc(34px + var(--safe-b)); height: 112px; align-content: center; }
 .sd { color: #fff !important; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-width: 0; text-align: center; font-family: var(--title); font-size: 15px; line-height: 1.05; background: none; border: 0; padding: 0; }
-.sd > svg { width: min(78px, 82%); height: auto; filter: drop-shadow(0 4px 0 rgba(60, 40, 10, 0.25)); opacity: 0; animation: seedin 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; animation-delay: calc(var(--k, 0) * 45ms); }
-.sd.next > svg { animation: seedin 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) forwards, wobble 1s ease-in-out 0.4s infinite; animation-delay: calc(var(--k, 0) * 45ms), 0.4s; }
+.sd > svg { width: min(78px, 82%); height: auto; filter: drop-shadow(0 4px 0 rgba(60, 40, 10, 0.25)); }
+.pack:not(.ready) .sd > svg { opacity: 0; }
+/* La graine s'agite dans sa case ; l'animation de chute, elle, vient de ui.ts. */
+.sd.next { animation: wobble 1s ease-in-out infinite; transform-origin: 50% 40px; }
 .sd b { max-width: 100%; overflow-wrap: break-word; }
 .sd .disc { position: relative; width: min(96px, 94%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #fff, #ffe9b5); border: 3px solid var(--ink); display: flex; align-items: center; justify-content: center; font-size: 30px; flex: none; }
 .sd.glow .disc { border-color: var(--glow); box-shadow: 0 0 0 3px color-mix(in srgb, var(--glow) 35%, transparent), 0 0 18px var(--glow); }
@@ -404,12 +412,12 @@ button.card:active, .sp:active, .tile:active, .land:active { transform: scale(0.
 .sd.pop b, .sd.pop .rar { animation: fadeup 0.35s ease 0.15s both; }
 .sd .half { position: absolute; top: 8px; left: 50%; width: 26px; height: 56px; margin-left: -26px; background: #c98f52; border: 3px solid #2b2118; border-radius: 100% 0 0 100% / 60% 0 0 40%; pointer-events: none; animation: crackl 0.5s ease-out forwards; }
 .sd .half.r { margin-left: 0; border-radius: 0 100% 100% 0 / 0 60% 40% 0; animation-name: crackr; }
-@keyframes seedin { from { opacity: 0; transform: translateY(-40px) rotate(-25deg) scale(0.5); } to { opacity: 1; transform: none; } }
 @keyframes sprout { 0% { transform: scale(0.2); } 60% { transform: scale(1.15); } 100% { transform: none; } }
 @keyframes fadeup { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes crackl { to { transform: translate(-34px, 26px) rotate(-70deg); opacity: 0; } }
 @keyframes crackr { to { transform: translate(34px, 26px) rotate(70deg); opacity: 0; } }
 #modal .mrowb .sub { width: 100%; margin: 0; }
+.seeds.c4 { --row: 132px; } .seeds.c5 { --row: 116px; }
 .seeds.c4 .sd { font-size: 11px; }
 .seeds.c4 .disc { font-size: 26px; }
 .seeds.c5 { gap: 12px 3px; padding-left: 4px; padding-right: 4px; }

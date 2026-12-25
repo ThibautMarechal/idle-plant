@@ -1275,14 +1275,23 @@ nextPot(): number {
     pump.onpointerup = pump.onpointercancel = up;
   }
 
+  /**
+   * Un sachet : on le déchire, il se renverse, les graines tombent chacune à sa place, puis on les ouvre une à une.
+   * Tout l'écran est posé d'avance (titre, cases, pied) : rien ne bouge quand une graine s'ouvre.
+   */
   private showPacket(got: { id: string; isNew: boolean }[], chained = false): void {
     this.close();
     this.pack = got;
     this.flipped = 0;
-    const m = $('modal');
-    m.innerHTML = `<div class="mtitle">Un sachet !</div><div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div><p class="sub">Déchire le haut du doigt.</p>`;
+    const m = $('modal'), n = got.length;
+    // Le nombre de colonnes suit le nombre de graines : tout tient à l'écran, même après une grosse cueillette.
+    const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+    m.innerHTML = `<div class="mtitle">Un sachet !</div>
+      <div class="seeds c${cols}" data-act="flip" style="--cols:${cols}">${got.map((_, k) => this.seedHtml(k)).join('')}</div>
+      <div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div>
+      <div class="mrowb"><p class="sub">Déchire le haut du doigt.</p></div>`;
     this.saidAt = Date.now();
-    m.className = 'on night';
+    m.className = 'on night pack';
     const pk = $('pk'), shot = bigPic('packet');
     pk.querySelectorAll('.half').forEach((el) => { const c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height; c.getContext('2d')?.drawImage(shot, 0, 0); el.append(c); });
     const top = pk.querySelector<HTMLElement>('.top')!;
@@ -1295,48 +1304,62 @@ nextPot(): number {
       pk.classList.add('open');
       play('snip');
       this.buzz(40);
-      setTimeout(() => { if (m.contains(pk)) this.renderPack(); }, 520);
+      this.pour(pk);
     };
     pk.onpointerdown = (e) => { from = e.clientX; pk.setPointerCapture(e.pointerId); };
     pk.onpointermove = (e) => {
       if (from === null || done) return;
-      const n = Math.min(1, Math.abs(e.clientX - from) / 150);
-      if (n > k) { if (Math.floor(n * 6) > Math.floor(k * 6)) { play('card'); this.buzz(8); } k = n; show(); }
+      const d = Math.min(1, Math.abs(e.clientX - from) / 150);
+      if (d > k) { if (Math.floor(d * 6) > Math.floor(k * 6)) { play('card'); this.buzz(8); } k = d; show(); }
       if (k >= 1) tear();
     };
     pk.onpointerup = () => { if (!done && k < 0.15) tear(); else if (!done) { k = 0; show(); } from = null; };
     if (chained) setTimeout(tear, 450);
   }
 
+  /** Le sachet ouvert monte, bascule et se secoue ; chaque graine en sort, rebondit et s'arrête dans sa case. */
+  private pour(pk: HTMLElement): void {
+    const m = $('modal'), box = pk.getBoundingClientRect(), area = m.getBoundingClientRect(), n = this.pack.length;
+    const cells = [...m.querySelectorAll<HTMLElement>('.seeds > .sd')];
+    // La bouche du sachet, une fois retourné, se tient au-dessus de la première rangée.
+    const size = 0.6, cx = area.left + area.width / 2, my = Math.max(area.top + 190, cells[0].getBoundingClientRect().top - 34);
+    const up = my - box.height * size * 0.24 - (box.top + box.height / 2), at = (y: number, a: number, s = size) => `translate(0, ${y}px) rotate(${a}deg) scale(${s})`;
+    const gap = Math.max(55, Math.min(150, 1300 / n)), pourAt = 430, end = pourAt + n * gap;
+    const total = end + 520, f = (t: number) => t / total, shake = [];
+    for (let t = pourAt; t < end; t += 90) shake.push({ transform: at(up + (shake.length % 2 ? 9 : -5), 180 + (shake.length % 2 ? 7 : -7)), offset: f(t) });
+    pk.animate([{ transform: 'none', offset: 0 }, { transform: at(up - 16, 200), offset: f(pourAt - 80), easing: 'ease-out' }, ...shake, { transform: at(up, 180), offset: f(end), opacity: 1 }, { transform: at(up - 420, 210), offset: 1, opacity: 0 }], { duration: total, fill: 'forwards', easing: 'ease-in-out' });
+    cells.forEach((cell, k) => {
+      const svg = cell.querySelector('svg')!, r = svg.getBoundingClientRect(), dx = cx - (r.left + r.width / 2), dy = my - (r.top + r.height / 2), turn = (k % 2 ? 1 : -1) * (160 + (k * 67) % 200), fall = 330 + Math.min(260, Math.max(0, -dy) * 0.55);
+      svg.animate([
+        { transform: `translate(${dx}px, ${dy}px) rotate(${turn}deg) scale(.35)`, opacity: 0, offset: 0, easing: 'ease-out' },
+        { transform: `translate(${dx * 0.86}px, ${dy + 14}px) rotate(${turn * 0.8}deg) scale(.75)`, opacity: 1, offset: 0.12, easing: 'cubic-bezier(.5,0,.9,.6)' },
+        { transform: 'translate(0, 4px) rotate(0deg) scale(1.16, .82)', opacity: 1, offset: 0.6, easing: 'ease-out' },
+        { transform: `translate(${k % 2 ? 5 : -5}px, -22px) rotate(${k % 2 ? 14 : -14}deg) scale(.96, 1.05)`, opacity: 1, offset: 0.78, easing: 'ease-in' },
+        { transform: 'translate(0, 1px) scale(1.06, .93)', opacity: 1, offset: 0.92 }, { transform: 'none', opacity: 1, offset: 1 },
+      ], { duration: fall / 0.6, delay: pourAt + k * gap, fill: 'both' });
+      setTimeout(() => { if (m.contains(cell)) { play('tap'); this.buzz(6); } }, pourAt + k * gap + fall);
+    });
+    const ready = Math.max(total - 260, pourAt + (n - 1) * gap + 900);
+    setTimeout(() => { if (!m.contains(pk)) return; pk.remove(); m.classList.add('ready'); this.renderPack(); }, ready);
+  }
+
+  private seedHtml(k: number): string {
+    const g = this.pack[k], sp = SPECIES_BY_ID[g.id];
+    if (k >= this.flipped) return `<button class="sd" data-act="flip" aria-label="Graine à ouvrir">${SEED_SVG}</button>`;
+    return `<div class="sd open pop${sp.rarity !== 'commun' ? ' glow' : ''}" style="--glow:${RARITIES[sp.rarity].color}"><i class="half l"></i><i class="half r"></i><span class="disc">${g.isNew ? '<span class="new">NOUVEAU</span>' : ''}<span class="e">${EMOJI[sp.id]}</span></span><b>${esc(sp.name)}</b>${rarTag(sp)}</div>`;
+  }
+
+  /** Met à jour l'écran après une graine ouverte. Elle ne touche qu'à sa case : les autres ne bougent pas. */
   private renderPack(): void {
-    const s = this.s;
-    const n = this.pack.length;
-    const done = this.flipped >= n;
-    const seedHtml = (g: { id: string; isNew: boolean }, k: number) => {
-      const sp = SPECIES_BY_ID[g.id];
-      const col = RARITIES[sp.rarity].color;
-      if (k >= this.flipped) return `<button class="sd${k === this.flipped ? ' next' : ''}" data-act="flip" style="--k:${k}" aria-label="Graine à ouvrir">${SEED_SVG}</button>`;
-      const fresh = k === this.flipped - 1;
-      return `<div class="sd open${fresh ? ' pop' : ''}${sp.rarity !== 'commun' ? ' glow' : ''}" style="--glow:${col}">${fresh ? '<i class="half l"></i><i class="half r"></i>' : ''}<span class="disc">${g.isNew ? '<span class="new">NOUVEAU</span>' : ''}<span class="e">${EMOJI[sp.id]}</span></span><b>${esc(sp.name)}</b>${rarTag(sp)}</div>`;
-    };
-    const best = this.pack.slice(0, this.flipped).some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
-    // Le nombre de colonnes suit le nombre de graines : tout tient à l'écran, même après une grosse cueillette.
-    const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
-    const title = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
-    const foot = done
+    const s = this.s, m = $('modal'), n = this.pack.length, k = this.flipped, done = k >= n, grid = m.querySelector('.seeds');
+    if (!grid) return;
+    if (k > 0) grid.children[k - 1].outerHTML = this.seedHtml(k - 1);
+    grid.children[k]?.classList.add('next');
+    const best = done && this.pack.some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
+    m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
+    m.querySelector('.mrowb')!.innerHTML = done
       ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
-      : `<p class="sub">Touche-les une à une.</p>${n - this.flipped > 3 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
-    // Une graine ouverte ne touche qu'à elle-même : les autres gardent leur animation et la grille sa position.
-    const grid = $('modal').querySelector('.seeds');
-    if (grid && this.flipped > 0 && grid.children.length === n) {
-      const k = this.flipped - 1;
-      grid.children[k].outerHTML = seedHtml(this.pack[k], k);
-      grid.children[this.flipped]?.classList.add('next');
-      $('modal').querySelector('.mtitle')!.textContent = title;
-      $('modal').querySelector('.mrowb')!.innerHTML = foot;
-      return;
-    }
-    $('modal').innerHTML = `<div class="mtitle">${title}</div><div class="seeds c${cols}" data-act="flip" style="--cols:${cols}">${this.pack.map(seedHtml).join('')}</div><div class="mrowb">${foot}</div>`;
+      : `<p class="sub">Touche-les une à une.</p>${n - k > 3 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
   /** Ouvre toutes les graines restantes, l'une après l'autre. */
@@ -1347,7 +1370,8 @@ nextPot(): number {
   }
 
   private flipNext(): void {
-    if (this.flipped >= this.pack.length) return;
+    // Tant que les graines tombent, on regarde.
+    if (this.flipped >= this.pack.length || !$('modal').classList.contains('ready')) return;
     const sp = SPECIES_BY_ID[this.pack[this.flipped].id];
     this.flipped++;
     this.buzz(sp.rarity === 'commun' ? 12 : 60);
