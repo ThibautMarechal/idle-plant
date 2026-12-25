@@ -1516,7 +1516,7 @@ nextPot(): number {
     const prize = !!sim.CONTEST[ct.claimed] && ct.blooms >= sim.CONTEST[ct.claimed].need;
     const ready = sim.TROPHIES.filter((x) => sim.trophyReady(s, x)).length;
     const hud = `<div class="hudrow"><button class="purse" data-act="nav" data-arg="trophies"><span class="medal" style="--p:${Math.round(100 * lv.into / lv.span)}%"><b>${lv.level}</b></span>${pic('coin')}<b id="amt"></b>${ready ? '<i class="dot"></i>' : ''}</button><span class="gap"></span>${journey.unlocked(s, 'season') ? `<button class="hbtn" data-act="nav" data-arg="season" aria-label="Saison">${pic(night ? 'moon' : 'sun')}<small>${Math.floor(sim.hourOf(s))} h</small>${prize ? '<i class="dot"></i>' : ''}</button>` : ''}${journey.unlocked(s, 'almanac') ? `<button class="hbtn" data-act="nav" data-arg="almanac" aria-label="Carnet">${pic('book')}</button>` : `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`}</div>${info}`;
-    if (hud !== this.lastHud && (force || !this.pointerDown)) { $('hud').innerHTML = hud; fillPics($('hud')); this.lastHud = hud; }
+    if (hud !== this.lastHud && (force || !this.lastHud || !this.pointerDown)) { $('hud').innerHTML = hud; fillPics($('hud')); this.lastHud = hud; }
     this.count();
     this.care.refresh();
 
