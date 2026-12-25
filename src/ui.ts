@@ -486,6 +486,7 @@ export class UI {
     // Une partie d'avant la version 3 connaît déjà les lieux : on ne lui annonce pas ce qu'elle utilise.
     if (!fresh && !s.hints?.v3) for (const f of journey.FEATURES) if (journey.unlocked(s, f)) (s.hints ??= {})['f_' + f] = true;
     (s.hints ??= {}).v3 = true;
+    if (journey.settle(s).length) this.toast('Une clairière s\'est réveillée pendant ton absence. Sa page t\'attend dans le carnet.');
     if (fresh) this.scene.setView(3);
     if (j.read.prologue) return;
     this.comic.open(PROLOGUE, 'Le Grainier', () => {
@@ -1037,10 +1038,11 @@ export class UI {
 
   toast(text: string): void {
     const t = $('toast');
-    t.textContent = text;
+    // Jamais de « ! » seul au début d'une ligne, et le temps de lire les messages longs.
+    t.textContent = text.replace(/ ([!?:;»])/g, '\u00a0$1');
     t.classList.add('on');
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 2600);
+    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800 + text.length * 28);
   }
 
   private float(i: number, text: string): void {

@@ -15,7 +15,7 @@ const ready: ((b: Bus) => void)[] = [];
 const apply = () => {
   if (!ctx) return;
   const t = ctx.currentTime;
-  master.gain.setTargetAtTime(muted ? 0 : 1, t, 0.05);
+  master.gain.setTargetAtTime(muted ? 0 : 1.8, t, 0.05);
   sfx.gain.setTargetAtTime(vol.sfx, t, 0.05);
   music.gain.setTargetAtTime(vol.music, t, 0.2);
   ambient.gain.setTargetAtTime(vol.sfx * 0.7, t, 0.2);
@@ -39,7 +39,7 @@ export function unlock(): void {
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -12; limiter.ratio.value = 6;
       limiter.connect(ctx.destination);
-      master = gain(limiter, muted ? 0 : 1);
+      master = gain(limiter, muted ? 0 : 1.8);
       sfx = gain(master, vol.sfx); music = gain(master, vol.music); ambient = gain(master, vol.sfx * 0.7);
       // Une seconde et demie de queue : l'air d'une verrière.
       const len = Math.floor(ctx.sampleRate * 1.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -107,7 +107,7 @@ export function play(kind: Kind): void {
       case 'water': for (let i = 0; i < 5; i++) note(vary(900 + i * 130, 0.25), i * 0.045, 0.1, 0.05, { slide: 1.7 }); hiss(0, 0.32, 0.05, 2600, 1200, 0.7); break;
       case 'coin': note(1318, 0, 0.09, 0.06, { type: 'triangle' }); note(1976, 0.06, 0.4, 0.07, { type: 'triangle', wet: 0.3 }); note(3952, 0.06, 0.2, 0.015); break;
       case 'card': hiss(0, 0.09, 0.12, 2400, 5200, 0.8); kalimba(vary(523, 0.02), 0.03, 0.08, 0.35); break;
-      case 'page': hiss(0, 0.26, 0.13, 1400, 5600, 0.6); break;
+      case 'page': hiss(0, 0.26, 0.06, 1400, 5600, 0.6); break;
       case 'snip': hiss(0, 0.035, 0.2, 5200, 3800, 2); note(2300, 0, 0.03, 0.05, { type: 'square' }); hiss(0.07, 0.04, 0.16, 4200, 3000, 2); break;
       case 'bug': note(240, 0, 0.1, 0.09, { type: 'sawtooth', slide: 0.4 }); hiss(0.02, 0.06, 0.1, 900, 500, 1.4); break;
       case 'door': note(180, 0, 0.3, 0.03, { type: 'sawtooth', slide: 1.5 }); hiss(0.05, 0.3, 0.05, 600, 1600, 0.6); note(1568, 0.22, 0.6, 0.03, { wet: 0.8 }); break;

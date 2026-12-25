@@ -1,0 +1,118 @@
+// Parcours complet dans un vrai navigateur, sur la version de production : npm run build && npm run e2e
+// Chaque scénario part d'une page neuve ; la moindre erreur de la console le fait échouer.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PORT = 4179, URL_ = `http://localhost:${PORT}/`;
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+for (let i = 0; i < 50; i++) { try { await fetch(URL_); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+
+async function open(url = URL_) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const ready = async () => { await page.waitForFunction(() => window.grainier, null, { timeout: 30000 }); };
+  await page.goto(url);
+  await ready();
+  return { context, page, errors, ready };
+}
+/** Referme la planche en touchant l'écran, comme un joueur. */
+async function readComic(page) {
+  await page.waitForFunction(() => grainier.ui.comic.active);
+  for (let i = 0; i < 40 && await page.evaluate(() => grainier.ui.comic.active); i++) { await page.touchscreen.tap(195, 700); await page.waitForTimeout(250); }
+  assert.equal(await page.evaluate(() => grainier.ui.comic.active), false, 'la planche se referme');
+}
+const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 });
+
+const scenarios = {
+  async 'première partie : planche, sachet, semis, floraison, vente'({ page }) {
+    await readComic(page);
+    await page.evaluate(() => grainier.ui.act('free', ''));
+    await until(page, () => grainier.state.stats.opened === 1);
+    await page.evaluate(() => { document.querySelector('#modal').classList.remove('on'); grainier.ui.close(); });
+    await page.evaluate(() => { const g = grainier, i = g.state.slots.findIndex((x) => x.pot); g.sim.plantSeed(g.state, i, Object.keys(g.state.seeds)[0]); g.state.slots[i].plant.prog = 0.999; });
+    await until(page, () => grainier.sim.collection(grainier.state).bloomed === 1);
+    const coins = await page.evaluate(() => { const g = grainier, c = g.state.coins; g.sim.harvestSell(g.state, g.state.slots.findIndex((x) => x.plant)); return g.state.coins - c; });
+    assert.ok(coins > 0, 'la vente rapporte');
+  },
+  async 'chaque panneau s\'ouvre et tient dans l\'écran'({ page }) {
+    await readComic(page);
+    await page.evaluate(() => { for (const id of grainier.ids) Object.assign(grainier.sim.discOf(grainier.state, id), { seen: true, bloomed: true, bestQ: 80 }); grainier.state.coins = 1e6; });
+    for (const kind of ['almanac', 'market', 'shop', 'trek', 'atelier', 'packets', 'season', 'trophies', 'water', 'quiz', 'legs', 'reglages']) {
+      await page.evaluate((k) => grainier.ui.open(k), kind);
+      const tabs = await page.evaluate(() => [...document.querySelectorAll('#sheet .tabs [data-act=tab]')].map((x) => x.dataset.arg));
+      for (const t of tabs.length ? tabs : [null]) {
+        if (t) await page.evaluate((x) => grainier.ui.act('tab', x), t);
+        const r = await page.evaluate(() => { const b = document.querySelector('#sheet .sh-body') ?? document.querySelector('#sheet'); return { text: b.textContent.trim().length, over: b.scrollWidth - b.clientWidth, bad: /undefined|NaN|\[object/.test(b.textContent) }; });
+        assert.ok(r.text > 10, `${kind} ${t} n'est pas vide`);
+        assert.ok(r.over <= 1, `${kind} ${t} déborde de ${r.over} px`);
+        assert.ok(!r.bad, `${kind} ${t} affiche une valeur cassée`);
+      }
+      await page.evaluate(() => grainier.ui.close());
+    }
+  },
+  async 'expédition : une clairière se réveille et ouvre la région suivante'({ page }) {
+    await readComic(page);
+    await page.evaluate(() => {
+      const g = grainier;
+      g.state.stock = ['menthe', 'pensee', 'tulipe'].map((sp) => ({ sp, q: 80, vr: 0 }));
+      g.ui.out.go();
+      for (let k = 0; k < 3; k++) g.ui.out.plant(0, k);
+      g.ui.out.wake(0);
+    });
+    await readComic(page);
+    assert.equal(await page.evaluate(() => grainier.sim.trekReach(grainier.state)), 2);
+  },
+  async 'la partie survit à un rechargement et à une sauvegarde abîmée'({ page, ready }) {
+    await readComic(page);
+    await page.evaluate(() => { grainier.state.coins = 4321; grainier.sim.save(grainier.state); });
+    await page.reload();
+    await ready();
+    assert.ok(await page.evaluate(() => grainier.state.coins >= 4321), 'pièces gardées');
+    assert.equal(await page.evaluate(() => grainier.ui.comic.active), false, 'la planche ne rejoue pas');
+    await page.evaluate(() => { const k = 'grainier-save-v1'; localStorage.setItem(k + '-secours', localStorage.getItem(k)); addEventListener('pagehide', () => localStorage.setItem(k, '{cassé')); });
+    await page.reload();
+    await ready();
+    assert.ok(await page.evaluate(() => grainier.state.coins >= 4321), 'copie de secours reprise');
+  },
+  async 'le jeu s\'ouvre sans réseau'({ page, context, ready }) {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await context.setOffline(true);
+    await page.reload();
+    await ready();
+    await context.setOffline(false);
+  },
+  async 'l\'aperçu en un seul fichier démarre'() {
+    if (!existsSync('dist/le-grainier.html')) return 'pas construit';
+    const { context, page, errors } = await open(pathToFileURL('dist/le-grainier.html').href);
+    await readComic(page);
+    await context.close();
+    assert.deepEqual(errors, []);
+  },
+};
+
+let failed = 0;
+const only = process.argv[2];
+await Promise.all([0, 1].map(async (lane) => {
+  for (const [name, run] of Object.entries(scenarios).filter(([n], i) => i % 2 === lane && (!only || n.includes(only)))) {
+    const t = Date.now(), game = await open();
+    try {
+      const note = await run(game);
+      assert.deepEqual(game.errors, [], 'aucune erreur dans la console');
+      console.log(`✓ ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${note ? ' : ' + note : ''}`);
+    } catch (e) {
+      failed++;
+      console.log(`✗ ${name}\n  ${e.message}\n  ${game.errors.join('\n  ')}`);
+    }
+    await game.context.close();
+  }
+}));
+await browser.close();
+server.kill();
+process.exit(failed ? 1 : 0);

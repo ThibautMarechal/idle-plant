@@ -1461,43 +1461,49 @@ export function load(now: number): State {
 /** Remet à niveau une partie enregistrée, quelle que soit sa version. Null si le texte n'en est pas une. */
 export function parse(raw: string, now: number): State | null {
   try {
-    {
-      const s = JSON.parse(raw) as State;
-      if (s.v === 1 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
-        // Sauvegarde de la première version : on garde tout et on ouvre les zones déjà utilisées.
-        s.v = 2;
-        s.packetIn = PACKET_EVERY;
-        s.fresh = [];
-        s.moved = 0;
-        s.quests = {};
-        s.zonesOpen = ZONE_PRICES.map((p, z) => p === 0 || s.slots.slice(z * SLOTS_PER_ZONE, (z + 1) * SLOTS_PER_ZONE).some((x) => x.pot));
-        for (const d of Object.values(s.disc)) d.bestQ = d.bloomed ? 60 : 0;
+    const s = JSON.parse(raw) as State;
+    if (s.v === 1 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
+      // Sauvegarde de la première version : on garde tout et on ouvre les zones déjà utilisées.
+      s.v = 2;
+      s.packetIn = PACKET_EVERY;
+      s.fresh = [];
+      s.moved = 0;
+      s.quests = {};
+      s.zonesOpen = ZONE_PRICES.map((p, z) => p === 0 || s.slots.slice(z * SLOTS_PER_ZONE, (z + 1) * SLOTS_PER_ZONE).some((x) => x.pot));
+      for (const d of Object.values(s.disc)) d.bestQ = d.bloomed ? 60 : 0;
+    }
+    if (s.v === 2 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
+      // Sauvegarde de la deuxième version : on complète avec les nouveautés.
+      const base = newState(now);
+      Object.assign(s, { ...base, ...s, v: SAVE_VERSION, market: { ...base.market, ...s.market }, upgrades: { ...base.upgrades, ...s.upgrades } });
+      s.v = 3;
+      for (const sl of s.slots) if (sl.plant) sl.plant.vr = 0;
+      for (const h of s.stock) h.vr = 0;
+      for (const d of Object.values(s.disc)) d.vars = [d.bloomed, false, false];
+    }
+    if (s.v === 3 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
+      // Troisième version : atelier, commandes, nouvelle famille. Les pots s'adaptent aux plantes en place.
+      const base = newState(now);
+      Object.assign(s, { ...base, ...s, v: SAVE_VERSION, market: { ...base.market, ...s.market }, stats: { ...base.stats, ...s.stats } });
+      for (const sl of s.slots) {
+        const need = sl.plant ? sizeOf(SPECIES_BY_ID[sl.plant.sp]) : 1;
+        if (need > 1) sl.pd = { size: need, glaze: 0, pat: 0 };
       }
-      if (s.v === 2 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
-        // Sauvegarde de la deuxième version : on complète avec les nouveautés.
-        const base = newState(now);
-        Object.assign(s, { ...base, ...s, v: SAVE_VERSION, market: { ...base.market, ...s.market }, upgrades: { ...base.upgrades, ...s.upgrades } });
-        s.v = 3;
-        for (const sl of s.slots) if (sl.plant) sl.plant.vr = 0;
-        for (const h of s.stock) h.vr = 0;
-        for (const d of Object.values(s.disc)) d.vars = [d.bloomed, false, false];
-      }
-      if (s.v === 3 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
-        // Troisième version : atelier, commandes, nouvelle famille. Les pots s'adaptent aux plantes en place.
-        const base = newState(now);
-        Object.assign(s, { ...base, ...s, v: SAVE_VERSION, market: { ...base.market, ...s.market }, stats: { ...base.stats, ...s.stats } });
-        for (const sl of s.slots) {
-          const need = sl.plant ? sizeOf(SPECIES_BY_ID[sl.plant.sp]) : 1;
-          if (need > 1) sl.pd = { size: need, glaze: 0, pat: 0 };
-        }
-      }
-      if (s.v === SAVE_VERSION && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
-        // Les suspensions sont arrivées après : on complète sans rien toucher d'autre.
-        while (s.slots.length < SLOT_COUNT) s.slots.push({ pot: false, plant: null });
-        // La réserve de départ est passée de 4 à 6 places : les anciennes parties gagnent les deux places.
-        if (!s.stock6) { s.stockCap = Math.min(STOCK_MAX, s.stockCap + 2); s.stock6 = true; }
-        return s;
-      }
+    }
+    if (s.v === SAVE_VERSION && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
+      // Les suspensions sont arrivées après : on complète sans rien toucher d'autre.
+      while (s.slots.length < SLOT_COUNT) s.slots.push({ pot: false, plant: null });
+      // La réserve de départ est passée de 4 à 6 places : les anciennes parties gagnent les deux places.
+      if (!s.stock6) { s.stockCap = Math.min(STOCK_MAX, s.stockCap + 2); s.stock6 = true; }
+      // Une partie recopiée à la main ou venue d'ailleurs : champs absents complétés, espèces inconnues écartées.
+      const base = newState(now) as unknown as Record<string, unknown>, mine = s as unknown as Record<string, unknown>;
+      for (const k of Object.keys(base)) mine[k] ??= base[k];
+      for (const sl of s.slots) if (sl.plant && !SPECIES_BY_ID[sl.plant.sp]) sl.plant = null;
+      s.stock = s.stock.filter((h) => SPECIES_BY_ID[h.sp]);
+      s.showcase = s.showcase.map((h) => (h && SPECIES_BY_ID[h.sp] ? h : null));
+      for (const id of Object.keys(s.seeds)) if (!SPECIES_BY_ID[id]) delete s.seeds[id];
+      for (const id of Object.keys(s.disc)) if (!SPECIES_BY_ID[id]) delete s.disc[id];
+      return s;
     }
   } catch { /* illisible */ }
   return null;

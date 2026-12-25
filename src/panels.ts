@@ -181,7 +181,7 @@ function bagHtml(s: sim.State): string {
   const gear = GEAR_IDS.map((k) => {
     const g = GEAR[k], lv = sim.gearLv(s, k), price = sim.gearNext(s, k);
     const pips = `<span class="pips">${g.price.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>`;
-    return card(g.icon, `${g.names[Math.max(0, lv - 1)]} ${pips}`, g.say(g.v[price ? lv + 1 : lv]), price ? buy(s, price, 'trek-gear', String(GEAR_IDS.indexOf(k))) : '<span class="chip ok">Maximum</span>', lv ? '' : 'dim');
+    return card(g.icon, `${g.names[Math.max(0, lv - 1)]} ${pips}`, g.say(g.v[price ? lv + 1 : lv]), price ? buy(s, price, 'trek-gear', String(GEAR_IDS.indexOf(k))) : '<span class="chip ok">Maximum</span>');
   }).join('');
   return `<div class="hero-card"><div id="heropic"></div><div class="mid"><div class="nm">${word}</div><div class="ds">${count}/${max} améliorations. Tout ce que tu achètes se voit sur toi.</div></div></div>
     ${card('🧺', `Panier de ${sim.basketCap(s)} plantes`, next ? `Le suivant en porte ${next.cap}.` : 'Le plus grand qui soit.', next ? buy(s, next.price, 'trek-basket', '') : '<span class="chip ok">Maximum</span>')}${gear}`;

@@ -122,6 +122,6 @@ installIcons((sc, cam, rt, out) => scene.snap(sc, cam, rt, out));
 if (!params.has('sans-histoire')) ui.begin();
 
 // Hors ligne : seulement sur le site servi pour de vrai, jamais dans l'aperçu en un seul fichier.
-if (import.meta.env.PROD && 'serviceWorker' in navigator && document.querySelector('link[rel=manifest]') && location.protocol === 'https:') {
+if (import.meta.env.PROD && 'serviceWorker' in navigator && document.querySelector('link[rel=manifest]') && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* le jeu marche très bien sans */ });
 }

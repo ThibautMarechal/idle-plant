@@ -152,7 +152,7 @@ export class TrekUI {
       const b = t.land * LAND_BIOMES + t.bed.ring, want = CLEARINGS[b].want[t.bed.k], f = FAMILIES[want.family], i = journey.candidate(this.on.state(), b, t.bed.k);
       html = `<b>${f.icon} ${f.name}${want.rare ? ' rare' : ''}</b>${i >= 0 ? `<i>${EMOJI[this.on.state().stock[i].sp]} en réserve</i>` : ''}`;
       hint = i >= 0 ? 'Garde le doigt appuyé sur la butte pour planter.' : `Il te manque une plante de cette famille${want.rare ? ', rare au moins' : ''}. Fais-la fleurir, range-la en réserve et reviens.`;
-      px(lab, at.x, at.y);
+      px(lab, Math.max(100, Math.min($('trek').clientWidth - 100, at.x)), at.y);
     } else if (r && t.near >= 0) {
       const sp = SPECIES_BY_ID[t.nearId];
       html = t.nearHidden ? '<b>Un fourré…</b>' : `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}${this.on.state().disc[sp.id]?.seen ? '' : '<i>NOUVEAU</i>'}`;

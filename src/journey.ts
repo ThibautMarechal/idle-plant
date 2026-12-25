@@ -2,7 +2,7 @@
 import { BIOMES, LAND_BIOMES, SPECIES_BY_ID } from './data';
 import * as sim from './sim';
 import type { Harvest, State } from './sim';
-import { CLEARINGS, REGULARS, REGULAR_IDS } from './story';
+import { CLEARINGS, PAGES, REGULARS, REGULAR_IDS } from './story';
 import type { Letter, Regular } from './story';
 
 export interface Journey {
@@ -95,6 +95,15 @@ export function wake(s: State, b: number): Wake | null {
   const opens = next % LAND_BIOMES !== 0 && next < BIOMES.length && !t.open[next];
   if (opens) t.open[next] = true;
   return { coins: c.coins, seed: c.seed, opened: opens ? next : -1, page: true };
+}
+
+/** Si l'appli s'est fermée pendant que la brume se levait, on rend ici ce qui était dû. Rend les clairières réglées. */
+export function settle(s: State): number[] {
+  return BIOMES.map((_, b) => b).filter((b) => {
+    const w = wake(s, b);
+    if (w?.page) journeyOf(s).read[PAGES[b].id] = true;
+    return !!w;
+  });
 }
 
 /** Première région ouverte dont la clairière dort, sur un continent (-1 : aucune). */

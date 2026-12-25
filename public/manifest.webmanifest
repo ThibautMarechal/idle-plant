@@ -1,10 +1,19 @@
 {
+  "id": "/",
   "name": "Le Grainier",
   "short_name": "Le Grainier",
+  "description": "Une verrière, un carnet déchiré, une planète endormie sous la brume. Sème, soigne, replante.",
+  "lang": "fr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6efd9",
-  "theme_color": "#bfe6e0",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "background_color": "#2b2440",
+  "theme_color": "#bfe6f4",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
