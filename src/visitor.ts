@@ -61,7 +61,7 @@ export class Visitor {
       $('overlay').appendChild(this.el);
       this.x = -60; this.y = 260;
       const h = (this.on.state().hints ??= {});
-      if (!h.moth) { h.moth = true; this.on.toast('Un papillon ! Pose le doigt près de lui et ne bouge plus.'); }
+      if (!h.moth) { h.moth = true; this.on.toast('Un papillon est entré. Trouve la fleur qu\'il préfère, pose le doigt près de lui et ne bouge plus.'); }
       return;
     }
     this.left -= dt;

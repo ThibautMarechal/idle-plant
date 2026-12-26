@@ -26,7 +26,7 @@ export class Care {
   private tray = '';
   private plate = '';
   /** Outil au bout du doigt, avec ce qu'il a déjà versé. */
-  private held: { id: string; el: HTMLElement; x: number; y: number; sx: number; sy: number; level: number; from: number; poured: boolean } | null = null;
+  private held: { id: string; el: HTMLElement; x: number; y: number; sx: number; sy: number; level: number; from: number; poured: boolean; /** Doigt posé sans bouger : l'arrosoir va tout seul au-dessus du pot. */ since: number; hover?: boolean } | null = null;
   /** Fleur au bout du doigt. */
   private flower: { x: number; y: number; sx: number; sy: number; on: boolean; target: string } | null = null;
   private swipe: { x: number; y: number } | null = null;
@@ -215,7 +215,7 @@ export class Care {
     el.style.opacity = '0';
     $('fx').appendChild(el);
     const w = this.ui.s.slots[this.slot].plant?.water ?? 0;
-    this.held = { id, el, x, y, sx: x, sy: y, level: w, from: w, poured: false };
+    this.held = { id, el, x, y, sx: x, sy: y, level: w, from: w, poured: false, since: performance.now() };
     from.classList.add('held');
   }
 
@@ -276,13 +276,15 @@ export class Care {
       const n = totals(this.ui.s).marks, ripe = (this.ui.s.slots[this.slot].plant?.prog ?? 0) >= 1;
       if (n === (ripe ? 2 : 1) && marks(this.ui.s, id) === n) this.ui.act('fiche', id);
       else if (n === 1) this.ui.toast('Et sa fleur ? Repasse la loupe dessus.');
-    });
+    }, this.ui.s.slots[this.slot].plant!.vr);
   }
 
   private move(e: PointerEvent): void {
     const { x, y } = this.at(e), h = this.held, f = this.flower;
     if (h) {
       if (this.lens?.auto) return;
+      if (h.hover && Math.hypot(x - h.sx, y - h.sy) < 40) return;
+      h.hover = false;
       h.x = x; h.y = y;
       const far = Math.hypot(x - h.sx, y - h.sy) > 14;
       if (far) h.el.style.opacity = '1';
@@ -306,7 +308,7 @@ export class Care {
     const h = this.held, f = this.flower, w = this.swipe, { x, y } = this.at(e), s = this.ui.s, i = this.slot;
     this.swipe = null;
     if (h) {
-      const tapped = Math.hypot(x - h.sx, y - h.sy) < 14, over = this.overPlant(h);
+      const tapped = !h.hover && Math.hypot(x - h.sx, y - h.sy) < 14, over = this.overPlant(h);
       if (h.id === 'loupe' && this.lens) {
         // Un simple toucher : la loupe va se placer toute seule.
         if (tapped) { this.lens.auto = true; h.el.style.opacity = '1'; } else if (!this.lens.auto) this.drop();
@@ -397,7 +399,7 @@ export class Care {
   private autoPour(): void {
     const s = this.ui.s, i = this.slot, p = s.slots[i].plant;
     if (!p) return;
-    if (p.water > 0.95) { this.ui.float(i, 'Assez d\'eau'); return; }
+    if (p.water > 0.68) { this.ui.float(i, 'Assez d\'eau'); return; }
     if (sim.drowns(s, i)) { this.ui.toast('Sa terre est encore humide : attends un peu.'); return; }
     if (!sim.water(s, i, 0.7)) return;
     play('water');
@@ -408,9 +410,10 @@ export class Care {
   }
   private poured(level: number): void {
     const s = this.ui.s, i = this.slot, r = sim.pour(s, i, level);
-    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Bien dosé ! Plus belle, plus vite', 'win'); this.ui.burst(i, 'or'); }
+    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Bien dosé !', 'win'); this.ui.burst(i, 'or'); }
     else if (r === 'trop') { play('bad'); this.ui.buzz(60); this.ui.float(i, 'Trop d\'eau !', 'lose'); this.ui.burst(i, 'eau'); }
-    else if (r === 'court') this.ui.float(i, 'Encore un peu ?');
+    else if (r === 'court') this.ui.float(i, level >= sim.POUR_GOOD ? 'Elle n\'avait pas très soif' : 'Encore un peu ?');
+    else this.ui.float(i, 'Elle a déjà assez bu');
     this.ui.scene.pop(i);
   }
 
@@ -428,7 +431,10 @@ export class Care {
     if (crawl) { bug.style.left = r.x + Math.sin(performance.now() / 1400) * r.unit * 0.16 + 'px'; bug.style.top = r.bottom - r.unit * (0.5 + 0.35 * p.prog) + 'px'; }
     if (h) {
       this.stepLens(dt);
-      const over = this.overPlant(h), can = h.id === 'can';
+      const can = h.id === 'can';
+      if (can && !h.hover && !h.poured && Math.hypot(h.x - h.sx, h.y - h.sy) < 14 && performance.now() - h.since > 320) { h.hover = true; h.el.style.opacity = '1'; this.ui.buzz(10); }
+      if (h.hover) { h.x += (r.x - 34 - h.x) * Math.min(1, dt * 9); h.y += (r.bottom - r.unit * 1.05 - h.y) * Math.min(1, dt * 9); }
+      const over = this.overPlant(h);
       h.el.style.left = h.x + 'px';
       h.el.style.top = h.y + 'px';
       h.el.classList.toggle('over', over);

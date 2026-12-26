@@ -34,11 +34,11 @@ import { Visitor } from './visitor';
 import { DISCOVER } from './discover';
 import { LIVE } from './focus';
 import type { State } from './sim';
-import { night, RIDDLE_COINS, visit } from './returns';
-import type { Visit } from './returns';
+import { dawn, erase } from './recall';
+import { night, visit } from './returns';
 
 import type { SoilId } from './data';
-import { $, clock, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
+import { $, clock, delay, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
 import { sheetHtml, paintTarget } from './sheets';
 
 /** « Dans 12 min », ou une heure de la journée quand c'est plus loin. */
@@ -49,8 +49,8 @@ const soon = (left: number): string => {
   return `${d.getDate() === new Date().getDate() ? '' : 'demain '}vers ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
 };
 /** « Une aromatique, une fougère » : les familles demandées se nomment, un dessin seul ne se devine pas. */
-const TWO_OF: Record<Family, string> = { succulentes: 'deux succulentes', aromatiques: 'deux aromatiques', fougeres: 'deux fougères', orchidees: 'deux orchidées', fleurs: 'deux plantes à fleurs', tropicales: 'deux tropicales', carnivores: 'deux carnivores', arbustes: 'deux arbustes' };
-const ONE_OF: Record<Family, string> = { succulentes: 'une succulente', aromatiques: 'une aromatique', fougeres: 'une fougère', orchidees: 'une orchidée', fleurs: 'une plante à fleurs', tropicales: 'une tropicale', carnivores: 'une carnivore', arbustes: 'un arbuste' };
+const TWO_OF: Record<Family, string> = { succulentes: 'deux succulentes', aromatiques: 'deux aromatiques', fougeres: 'deux fougères', orchidees: 'deux orchidées', fleurs: 'deux fleurs de jardin', tropicales: 'deux tropicales', carnivores: 'deux carnivores', arbustes: 'deux arbustes' };
+const ONE_OF: Record<Family, string> = { succulentes: 'une succulente', aromatiques: 'une aromatique', fougeres: 'une fougère', orchidees: 'une orchidée', fleurs: 'une fleur de jardin', tropicales: 'une tropicale', carnivores: 'une carnivore', arbustes: 'un arbuste' };
 /** Pour chaque objectif : où emmener le joueur quand il le touche, et quoi lui dire. */
 const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
@@ -183,7 +183,7 @@ export class UI {
     });
     $('stall').innerHTML = '<canvas id="slgl"></canvas><div class="tr-top"><div class="tr-row"><span class="pill" id="sl-earn"></span><span class="pill" id="sl-combo"></span><span class="pill" id="sl-queue"></span><button class="btn small" data-act="stall-close">Fermer</button></div></div><div id="sl-bubbles"></div><p id="sl-hint" class="on"></p>';
     this.stall = new Stall($('slgl') as HTMLCanvasElement);
-    this.stall.wishOf = (left) => know.useWish(this.s, left.map((h) => h.sp)) ?? sim.stallWish(left, Math.random, sim.collection(this.s).bloomed);
+    this.stall.wishOf = (left) => know.useWish(this.s, left.map((h) => h.sp)) ?? sim.stallWish(left);
     this.stall.sureOf = (w, id) => know.sure(this.s, w, id);
     this.stall.onSale = (h, wish, patience, combo) => sim.stallSell(this.s, h, sim.stallMult(!!wish, patience, combo, !!wish && typeof wish === 'object'));
     this.stall.onChange = () => this.stallHud();
@@ -556,8 +556,8 @@ export class UI {
     if (!o) return;
     const r = journey.regularOf(o.who), f = FAMILIES[o.family], w = o.wish ? know.WISH_BY_ID[o.wish] : undefined, fit = this.s.slots.some((_, i) => sim.orderFits(this.s, this.s.slots[i].plant));
     const m = $('modal');
-    m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${w ? `« ${esc(w.say)} »` : r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
-      <div class="chips center">${w ? '' : `<span class="chip">${f.icon} ${f.name}</span>`}<span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
+    m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${w ? `« ${esc(w.say)} »` : esc(know.FAMILY_SAY[o.family])}</p>
+      <div class="chips center">${w ? '' : `<span class="chip">${f.icon} ${f.name}</span>`}<span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${delay(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
       <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : w ? 'À toi de trouver laquelle de tes plantes convient. Le carnet peut t\'aider.' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button><button class="btn small" data-act="noorder">Pas cette fois</button>`;
     this.saidAt = Date.now();
     m.className = 'on night';
@@ -883,7 +883,7 @@ export class UI {
       }
       case 'fiche': this.argId = arg; this.open('fiche', this.arg); break;
       case 'fact': { const note = document.getElementById('wl-note'); if (note) note.textContent = SPECIES_BY_ID[arg].fact; play('tap'); break; }
-      case 'riddle': { const e = this.event; $('modal').className = ''; if (e?.id && e.ids) this.learn.riddle(e.id, e.part!, e.ids, RIDDLE_COINS, () => { this.bumpCoins(); this.refresh(true); }); break; }
+      case 'recall': this.nextLabel(); break;
       case 'noorder': { const o = s.order; s.order = null; s.orderIn = 240; $('modal').className = ''; this.unsell = () => { if (o && !s.order) { s.order = o; this.refresh(true); } }; this.toast('Commande refusée.', 'Reprendre'); break; }
       case 'unsell': this.unsell?.(); this.unsell = null; $('toast').classList.remove('on'); break;
       case 'closemodal': $('modal').className = ''; break;
@@ -1069,7 +1069,7 @@ export class UI {
     setText('sl-combo', t.combo > 1 ? `🔥 Série de ${t.combo}` : `🌼 ${t.left} à vendre`);
     setText('sl-queue', `👥 ${t.queue}`);
     const bs = t.bubbles();
-    const html = bs.map((b) => `<div class="bub${b.wish ? ' says' : ''}${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}">${b.wish && typeof b.wish === 'object' ? `<p>${esc(b.wish.say)}</p>` : (b.wish ? `<p>${esc(know.FAMILY_SAY[b.wish as Family])}</p>` : '<b>💛</b><small>Coup de cœur</small>')}<i><u></u></i></div>`).join('');
+    const html = bs.map((b) => `<div class="bub${b.wish ? ' says' : ''}${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}">${b.wish && typeof b.wish === 'object' ? `<p>${esc(b.wish.say)}</p>` : (b.wish ? `<p>${esc(know.FAMILY_SAY[b.wish as Family])}</p>` : '<p>Je prends ce qu\'il te reste !</p>')}<i><u></u></i></div>`).join('');
     const box = $('sl-bubbles');
     if (html !== this.stallHtml) { this.stallHtml = html; box.innerHTML = html; }
     bs.forEach((b, k) => {
@@ -1155,16 +1155,16 @@ export class UI {
   }
   /** Au retour : ce qui s'est ouvert sans nous, et la vue tournée vers la table qui a le plus à montrer. */
   welcome(open: number[], away: number, fresh: string[] = []): void {
-    const s = this.s, more = night(s, away), event = visit(s, away), left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.prog < 1 && sl.plant.water <= 0).length;
+    const s = this.s, more = night(s, away), event = visit(s, away), left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.prog < 1 && sl.plant.water <= 0 && SPECIES_BY_ID[sl.plant.sp].thirst !== 1).length;
+    const blank = away < 3 * 3600 ? 0 : (erase(s, away < 20 * 3600 ? 1 : 2), s.blank?.length ?? 0);
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
     const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
     if (best >= 0 && best < 4) this.scene.setView(best);
     this.foundAt = Date.now();
-    if (!open.length && !event && !more) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
-    const h = Math.floor(away / 3600), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
+    if (!open.length && !event && !more && !blank) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
+    const h = Math.floor(away / 3600), days = Math.round(away / 86400), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
     const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, 4), m = $('modal');
-    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse${!open.length ? '' : `, et ${open.length === 1 ? 'une plante est à son plus beau' : `${open.length} plantes sont à leur plus beau`}`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'riddle' ? pic('mail') : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${event?.kind === 'riddle' ? '<button class="btn gold" data-act="riddle">Regarder de plus près</button>' : `<button class="btn primary" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
-    this.event = event;
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `${days} jours sans toi. ${s.slots.some((sl) => sl.plant) ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : ''}` : `${time} sans toi.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
     fillPics(m);
     for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200, Math.PI); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
     this.saidAt = Date.now();
@@ -1172,7 +1172,14 @@ export class UI {
     play('level');
   }
 
-  private event: Visit | null = null;
+  /** Les étiquettes effacées, l'une après l'autre. */
+  private nextLabel(): void {
+    const id = this.s.blank?.[0];
+    $('modal').className = '';
+    if (!id) return;
+    this.close();
+    this.learn.recall(id, () => { this.bumpCoins(); sim.save(this.s); if (this.s.blank?.length) this.nextLabel(); else this.refresh(true); });
+  }
   private fromBook = false;
   close(): void {
     const near = this.back;
@@ -1670,10 +1677,11 @@ export class UI {
 
     // Ce qui attend le joueur, posé là où tombe le pouce.
     const o = s.order, who = o ? journey.regularOf(o.who) : null;
-    const al = (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
+    dawn(s, sim.dayOf(s));
+    const al = (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
       + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<u>!</u></button>` : '')
       + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<u>!</u></button>` : '')
-      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${o.left > 5400 ? `${Math.round(o.left / 3600)} h` : `${Math.max(1, Math.ceil(o.left / 60))} min`}</small></button>` : '');
+      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${delay(o.left)}</small></button>` : '');
     if (al !== this.lastAlerts && (force || !this.pointerDown)) { $('alerts').innerHTML = al; fillPics($('alerts')); this.lastAlerts = al; }
 
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.

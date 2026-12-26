@@ -90,11 +90,14 @@ export interface State {
   quests: Record<string, boolean>;
   /** Astuces déjà montrées une fois. */
   hints?: Record<string, boolean>;
+  /** Ce que l'on a retenu de chaque espèce, étiquettes que la brume vient d'effacer, et jour de la dernière. */
+  memory?: Record<string, { n: number; t: number }>;
+  blank?: string[];
+  blankDay?: number;
   /** Retours après au moins une heure d'absence : ce qui s'est passé change à chaque fois. */
   returns?: number;
   /** Feuillets de Mélisse déjà lus, et dernière plante demandée de mémoire. */
   notes?: number;
-  asked?: string;
   /** Expéditions : repos restant (s), taille du panier, milieux ouverts, sorties faites. */
   trek?: { rest: number; basket: number; open: boolean[]; done: number; boots?: boolean; lantern?: boolean; day?: number; land?: number; gear?: Partial<Record<GearId, number>> };
   /** Horloge du jeu, en secondes : elle fait tourner le jour et la nuit. */
@@ -283,6 +286,8 @@ export function soilOf(slot: Slot): SoilId {
 export function waterLast(sp: Species): number {
   return WATER_DURATION * [1.8, 1, 0.65][(sp.thirst ?? 2) - 1];
 }
+/** Allure d'une plante dont la terre est sèche : une plante qui vit de ses réserves le remarque à peine. */
+export const dryPace = (sp: Species): number => (sp.thirst === 1 ? 0.85 : 0.25);
 /** Change la terre d'un pot (vide ou planté). Payé en pièces, sauf le terreau universel. */
 export function setSoil(s: State, i: number, soil: SoilId): boolean {
   const slot = s.slots[i];
@@ -322,7 +327,7 @@ export function whyNot(s: State, i: number): string {
   if (!p || p.q >= 88) return '';
   const sp = SPECIES_BY_ID[p.sp], c = zoneClimate(s, zoneOfSlot(i)), fit = fitOf(sp, c), soil = soilFit(sp, soilOf(s.slots[i]));
   const place = c.light > sp.light ? 'un peu d\'ombre' : c.light < sp.light ? 'de la lumière' : c.temp > sp.temp ? 'de la fraîcheur' : c.temp < sp.temp ? 'de la chaleur' : c.hum > sp.hum ? 'un air plus sec' : 'un air plus humide';
-  const list: [number, string][] = [[(p.dry ?? 0) * 0.4, 'de l\'eau'], [(p.eaten ?? 0) * 0.5, 'une chasse à la chenille'], [(p.soggy ?? 0) * 0.08, 'moins d\'eau'], [1 - fit, place], [1 - soil, 'sa terre préférée']];
+  const list: [number, string][] = [[(p.dry ?? 0) > 0.12 ? (p.dry ?? 0) * 0.4 : 0, 'de l\'eau'], [(p.eaten ?? 0) * 0.5, 'une chasse à la chenille'], [(p.soggy ?? 0) * 0.08, 'moins d\'eau'], [1 - fit, place], [1 - soil, 'sa terre préférée']];
   const [w, why] = list.reduce((a, z) => (z[0] > a[0] ? z : a));
   return w > 0.02 ? `Il lui a manqué ${why}.` : '';
 }
@@ -418,7 +423,7 @@ export function growSpeed(s: State, i: number): number {
   const slot = s.slots[i], p = slot.plant;
   if (!p) return 0;
   const sp = SPECIES_BY_ID[p.sp];
-  return firstBoost(s) * (1 + 0.08 * root(s, 'seve')) * fitOf(sp, zoneClimate(s, zoneOfSlot(i))) * soilFit(sp, soilOf(slot)) * (p.water > 0 ? 1 : 0.25) * (p.pests > 0 ? 0.5 : 1) * (harmony(slot) ? HARMONY_SPEED : 1)
+  return firstBoost(s) * (1 + 0.08 * root(s, 'seve')) * fitOf(sp, zoneClimate(s, zoneOfSlot(i))) * soilFit(sp, soilOf(slot)) * (p.water > 0 ? 1 : dryPace(sp)) * (p.pests > 0 ? 0.5 : 1) * (harmony(slot) ? HARMONY_SPEED : 1)
     * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (isNight(s) ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
 }
 
@@ -426,11 +431,11 @@ export function growSpeed(s: State, i: number): number {
 export function bloomIn(s: State, i: number): number {
   const p = s.slots[i].plant;
   if (!p || p.prog >= 1) return Infinity;
-  const sp = SPECIES_BY_ID[p.sp], night = isNight(s), base = growSpeed(s, i) / (p.water > 0 ? 1 : 0.25) / (night ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+  const sp = SPECIES_BY_ID[p.sp], night = isNight(s), base = growSpeed(s, i) / (p.water > 0 ? 1 : dryPace(sp)) / (night ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
   let prog = p.prog, water = p.water;
   for (let t = 0; t < 86400; t += 60) {
     const dark = isNight({ ...s, clock: (s.clock ?? 0) + t });
-    prog += (60 / sp.grow) * base * (water > 0 ? 1 : 0.25) * (dark ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+    prog += (60 / sp.grow) * base * (water > 0 ? 1 : dryPace(sp)) * (dark ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
     if (prog >= 1) return t + 60;
     water -= (60 / waterLast(sp)) * (dark ? 0.5 : 1);
   }
@@ -456,7 +461,8 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
     // La nuit, la terre sèche deux fois moins vite. Le goutte-à-goutte puise dans la cuve dès qu'un pot a soif.
     p.water = Math.max(0, p.water - (dt / waterLast(sp)) * (night ? 0.5 : 1));
     if (p.water < 0.2 && dripOn(s, i)) { p.water = 1; if (LIVE.tank) s.tank = tankOf(s) - 1; }
-    const wet = p.water > 0;
+    // Une plante grasse vit sur ses réserves. Et pendant une absence, la soif ralentit une plante sans l'enlaidir : partir n'est pas une faute.
+    const wet = p.water > 0 || sp.thirst === 1 || offline;
     if (p.prog < 1) {
       // Jamais de plante morte : sans eau ou infestée, elle tourne au ralenti.
       // La toute première plante se dépêche : on doit voir une fleur avant de comprendre l'attente.
@@ -568,7 +574,8 @@ export function advance(s: State, now: number, rng: Rng = Math.random): number {
   } else s.clayAcc = 0;
   if (s.kiln) s.kiln.left = Math.max(0, s.kiln.left - total * (s.upgrades.fastKiln ? 2 : 1));
   if (s.order) {
-    s.order.left -= total;
+    // Un client attend qu'on soit là : une commande ne s'éteint pas pendant l'absence.
+    if (!offline) s.order.left -= total;
     if (s.order.left <= 0) { s.order = null; s.orderIn = 120; }
   } else {
     s.orderIn -= Math.min(total, 300);
@@ -599,7 +606,7 @@ function makeOrder(s: State, rng: Rng): Order | null {
   const hard = rng() < 0.35;
   const n = collection(s).bloomed;
   // Dès qu'on connaît quelques plantes, on nous décrit ce qu'on cherche : à nous de savoir laquelle c'est.
-  const wish = n >= 5 && rng() < 0.6 ? wishFor(SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && (!liked.length || liked.includes(sp.family))).map((sp) => sp.id), rng) : null;
+  const wish = n >= 3 ? wishFor(SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && (!liked.length || liked.includes(sp.family))).map((sp) => sp.id), rng) : null;
   return {
     ...(wish ? { wish: wish.id } : {}),
     who: regular && liked.length ? regular[0].toUpperCase() + regular.slice(1) : CLIENTS[Math.floor(rng() * CLIENTS.length)],
@@ -1364,16 +1371,13 @@ export function sellStock(s: State, k: number): number {
 }
 
 /**
- * L'étal du fleuriste : l'envie du prochain client. Le plus souvent une famille qu'on a en réserve,
- * parfois une famille au hasard (il faudra le laisser repartir), parfois un simple coup de cœur (`null`).
+ * L'étal du fleuriste : l'envie du prochain client. Personne ne sait nommer ce qu'il cherche : tout le monde le décrit.
+ * `null` seulement quand il n'y a plus rien à vendre.
  */
-export function stallWish(left: Harvest[], rng: Rng = Math.random, seen = 0): Family | Wish | null {
-  const r = rng();
-  if (r < 0.12 || !left.length) return null;
-  // La plupart des clients ne connaissent pas les noms : ils racontent ce qu'ils cherchent.
-  if (seen >= 1 && rng() < 0.75) { const w = wishFor(left.map((h) => h.sp), rng); if (w) return w; }
-  if (r < 0.24 && left.length > 3) return FAMILY_IDS[Math.floor(rng() * FAMILY_IDS.length)];
-  return SPECIES_BY_ID[left[Math.floor(rng() * left.length)].sp].family;
+export function stallWish(left: Harvest[], rng: Rng = Math.random): Family | Wish | null {
+  if (!left.length) return null;
+  const ids = left.map((h) => h.sp);
+  return wishFor(ids, rng) ?? SPECIES_BY_ID[ids[Math.floor(rng() * ids.length)]].family;
 }
 /** Ce que paie un client de l'étal, par rapport au cours : mieux s'il a ce qu'il voulait, vite, et à la suite d'autres clients ravis. */
 /** Trouver la plante qu'un client ne sait pas nommer se paie mieux que tout. */

@@ -44,7 +44,9 @@ const clock = () => t0 + (Date.now() - t0) * speed;
 loadPrefs();
 let state = sim.load(clock());
 const growing = state.slots.map((sl) => !!sl.plant && sl.plant.prog < 1);
-const away = sim.advance(state, clock());
+/** Le vrai temps écoulé, même quand la pousse s'arrête au bout d'une journée. */
+const gone = (clock() - state.lastTick) / 1000;
+const away = Math.max(sim.advance(state, clock()), gone);
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const scene = new Scene3D(canvas);

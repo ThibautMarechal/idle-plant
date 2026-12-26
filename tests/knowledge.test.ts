@@ -1,3 +1,4 @@
+import * as recall from '../src/recall';
 import { describe, expect, it } from 'vitest';
 import { BOTANY, PEARLS, UNDER } from '../src/botany';
 import { SPECIES, ZONES } from '../src/data';
@@ -127,9 +128,12 @@ describe('savoir', () => {
     s.slots[9].plant = { sp: 'sauge', prog: 1, water: 1, pests: 0, q: 80, vr: 0 };
     expect(visit(s, 600, rng)).toBeNull();
     const got = [0, 1, 2, 3].map(() => visit(s, 7200, rng)!);
-    expect(got.map((v) => v.kind)).toEqual(['vent', 'riddle', 'abeille', 'riddle']);
-    expect(got[1].ids).toContain(got[1].id);
-    expect(s.seeds.sauge).toBe(2);
+    expect(got.map((v) => v.kind)).toEqual(['vent', 'abeille', 'vent', 'abeille']);
+    expect(s.seeds.sauge).toBe(4);
+    // Après deux jours, Ama laisse une graine jamais vue, et une seule.
+    const a = visit(s, 48 * 3600, rng)!;
+    expect(a.kind).toBe('ama');
+    expect(s.seeds[a.id!]).toBe(1);
     const n = s.packets;
     expect(night(s, 3600) || s.packets !== n).toBe(false);
     expect(night(s, 9 * 3600) && s.packets === n + 1).toBe(true);
@@ -140,6 +144,48 @@ describe('savoir', () => {
     expect(sim.whyNot(s, 9)).toBe('');
     Object.assign(s.slots[9].plant, { q: 60, dry: 0.9 });
     expect(sim.whyNot(s, 9)).toMatch(/eau/);
+  });
+  it('la brume efface une étiquette, et la mémoire avance à chaque nom retrouvé', () => {
+    const s = sim.newState(0), rng = seq(3), day = 86400000;
+    expect(recall.erase(s, 2, rng)).toBe(0);
+    s.know = { sauge: 3, lavande: 3, basilic: 3, zinnia: 1 };
+    expect(recall.erase(s, 9, rng)).toBe(3);
+    expect(s.blank).not.toContain('zinnia');
+    const id = s.blank![0];
+    // Du premier coup : on en montre moins la fois suivante, et l'on attend plus longtemps.
+    for (const [n, what] of [[0, 'plante'], [1, 'feuille'], [2, 'fleur']] as const) {
+      expect(recall.shown(s, id)).toBe(what);
+      expect(recall.rewrite(s, id, true)).toMatchObject({ n: n + 1, heart: n === 2 });
+      expect(recall.due(s)).not.toContain(id);
+      s.lastTick += 15 * day;
+      expect(recall.due(s)).toContain(id);
+    }
+    expect(recall.byHeart(s, id)).toBe(true);
+    expect(k.knowMult(s, id)).toBeCloseTo(1.2);
+    // Une erreur ne fait rien perdre : on la redemande dès le lendemain.
+    recall.rewrite(s, id, false);
+    expect(recall.byHeart(s, id)).toBe(true);
+    s.lastTick += 1.1 * day;
+    expect(recall.due(s)).toContain(id);
+  });
+  it('une feuille ou une fleur montrée seule suffit à trancher', () => {
+    const rng = seq(11);
+    for (const id of Object.keys(BOTANY)) for (const by of ['feuille', 'fleur'] as const) {
+      const ids = k.suspects(id, rng, undefined, by), form = (x: string) => BOTANY[x][by === 'feuille' ? 'leaf' : 'flower'][0];
+      expect(new Set(ids.map(form)).size, `${id} ${by}`).toBe(3);
+    }
+  });
+  it('partir ne punit pas : la soif ralentit sans enlaidir, et une plante grasse vit sur ses réserves', () => {
+    const grow = (sp: string, away: boolean) => {
+      const s = sim.newState(0);
+      sim.discOf(s, 'thym').bloomed = true;
+      s.slots[9].plant = { sp, prog: 0.1, water: 0, pests: 0, q: 80, vr: 0 };
+      if (away) sim.advance(s, 3600000, seq(2)); else for (let t = 1; t <= 180; t++) sim.advance(s, t * 20000, seq(2));
+      return s.slots[9].plant!;
+    };
+    expect(grow('basilic', true).q).toBeGreaterThan(grow('basilic', false).q);
+    expect(grow('basilic', true).dry ?? 0).toBe(0);
+    expect(grow('lithops', false).dry ?? 0).toBe(0);
   });
   it('dehors, les trois pages proposées se distinguent à l\'œil nu', () => {
     const rng = seq(9);

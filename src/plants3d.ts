@@ -31,7 +31,7 @@ type Blade = 'heart' | 'monstera' | 'round' | 'arrow' | 'palm' | 'maple' | 'long
 
 type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } & (
   | { form: 'rosette'; n: number; len: number; w: number; shape?: LeafSpec['shape']; tip?: number; thick?: number; bend?: number; open?: number; stalk?: number; clones?: number; bands?: number; upright?: number; fold?: number }
-  | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number; /** feuillage de plusieurs couleurs */ motley?: number[]; /** feuille divisée en trois folioles */ split?: boolean }
+  | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number; /** feuillage de plusieurs couleurs */ motley?: number[]; /** feuille divisée : nombre de folioles */ split?: number }
   | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number; fan?: boolean }
   | { form: 'antler'; n: number; len: number }
   | { form: 'strap'; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
@@ -49,10 +49,10 @@ type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } 
 /** Une fiche par espèce : c'est elle qui la rend reconnaissable au premier coup d'œil. */
 const LOOKS: Record<string, Look> = {
   // Succulentes
-  echeveria: { k: 1.35, form: 'rosette', n: 26, len: 0.3, w: 0.17, shape: 'spoon', tip: 0xf29a9a, thick: 0.42, fl: { kind: 'bells', size: 0.17, heart: 0xf6c343, scape: { n: 2, h: 0.5, lean: 0.35, curve: 0.9, color: 0xd98c7a } } },
+  echeveria: { k: 1.35, form: 'rosette', n: 26, len: 0.3, w: 0.17, shape: 'spoon', tip: 0xf29a9a, thick: 0.42, fl: { kind: 'bell', size: 0.085, heart: 0xf6c343, scape: { n: 2, h: 0.6, lean: 0.35, curve: 1.2, along: 6, color: 0xd98c7a } } },
   aloe: { form: 'rosette', n: 16, len: 0.62, w: 0.13, shape: 'spike', thick: 0.5, bend: -0.35, open: 0.85, upright: 0.12, fl: { kind: 'candle', size: 0.26, heart: 0xf08a3a, scape: { n: 1, h: 0.62, color: 0x8a8f5a } } },
   lithops: { k: 1.25, form: 'stones', fl: { kind: 'star', size: 0.15, heart: 0xf6b93a } },
-  haworthia: { form: 'rosette', n: 20, len: 0.42, w: 0.1, shape: 'spike', thick: 0.55, bend: -0.5, open: 1.0, bands: 9, clones: 1, fl: { kind: 'bells', size: 0.13, scape: { n: 1, h: 0.8, lean: 0.15, curve: 0.6, color: 0x9a8f6a } } },
+  haworthia: { form: 'rosette', n: 20, len: 0.42, w: 0.1, shape: 'spike', thick: 0.55, bend: -0.5, open: 1.0, bands: 9, clones: 1, fl: { kind: 'bell', size: 0.065, scape: { n: 1, h: 0.85, lean: 0.15, curve: 0.7, along: 7, color: 0x9a8f6a } } },
   echinocactus: { form: 'barrel', fl: { kind: 'star', size: 0.12, heart: 0xf6a82a, n: 7 } },
   opuntia: { k: 0.8, form: 'pads', fl: { kind: 'poppy', size: 0.12, heart: 0xfff2a8, n: 6 } },
   epiphyllum: { form: 'flatstem', fl: { kind: 'queen', size: 0.34, n: 2, heart: 0xf2e6a0, face: 0.9 } },
@@ -101,10 +101,10 @@ const LOOKS: Record<string, Look> = {
   tulipe: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, fl: { kind: 'cup', size: 0.16, heart: 0xd0283a, scape: { n: 3, h: 0.62, lean: 0.2 } } },
   semper: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, wave: 0.1, fl: { kind: 'cup', size: 0.19, heart: 0xc8203a, scape: { n: 1, h: 0.72, lean: 0.05 } } },
   hibiscus: { form: 'stems', n: 7, h: 0.6, spread: 0.5, nodes: 5, len: 0.19, w: 0.14, shape: 'ovate', whorl: 2, wood: true, wave: 0.1, fl: { kind: 'trumpet', size: 0.2, heart: 0x8a1238, n: 4, face: 0.9 } },
-  dahlia: { form: 'stems', n: 5, h: 0.56, spread: 0.4, nodes: 4, len: 0.21, w: 0.12, shape: 'ovate', split: true, fl: { kind: 'ray', size: 0.18, heart: 0xf6c23a, n: 4, face: 1.15 } },
-  muguet: { k: 1.15, form: 'strap', n: 6, len: 0.52, w: 0.17, bend: 0.45, lean: 0.3, rib: 0x3a8a48, fl: { kind: 'bells', size: 0.16, scape: { n: 3, h: 0.55, lean: 0.25, curve: 0.9 } } },
-  rose: { form: 'stems', n: 6, h: 0.64, spread: 0.4, nodes: 5, len: 0.15, w: 0.1, shape: 'ovate', whorl: 3, wood: true, fl: { kind: 'double', size: 0.17, heart: 0xf6d04a, n: 5, face: 0.6 } },
-  pivoine: { form: 'stems', n: 6, h: 0.52, spread: 0.5, nodes: 4, len: 0.23, w: 0.09, shape: 'lance', whorl: 3, fl: { kind: 'double', size: 0.23, heart: 0xf6d04a, n: 4, face: 0.6 } },
+  dahlia: { form: 'stems', n: 5, h: 0.56, spread: 0.4, nodes: 4, len: 0.21, w: 0.12, shape: 'ovate', split: 3, fl: { kind: 'ray', size: 0.18, heart: 0xf6c23a, n: 4, face: 1.15 } },
+  muguet: { k: 1.15, form: 'strap', n: 6, len: 0.52, w: 0.17, bend: 0.45, lean: 0.3, rib: 0x3a8a48, fl: { kind: 'bell', size: 0.082, scape: { n: 3, h: 0.72, lean: 0.3, curve: 1.25, along: 7, color: 0x6fae5a } } },
+  rose: { form: 'stems', n: 6, h: 0.66, spread: 0.5, nodes: 4, len: 0.27, w: 0.1, shape: 'oval', whorl: 2, wood: true, split: 5, fl: { kind: 'wildrose', size: 0.2, heart: 0xf6d04a, n: 5, face: 0.6 } },
+  pivoine: { form: 'stems', n: 5, h: 0.54, spread: 0.6, nodes: 3, len: 0.36, w: 0.1, shape: 'lance', whorl: 2, split: 9, fl: { kind: 'double', size: 0.23, heart: 0xf6d04a, n: 4, face: 0.6 } },
   lotus: { form: 'blades', n: 6, h: 0.42, size: 0.25, blade: 'lily', rib: 0xb8e0b0, lean: 0.4, cup: -0.25, fl: { kind: 'lotus', size: 0.25, scape: { n: 1, h: 0.75, lean: 0.05 } } },
   protea: { form: 'stems', n: 4, h: 0.52, spread: 0.42, nodes: 6, len: 0.2, w: 0.08, shape: 'spoon', whorl: 3, wood: true, r: 0.022, fl: { kind: 'protea', size: 0.25, n: 3, face: 0.5 } },
   linaigrette: { form: 'strap', n: 26, len: 0.44, w: 0.022, bend: 0.4, lean: 0.4, fl: { kind: 'cotton', size: 0.12, scape: { n: 8, h: 0.72, lean: 0.34, curve: 0.3 } } },
@@ -142,7 +142,7 @@ const LOOKS: Record<string, Look> = {
   drosera: { form: 'strap', n: 16, len: 0.44, w: 0.05, bend: 0.5, lean: 0.75, dew: 0xe0405a, fl: { kind: 'five', size: 0.07, heart: 0xf6e07a, scape: { n: 2, h: 0.6, lean: 0.2, curve: 1.0, along: 3 } } },
   sarracenia: { k: 1.1, form: 'pitchers', kind: 'open', fl: { kind: 'wide', size: 0.13, heart: 0xe8d88a, scape: { n: 2, h: 0.68, lean: 0.12, color: 0x8a5a4a } } },
   nepenthes: { form: 'pitchers', kind: 'hang' },
-  heliamphora: { form: 'pitchers', kind: 'horn', fl: { kind: 'bells', size: 0.15, scape: { n: 1, h: 0.75, curve: 0.8, color: 0xc05a4a } } },
+  heliamphora: { form: 'pitchers', kind: 'horn', fl: { kind: 'bell', size: 0.1, scape: { n: 1, h: 0.8, curve: 0.9, along: 4, color: 0xc05a4a } } },
   cephalotus: { form: 'pitchers', kind: 'squat', fl: { kind: 'cluster', size: 0.06, scape: { n: 1, h: 0.6 } } },
   utriculaire: { k: 1.2, form: 'bladder', fl: { kind: 'pansy', size: 0.075, heart: 0xf6d04a, scape: { n: 10, h: 0.36, lean: 0.4 }, face: 1.0 } },
   // Arbustes et arbres
@@ -159,7 +159,7 @@ const LOOKS: Record<string, Look> = {
   rhodo: { form: 'shrub', clumps: 7, r: 0.27, h: 0.4, leaf: 0.14, fl: { kind: 'cluster', size: 0.19, heart: 0xffd8e0, n: 7 } },
   buis: { form: 'shrub', clumps: 1, r: 0.4, h: 0.42, leaf: 0.05, round: true, fl: { kind: 'dot', size: 0.05, n: 16 } },
   fuchsia: { form: 'stems', n: 9, h: 0.52, spread: 0.75, nodes: 5, len: 0.14, w: 0.08, shape: 'ovate', wood: true, curve: 0.9, fl: { kind: 'fuchsia', size: 0.17, heart: 0x6a3ac0, n: 9 } },
-  lilas: { k: 0.92, form: 'tree', h: 0.6, crown: 0.34, clumps: 7, leaves: 'heart', leafSize: 0.11, fl: { kind: 'spike', size: 0.26, n: 9 } },
+  lilas: { k: 0.92, form: 'tree', h: 0.6, crown: 0.34, clumps: 7, leaves: 'heart', leafSize: 0.11, fl: { kind: 'thyrse', size: 0.25, n: 8 } },
   magnolia: { form: 'tree', h: 0.6, crown: 0.42, clumps: 9, bark: 0x8a7a6e, leaves: 'none', leafSize: 0.11, solid: false, twist: 0.4, fl: { kind: 'star', size: 0.17, heart: 0xd8d07a, n: 12 } },
   gardenia: { form: 'shrub', clumps: 6, r: 0.26, h: 0.36, leaf: 0.15, fl: { kind: 'double', size: 0.15, heart: 0xf6f0c0, n: 6 } },
   bougainvillee: { k: 0.88, form: 'vine', h: 1.0, leaf: 0.1, fl: { kind: 'bract', size: 0.12, heart: 0xfdf6d8, n: 22 } },
@@ -282,7 +282,13 @@ function stems(G: Grower, L: Look & { form: 'stems' }): void {
             const len = L.len * size, lob = (k2: number) => s.leaf({ len: len * 0.72 * k2, w: L.w * size * 0.8 * k2, shape: L.shape, bend: 0.35 + G.sag, paint, seg: 3 });
             s.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, len * 0.5, 0)], 0.007, 0.006, G.stem, 3);
             s.place(0, len * 0.5, 0, 0, 0.1, 0, 1, () => lob(1));
-            for (const e of [-1, 1]) s.place(0, len * 0.42, 0, 0, 0, e * 1.15, 1, () => lob(0.78));
+            // Trois ou cinq folioles en plume ; à neuf, chaque branche en porte trois, comme chez la pivoine.
+            for (const e of [-1, 1]) {
+              if (L.split < 9) { s.place(0, len * 0.42, 0, 0, 0, e * 1.15, 1, () => lob(L.split === 3 ? 0.78 : 0.72)); if (L.split > 3) s.place(0, len * 0.16, 0, 0, 0, e * 1.25, 1, () => lob(0.6)); } else {
+                s.place(0, len * 0.5, 0, 0, 0, e * 0.55, 1, () => lob(0.8));
+                s.place(0, len * 0.3, 0, 0, 0, e * 1.1, 1, () => { s.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, len * 0.22, 0)], 0.006, 0.005, G.stem, 3); for (const b of [-0.55, 0, 0.55]) s.place(0, len * 0.2, 0, 0, 0, b, 1, () => lob(0.66)); });
+              }
+            }
           } else if (L.blade) { s.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, L.len * size * 0.7, 0)], 0.007, 0.007, G.stem, 3); s.place(0, L.len * size * 0.7, 0, 0, 0.35, 0, 1, () => G.blade(L.blade!, L.len * size * 0.8, G.paint(i * 31 + k), 0.2)); } else s.leaf({ len: L.len * size, w: L.w * size, shape: L.shape, bend: 0.45 + G.sag, wave: L.wave, paint, seg: L.w < 0.05 ? 3 : 4, thick: L.w < 0.05 ? 0.5 : 0.16 });
         });
       }
@@ -623,7 +629,9 @@ function bloomAll(G: Grower): void {
     const face = fl.face;
     const d = new THREE.Vector3(Math.sin(tilt) * Math.sin(ry), Math.cos(tilt), Math.sin(tilt) * Math.cos(ry));
     if (face) d.multiplyScalar(0.55).add(new THREE.Vector3(0, Math.cos(face), Math.sin(face)));
-    const e = Math.atan2(d.x, d.z), t = Math.atan2(Math.hypot(d.x, d.z), d.y), hang = fl.kind === 'berry' || fl.kind === 'bells' || fl.kind === 'jade' || fl.kind === 'fuchsia';
+    const e = Math.atan2(d.x, d.z), t = Math.atan2(Math.hypot(d.x, d.z), d.y), hang = fl.kind === 'berry' || fl.kind === 'bells' || fl.kind === 'bell' || fl.kind === 'jade' || fl.kind === 'fuchsia';
+    // L'oiseau de paradis se montre de profil : son bec part sur le côté.
+    if (fl.kind === 'bird') { s.place(p.x, p.y, p.z, i % 2 ? -1.25 : 1.25, 0.08, 0, 1, () => drawFlower(s, 'bird', size, color, heart, q, 0)); return; }
     s.place(p.x, p.y, p.z, hang ? ry : e, hang ? 0 : t, 0, 1, () => {
       // La fleur garde toujours son bas en bas, quel que soit son cap.
       s.place(0, 0, 0, hang ? 0 : t > 0.35 ? 0 : G.r(i, 21) * 6, 0, 0, 1, () => drawFlower(s, fl.kind, size * (0.88 + 0.24 * G.r(i, 20)), color, heart, q, G.r(i, 22)));
@@ -638,6 +646,8 @@ function bloomAll(G: Grower): void {
       const st = G.arc(from, ry, (c.lean ?? 0.06) * u, c.curve ?? 0.15, h, c.r ?? 0.012, (c.r ?? 0.012) * 0.7, col, 7, 5);
       if (c.along) for (let k = 0; k < c.along; k++) {
         const t = 1 - (k / c.along) * 0.62, a = st.at(t), side = k % 2 ? 1 : -1;
+        // Les clochettes pendent d'un seul côté de la hampe, attachées à elle.
+        if (fl.kind === 'bell') { draw(a.p, ry + side * 0.45, 0, fl.size * (1 - 0.35 * (1 - k / c.along)), i * 20 + k); continue; }
         draw(a.p.clone().add(new THREE.Vector3(Math.cos(ry) * side * fl.size * 0.5, 0, -Math.sin(ry) * side * fl.size * 0.5 + fl.size * 0.3)), side * 0.5, 1.25, fl.size * (k === 0 ? 0.7 : 1), i * 20 + k);
       } else { const a = st.at(1); draw(a.p, ry, a.tilt, fl.size, i); }
     }

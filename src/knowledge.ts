@@ -35,7 +35,7 @@ export const known = (s: State, id: string, m: Mark): boolean => !!((s.know?.[id
 export function marks(s: State, id: string): number { const k = s.know?.[id] ?? 0; return MARKS.filter((m) => k & BIT[m.id]).length; }
 export const mastered = (s: State, id: string): boolean => (s.know?.[id] ?? 0) === FULL;
 /** Une plante bien connue se vend mieux : on sait en parler. */
-export function knowMult(s: State, id: string): number { return mastered(s, id) ? 1.25 : 1 + marks(s, id) * 0.05; }
+export function knowMult(s: State, id: string): number { return (mastered(s, id) ? 1.25 : 1 + marks(s, id) * 0.05) + ((s.memory?.[id]?.n ?? 0) >= 3 ? 0.1 : 0); }
 /** Tout ce qui est noté dans le carnet, et le nombre de pages complètes. */
 export function totals(s: State): { marks: number; full: number; of: number } {
   let n = 0, full = 0;
@@ -170,7 +170,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (!list.length) list.push(choose('Cette feuille est…', 'D\'une seule pièce', ['Divisée en folioles', 'Percée de trous'], b.leafText, rng));
   } else {
     const [form, n, port] = b.flower;
-    if (id === 'strelitzia') return choose('D\'où sortent les pièces orange et bleues ?', 'D\'un bec vert', ['D\'une clochette', 'D\'une boule d\'épines'], 'Ce bec est une feuille pliée, dure comme du bois. Les oiseaux s\'y perchent.', rng);
+    if (id === 'strelitzia') return choose('D\'où sortent les pièces orange et bleues ?', 'D\'un bec vert', ['Du bout de la tige', 'Du creux d\'une feuille ronde'], 'Ce bec est une feuille pliée, dure comme du bois. Les oiseaux s\'y perchent.', rng);
     if (id === 'edelweiss') return choose('Que sont ces « pétales » blancs ?', 'Des feuilles de feutre', ['De vrais pétales', 'Des graines'], b.flowerText, rng);
     if (id === 'osmonde' || id === 'autruche') return choose('Que porte cette plume brune ?', 'Des spores', ['Des graines', 'Des fleurs fanées'], b.flowerText, rng, 'spores');
     if (id === 'calathea') return choose('Où se cachent les vraies fleurs ?', 'Entre des écailles vertes', ['Sous les feuilles', 'Dans une coque blanche'], b.flowerText, rng);
@@ -215,11 +215,13 @@ const unlike = (a: string, z: string): number => {
 };
 /** Deux plantes que l'œil peut séparer sans loupe : autre forme de feuille, de fleur, ou autre port. */
 const apart = (a: string, z: string): boolean => { const p = BOTANY[a], q = BOTANY[z]; return p.leaf[0] !== q.leaf[0] || p.flower[0] !== q.flower[0] || p.flower[2] !== q.flower[2]; };
+/** Montrée seule, une feuille ou une fleur doit suffire à trancher. */
+const apartBy = (a: string, z: string, by: 'feuille' | 'fleur'): boolean => { const p = BOTANY[a], q = BOTANY[z]; return by === 'feuille' ? p.leaf[0] !== q.leaf[0] : p.flower[0] !== q.flower[0]; };
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
-export function suspects(id: string, rng: Rng = Math.random, s?: State): string[] {
-  const sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && apart(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
-  const a = pool[0].id, b = pool.find((x) => x.id !== a && apart(a, x.id))!.id;
+export function suspects(id: string, rng: Rng = Math.random, s?: State, by?: 'feuille' | 'fleur'): string[] {
+  const split = (a: string, z: string) => (by ? apartBy(a, z, by) : apart(a, z)), sp = SPECIES_BY_ID[id];
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const a = pool[0].id, b = pool.find((x) => x.id !== a && split(a, x.id))!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }
 

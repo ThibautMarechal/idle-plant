@@ -621,3 +621,15 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.01s
 #tr-seek { display: flex; gap: 5px; align-items: center; background: #e6f6d8; } #tr-camp.go { background: #ffe08a; cursor: pointer; pointer-events: auto; }
 .event p b { display: block; font-family: var(--title); font-weight: 400; font-size: 15px; margin-bottom: 2px; }
 #tr-seek > b, #tr-story > b { margin: 0 6px 0 3px; }
+
+/* ---------- étiquettes effacées ---------- */
+.tagico { position: absolute; left: 9px; top: 6px; width: 50px; height: 54px; border: 3px solid var(--ink); border-radius: 9px 9px 24px 24px; background: linear-gradient(180deg, #fffdf4, #f3e3bb); box-shadow: 0 4px 0 var(--ink); transform: rotate(-7deg); }
+.tagico::before { content: '?'; position: absolute; inset: 3px 0 0; font: 32px/1 var(--title); color: #b98f4c; text-align: center; }
+.ln-tag { align-self: center; justify-self: center; margin: -4px auto 0; min-width: 178px; height: 46px; padding: 0 18px; display: flex; align-items: center; justify-content: center; border: 2.5px solid var(--ink); border-radius: 9px; background: #fffdf4; box-shadow: 0 3px 0 var(--ink); }
+.ln-tag i { width: 120px; border-bottom: 3px dashed #d8b373; } .ln-tag b { font-family: var(--hand); font-weight: 400; font-size: 27px; line-height: 1; white-space: nowrap; }
+.ln-tag.written b { animation: pen 0.7s steps(14) both; } @keyframes pen { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -4px 0 0); } }
+.ln-hearts { display: flex; align-items: center; justify-content: center; gap: 7px; } .ln-hearts i { width: 17px; height: 17px; border: 2.5px solid var(--ink); border-radius: 50%; background: #efe0bd; } .ln-hearts i.on { background: var(--green); }
+.ln-hearts.inpage { justify-content: flex-start; margin: 2px 0 8px; } .ln-hearts span { font-family: var(--hand); font-size: 18px; margin-left: 4px; }
+.ln-two .plate.sign { border-color: var(--green-d); box-shadow: 0 0 0 3px #bfe79a; }
+.ln-odd { margin: -4px 0 0; font-family: var(--hand); font-size: 18px; line-height: 1.05; color: var(--soft); }
+.event img { width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--ink); background: #bfe6f4; flex: none; }

@@ -54,7 +54,7 @@ export const FAMILIES: Record<Family, { name: string; icon: string; color: strin
   aromatiques: { name: 'Aromatiques', icon: '🌿', color: '#8fc45a', glaze: 1 },
   fougeres: { name: 'Fougères', icon: '🍃', color: '#3f9d6b', glaze: 3 },
   orchidees: { name: 'Orchidées', icon: '🌸', color: '#d78ad0', glaze: 6 },
-  fleurs: { name: 'Fleurs', icon: '🌼', color: '#f2b441', glaze: 4 },
+  fleurs: { name: 'Fleurs de jardin', icon: '🌼', color: '#f2b441', glaze: 4 },
   tropicales: { name: 'Tropicales', icon: '🌴', color: '#2f9e7a', glaze: 5 },
   carnivores: { name: 'Carnivores', icon: '🪰', color: '#c0504d', glaze: 2 },
   arbustes: { name: 'Arbustes', icon: '🌳', color: '#7a9a4a', glaze: 7 },
@@ -295,7 +295,7 @@ export const SPECIES: Species[] = [
     fact: 'Des graines de lotus vieilles de plus de mille ans ont germé. Ses feuilles restent propres : l\'eau y roule en emportant la poussière.',
     tip: 'Plante le rhizome dans un grand bac d\'eau peu profonde, en plein soleil.', height: '1 à 1,5 m', pets: 'ok' },
   { id: 'heliamphora', name: 'Héliamphore', latin: 'Heliamphora nutans', family: 'carnivores', rarity: 'exotique', origin: 'Venezuela', home: 'mangrove',
-    light: 3, temp: 2, hum: 3, grow: 1800, value: 1200, shape: 'trap', leaf: 0x6fb85a, flower: 0xd8503a,
+    light: 3, temp: 2, hum: 3, grow: 1800, value: 1200, shape: 'trap', leaf: 0x6fb85a, flower: 0xf6cfd6,
     fact: 'Elle vit au sommet des tepuis, ces montagnes-tables noyées dans les nuages.',
     tip: 'Beaucoup de lumière mais des nuits fraîches : elle redoute la chaleur étouffante.', height: '15 à 30 cm', pets: 'ok' },
   { id: 'aeonium', name: 'Aeonium', latin: 'Aeonium arboreum', family: 'succulentes', rarity: 'commun', origin: 'Îles Canaries', home: 'volcan',
@@ -571,7 +571,7 @@ export const TIER_SLOTS = ZONES.length * SLOTS_PER_ZONE;
 export const TIER_PRICES = [2500, 5000, 9000, 15000];
 export const SLOT_COUNT = TIER_FIRST + TIER_SLOTS;
 
-export const STAGES = ['Germination', 'Pousse', 'Végétatif', 'Boutons', 'Floraison'];
+export const STAGES = ['Germination', 'Pousse', 'En croissance', 'Boutons', 'Floraison'];
 export const LEVEL_WORDS = {
   light: ['', 'Ombre', 'Mi-ombre', 'Plein soleil'],
   temp: ['', 'Frais', 'Tempéré', 'Chaud'],
@@ -666,7 +666,7 @@ export const BIOMES: Biome[] = [
  */
 const WILD_AT: Record<string, string> = {
   boston: 'marais', capillaire: 'marais', platycerium: 'marais', asplenium: 'marais', hibiscus: 'marais', gardenia: 'marais', passiflore: 'marais', jade: 'marais', strelitzia: 'marais', fuchsia: 'marais', basilic: 'marais', menthe: 'marais', verveine: 'marais',
-  figuier: 'dunes', olivier: 'dunes', citronnier: 'dunes', bougainvillee: 'dunes', pelargonium: 'dunes', gerbera: 'dunes', freesia: 'dunes', zinnia: 'dunes', dahlia: 'dunes', souci: 'dunes', semper: 'dunes',
+  figuier: 'dunes', olivier: 'dunes', citronnier: 'dunes', bougainvillee: 'dunes', pelargonium: 'dunes', gerbera: 'dunes', freesia: 'dunes', zinnia: 'dunes', dahlia: 'dunes', souci: 'dunes', cosmos: 'dunes', semper: 'dunes',
   persil: 'foret', ciboulette: 'foret',
 };
 /** Les régions où l'on rencontre une espèce en expédition. */

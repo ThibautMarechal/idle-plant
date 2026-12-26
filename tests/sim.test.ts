@@ -1,3 +1,4 @@
+import { grants } from '../src/knowledge';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BIOMES, growsIn, SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
 import { LIVE } from '../src/focus';
@@ -425,7 +426,9 @@ describe('simulation', () => {
     expect(s.stock.length).toBe(1);
     expect(sim.stallSell(s, h, 1.4)).toBe(0);
     expect(sim.stallWish([], () => 0.9)).toBeNull();
-    expect(sim.stallWish(s.stock, () => 0.9)).toBe('aromatiques');
+    // Tout le monde décrit sa plante, même devant une seule espèce, et la réponse est sur l'étal.
+    const w = sim.stallWish(s.stock, () => 0.9);
+    expect(w && typeof w === 'object' && grants(w, 'thym')).toBe(true);
   });
 
   it('ouvre les régions de la planète de proche en proche', () => {

@@ -9,7 +9,7 @@ import type { LeafSpec, Paint, Sculpt } from './sculpt';
 export type FlowerKind =
   | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'ray' | 'eight' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
-  | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
+  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
 
 const Y = Math.PI * 2;
 const GREEN = 0x6fa04f;
@@ -29,7 +29,7 @@ const petal = (len: number, w: number, paint: Paint, more: Partial<LeafSpec> = {
 export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number, center: number, q: number, rnd: number): void {
   const lo = shade(color, -0.22), hi = shade(color, 0.2);
   const pet = grad(mix(color, center, 0.35), hi), plain = grad(lo, hi);
-  const clustered = kind === 'cluster' || kind === 'lips' || kind === 'umbel' || kind === 'spike' || kind === 'bells' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
+  const clustered = kind === 'cluster' || kind === 'lips' || kind === 'umbel' || kind === 'spike' || kind === 'bells' || kind === 'bell' || kind === 'thyrse' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
   if (q < 1 && !clustered) {
     // Bouton : une goutte de couleur serrée dans ses sépales.
     const k = z * (0.18 + 0.2 * q);
@@ -99,6 +99,12 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
     case 'five':
       ring(s, 5, 1.2, petal(z, z * 0.78, pet, { shape: 'spoon' }));
       heart(s, z * 0.2, center, z * 0.05);
+      break;
+    case 'wildrose':
+      // Rose ancienne : cinq pétales en cœur, et une foule d'étamines.
+      ring(s, 5, 1.12, petal(z, z * 1.02, grad(mix(color, 0xfff0d8, 0.5), color), { shape: 'spoon', bend: -0.35, fold: 0.2, wave: 0.08, seg: 5 }));
+      heart(s, z * 0.13, 0xd8d06a, z * 0.1, 0.9);
+      ring(s, 12, 0.85, { len: z * 0.36, w: z * 0.075, paint: grad(0xf6e08a, center), shape: 'spoon', seg: 2 }, z * 0.03);
       break;
     case 'poppy':
       ring(s, 2, 0.95, petal(z, z * 1.35, pet, { bend: -0.6, fold: 0.4, wave: 0.1, shape: 'oval' }));
@@ -174,6 +180,17 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       }
       break;
     }
+    case 'thyrse':
+      // Lilas : une grappe de grappes, large en bas et pointue en haut, toute de petites fleurs à quatre lobes.
+      s.lathe([[0, -k * 0.05], [k * 0.4, k * 0.12], [k * 0.44, k * 0.4], [k * 0.26, k * 1.05], [0, k * 1.55]], grad(shade(lo, -0.1), lo), 8);
+      for (let i = 0; i < 34; i++) {
+        const t = i / 33, a = i * 2.39996 + rnd * 6, r = k * (0.47 - 0.42 * t * t) * (t < 0.08 ? 0.8 : 1), d = new THREE.Vector3(Math.cos(a), 0.25 + t * 0.9, Math.sin(a)).normalize();
+        s.along(new THREE.Vector3(Math.cos(a) * r, k * (0.02 + 1.52 * t), Math.sin(a) * r), d, i, () => {
+          if (q < 1) { s.ball(0, 0, 0, k * 0.08, k * 0.1, k * 0.08, color, 3); return; }
+          s.place(0, 0, 0, 0, 1.45, 0, 1, () => s.blade(k * (0.2 - 0.07 * t), (x) => 0.3 + 0.7 * Math.abs(Math.cos(2 * x)) ** 0.8, i % 3 ? plain : grad(color, shade(color, 0.4)), 16, -0.12));
+        });
+      }
+      break;
     case 'candle':
       // Hampe d'aloès, d'agave : fleurs tubulaires qui pendent autour de la tige.
       for (let i = 0; i < 18; i++) {
@@ -226,6 +243,14 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       ring(s, 3, 0.35, petal(z * 1.15, z * 0.55, grad(shade(color, 0.4), hi), { bend: -0.3, fold: 0.4, shape: 'ovate' }), 0, 0, Y / 6);
       ring(s, 3, 0.35, { len: z, w: z * 0.1, paint: center, shape: 'strap', bend: 0.6, seg: 4 });
       break;
+    case 'bell':
+      // Une seule clochette, pendue à sa petite queue.
+      s.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, z * 0.12, z * 0.35), new THREE.Vector3(0, -z * 0.3, z * 0.55)], z * 0.07, z * 0.05, GREEN, 3);
+      s.place(0, -z * 0.35, z * 0.55, 0, 0, 0, k * 1.05, () => {
+        s.lathe([[0.6, -0.86], [0.46, -0.72], [0.52, -0.4], [0.36, -0.08], [0, 0.04]], grad(hi, color), 8);
+        s.lathe([[0, -0.6], [0.42, -0.68], [0.6, -0.86]], center === color ? shade(color, -0.25) : mix(center, shade(color, -0.2), 0.5), 8);
+      });
+      break;
     case 'bells':
       // Clochettes de muguet, d'un seul côté de la tige.
       for (let i = 0; i < 6; i++) {
@@ -256,9 +281,10 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       s.lathe([[0.16 * z, 0.3 * z], [0.2 * z, 0.8 * z], [0.15 * z, 1.5 * z], [0.08 * z, 2.0 * z], [0, 2.12 * z]], grad(0xcfae4a, 0xf6e08a), 9);
       break;
     case 'bird':
-      s.place(0, 0, 0, 0, 1.35, 0, 1, () => s.leaf({ len: z * 1.7, w: z * 0.34, paint: grad(0x5a8f5a, 0xd8506a), shape: 'spike', thick: 0.8, fold: 0.3 }));
-      for (let i = 0; i < 4; i++) s.place(0, z * 0.08, z * (0.12 + i * 0.13), 0, 0.05 + i * 0.27, 0, 1, () => s.leaf({ len: z * (1.45 - i * 0.12), w: z * 0.34, paint: grad(shade(color, -0.1), hi), shape: 'lance' }));
-      for (const e of [0.35, 0.75]) s.place(0, z * 0.1, z * 0.2, 0, e + 0.2, 0, 1, () => s.leaf({ len: z * 1.15, w: z * 0.2, paint: grad(0x2a3aa8, 0x4a6af0), shape: 'lance' }));
+      s.place(0, 0, 0, 0, 1.35, 0, 1, () => s.leaf({ len: z * 1.7, w: z * 0.34, paint: grad(0x4f8f56, 0xc8586a), shape: 'spike', thick: 1, fold: 0.3 }));
+      // Les pièces orange se dressent en crête ; la flèche bleue part vers l'avant, à l'écart.
+      for (let i = 0; i < 4; i++) s.place((i % 2 ? 1 : -1) * z * 0.05, z * 0.06, z * (0.1 + i * 0.14), 0, -0.42 + i * 0.27, 0, 1, () => s.leaf({ len: z * (1.3 - i * 0.06), w: z * 0.32, fold: -0.25, paint: grad(shade(color, -0.1), hi), shape: 'lance' }));
+      for (const [e, l] of [[0.78, 1.25], [0.98, 1.05]]) s.place(0, z * 0.1, z * 0.42, 0, e, 0, 1, () => s.leaf({ len: z * l, w: z * 0.3, paint: grad(0x2a3aa8, 0x4a6af0), shape: 'lance', thick: 0.6 }));
       break;
     case 'claw':
       // Héliconia : bractées en pinces, de part et d'autre de la hampe.

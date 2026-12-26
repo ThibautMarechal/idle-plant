@@ -32,6 +32,10 @@ export const stars = (n: number) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
 export const vname = (sp: Species, vr: number) => sp.name + (vr ? ', variante ' + sim.VARIANTS[vr] : '');
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 export const clock = (sec: number) => { const w = Math.max(0, Math.ceil(sec)); return `${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}`; };
+/** Un délai qui se lit d'un coup d'œil : « 10 h », ou des minutes quand c'est proche. */
+export const delay = (sec: number): string => (sec > 5400 ? `${Math.round(sec / 3600)} h` : `${Math.max(1, Math.ceil(sec / 60))} min`);
+/** « de zinnia », « d'oiseau de paradis ». */
+export const of = (name: string): string => (/^[aeiouyhàâéèêëîïôûœ]/i.test(name) ? `d'${name}` : `de ${name}`);
 /** Pastille de couleur et nom d'un pot. */
 export function potLabel(pd: sim.PotDesign | undefined): string {
   const g = GLAZES[pd?.glaze ?? 0];

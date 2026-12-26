@@ -196,7 +196,7 @@ export class Stall {
     // Les plantes de la réserve, emballées de papier kraft.
     const n = stock.length, perRow = n > 5 ? Math.ceil(n / 2) : n;
     // Une grande réserve se serre sur l'étal pour rester entière à l'écran.
-    const gap = Math.min(0.4, 1.5 / Math.max(1, perRow - 1)), shrink = gap / 0.4;
+    const gap = Math.min(0.36, 1.26 / Math.max(1, perRow - 1)), shrink = gap / 0.36;
     this.items = stock.map((h, i) => {
       const row = i < perRow ? 0 : 1, cnt = row ? n - perRow : perRow, col = row ? i - perRow : i;
       const root = new THREE.Group();
@@ -240,7 +240,7 @@ export class Stall {
   /** La plante attendue vient de partir avec un autre : le client change d'envie, plutôt que d'attendre l'impossible. */
   private rethink(): void {
     const left = this.items.filter((i) => !i.sold);
-    for (const c of this.clients) if (c.state === 'wait' && c.wish && left.length && !left.some((i) => this.fits(c, i))) c.wish = null;
+    for (const c of this.clients) if (c.state === 'wait' && c.wish && left.length && !left.some((i) => this.fits(c, i))) { c.wish = this.wishOf(left.map((i) => i.h)); c.patience = c.max; }
   }
 
   // ---------- lecture pour l'interface ----------
