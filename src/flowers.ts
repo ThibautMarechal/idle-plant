@@ -7,7 +7,7 @@ import { grad, mix, shade } from './sculpt';
 import type { LeafSpec, Paint, Sculpt } from './sculpt';
 
 export type FlowerKind =
-  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'nasturtium' | 'five' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
+  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
   | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
 
@@ -29,7 +29,7 @@ const petal = (len: number, w: number, paint: Paint, more: Partial<LeafSpec> = {
 export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number, center: number, q: number, rnd: number): void {
   const lo = shade(color, -0.22), hi = shade(color, 0.2);
   const pet = grad(mix(color, center, 0.35), hi), plain = grad(lo, hi);
-  const clustered = kind === 'cluster' || kind === 'spike' || kind === 'bells' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
+  const clustered = kind === 'cluster' || kind === 'lips' || kind === 'umbel' || kind === 'spike' || kind === 'bells' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
   if (q < 1 && !clustered) {
     // Bouton : une goutte de couleur serrée dans ses sépales.
     const k = z * (0.18 + 0.2 * q);
@@ -119,6 +119,20 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       ring(s, 5, 1.5, { len: z * 0.24, w: z * 0.12, paint: 0xf2d24a, shape: 'spoon', seg: 3 }, z * 0.32);
       ring(s, 3, 1.1, { len: z * 0.24, w: z * 0.09, paint: 0x5a2a5a, shape: 'spoon', seg: 3 }, z * 0.42);
       break;
+    case 'umbel':
+      // Ombelle : des rayons partis du même point, et un plateau de fleurs minuscules.
+      for (let i = 0; i < 19; i++) {
+        const u = Math.sqrt((i + 0.3) / 19), a = i * 2.39996, x = Math.sin(a) * u * k * 1.15, y = k * (0.95 - 0.22 * u * u), h = Math.cos(a) * u * k * 1.15;
+        s.tube([new THREE.Vector3(0, -k * 0.1, 0), new THREE.Vector3(x, y, h)], k * 0.022, k * 0.016, GREEN, 3);
+        for (let j = 0; j < 4; j++) { const b = j * 1.57 + i, r = j ? k * 0.1 : 0; s.ball(x + Math.sin(b) * r, y + k * 0.03, h + Math.cos(b) * r, k * 0.075, k * 0.055, k * 0.075, j % 2 ? color : hi, 3); }
+      }
+      break;
+    case 'cross':
+      // Clématite de Jackman : quatre larges sépales à plat, un pinceau d'étamines claires.
+      ring(s, 4, 1.35, petal(z * 1.05, z * 0.95, grad(lo, hi), { shape: 'oval', seg: 5, wave: 0.08 }));
+      for (let i = 0; i < 9; i++) s.place(0, 0, 0, i * 2.4, 0.25 + (i % 3) * 0.2, 0, 1, () => s.leaf({ len: z * 0.42, w: z * 0.09, paint: center, shape: 'spike', seg: 2 }));
+      break;
+    case 'lips':
     case 'cluster':
       // Boule serrée de petites fleurs : hortensia, rhododendron, verveine…
       s.ball(0, k * 0.55, 0, k * 0.72, k * 0.6, k * 0.72, grad(mix(lo, GREEN, 0.4), lo), 5);
@@ -126,7 +140,12 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
         const y = 1 - (i / n) * 1.45, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4 + rnd * 6, d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
         s.along(d.clone().multiplyScalar(k * 0.68).add(new THREE.Vector3(0, k * 0.5, 0)), d, i, () => {
           if (q < 1) s.ball(0, 0, 0, k * 0.13, k * 0.13, k * 0.13, color, 3);
-          else { ring(s, 4, 1.25, petal(z * (z < 0.16 ? 0.36 : 0.26), z * (z < 0.16 ? 0.38 : 0.28), i % 3 ? plain : grad(color, shade(color, 0.4)), { shape: 'spoon', seg: 2, thick: 0.3 })); s.ball(0, z * 0.04, 0, z * 0.05, z * 0.05, z * 0.05, center, 3); }
+          else {
+            // Une petite fleur découpée d'une pièce : quatre lobes ronds, ou deux lèvres dont celle du bas est la plus large.
+            const lobes = kind === 'lips' ? (t: number) => (Math.cos(t) < 0 ? 0.72 + 0.28 * Math.abs(Math.cos(1.5 * (t - Math.PI))) : 0.3 + 0.35 * Math.cos(t) ** 2) : (t: number) => 0.26 + 0.74 * Math.abs(Math.cos(2 * t)) ** 0.8;
+            s.place(0, z * 0.05, 0, 0, 1.45, 0, 1, () => s.blade(z * (z < 0.16 ? 0.36 : 0.27), lobes, i % 3 ? plain : grad(color, shade(color, 0.4)), 16, -0.12));
+            s.ball(0, z * 0.04, 0, z * 0.05, z * 0.05, z * 0.05, center, 3);
+          }
         });
       }
       break;

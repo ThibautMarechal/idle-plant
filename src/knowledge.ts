@@ -112,7 +112,7 @@ export const NOTIONS: Notion[] = [
   { id: 'trempage', of: 'graine', title: 'Boire d\'abord', text: 'Une graine sèche vit au ralenti. Tout commence quand elle boit : elle gonfle, sa peau craque, et la racine sort la première.', on: (_b, sp) => SEEDS[sp.id].wake === 'eau' },
   { id: 'coque', of: 'graine', title: 'La coque de pierre', text: 'Certaines graines sont si bien fermées que l\'eau n\'y entre pas. Le gel, le sable ou un estomac finissent par les user. Au jardin, un coup de lime suffit.', on: (_b, sp) => SEEDS[sp.id].wake === 'lime' },
   { id: 'pulpe', of: 'graine', title: 'Pourquoi un fruit est bon', text: 'La chair d\'un fruit empêche souvent la graine de germer trop tôt. L\'animal la mange, voyage, puis dépose la graine toute propre. Le fruit est le prix du transport.', on: (_b, sp) => SEEDS[sp.id].wake === 'eponge' },
-  { id: 'allie', of: 'graine', title: 'L\'orchidée et son champignon', text: 'La graine d\'orchidée n\'emporte aucune réserve. Un champignon du sol entre en elle et lui donne ses premiers sucres. Sans lui, elle ne pousse pas.', on: (_b, sp) => SEEDS[sp.id].wake === 'mycelium' },
+  { id: 'allie', of: 'graine', title: 'L\'orchidée et son champignon', text: 'La graine d\'orchidée n\'emporte aucune réserve. Un champignon minuscule entre en elle et lui donne ses premiers sucres. Sans lui, elle ne pousse pas.', on: (_b, sp) => SEEDS[sp.id].wake === 'mycelium' },
   { id: 'prothalle', of: 'graine', title: 'Les deux vies d\'une fougère', text: 'Une spore ne donne pas une fougère, mais une lame verte pas plus grande qu\'un ongle. C\'est sur elle, dans une goutte d\'eau, que se fait la rencontre d\'où naît la fougère.', on: (_b, sp) => SEEDS[sp.id].wake === 'mousse' },
   { id: 'clone', of: 'graine', title: 'La même, exactement', text: 'Une graine a deux parents : elle donne une plante nouvelle. Une bouture, un rejet ou un bulbe n\'en a qu\'un : c\'est la même plante, qui recommence.', on: (_b, sp) => SEEDS[sp.id].wake === 'couteau' },
   { id: 'voyage', of: 'graine', title: 'Voyager sans pattes', text: 'Une aile, un plumet, une houppe de poils : c\'est une graine qui prend le vent. Une chair colorée, c\'est une graine qui attend un oiseau.', on: (_b, sp) => ['aile', 'helice', 'aigrette'].includes(SEEDS[sp.id].shape) },
@@ -151,7 +151,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (form === 'outre') return choose('Où sont ses pièges ?', 'Sous la terre', ['Sur les feuilles', 'Dans les fleurs'], b.leafText, rng, 'piege');
     if (form === 'sans') return choose('Que vois-tu sur l\'écorce ?', 'Des racines vertes', ['Des feuilles', 'Des lianes mortes'], b.leafText, rng);
     if (form === 'raquette' || form === 'cotes') return choose('Où garde-t-elle son eau ?', 'Dans sa tige', ['Dans ses feuilles', 'Dans ses fleurs'], 'Ce corps vert et gonflé est une tige.', rng, 'tige-plate');
-    if (form === 'charnue') list.push(choose('Comment est cette feuille ?', 'Épaisse, gorgée d\'eau', ['Fine comme du papier', 'Creuse comme un tube'], 'C\'est une réserve pour les jours secs.', rng, 'charnue'));
+    if (form === 'charnue') list.push(choose('Comment sont ces feuilles ?', 'Épaisses, gorgées d\'eau', ['Fines comme du papier', 'Creuses comme un tube'], 'C\'est une réserve pour les jours secs.', rng, 'charnue'));
     if (form === 'aiguille') list.push(choose('À quoi ressemble cette feuille ?', 'À une aiguille', ['À une main', 'À un cœur'], b.leafText, rng, 'aiguille'));
     if (form === 'main') list.push(choose('À quoi ressemble cette feuille ?', 'À une main ouverte', ['À une plume', 'À un ruban'], b.leafText, rng, 'eventail'));
     if (form === 'folioles' || form === 'dentelle') list.push(choose('Cette feuille est-elle d\'une seule pièce ?', 'Non, elle est divisée', ['Oui, d\'une seule pièce'], b.leafText, rng, 'composee'));
@@ -162,7 +162,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (SKIN.includes(form) && b.leaf[3] === 'duvet') list.push(choose('Qu\'y a-t-il sur cette feuille ?', 'Des poils', ['Des épines', 'Des gouttes de colle'], 'De petits poils, serrés comme un velours.', rng, 'duvet'));
     if (SKIN.includes(form) && b.leaf[3] === 'cire') list.push(choose('Que fait l\'eau sur cette feuille ?', 'Elle perle en gouttes', ['Elle s\'étale', 'Elle est bue'], 'Les gouttes restent rondes et roulent.', rng, 'cire'));
     if (vein !== 'cachees' && vein !== 'fourchues' && !['folioles', 'dentelle', 'percee'].includes(form)) list.push(choose('Suis les nervures. Elles vont…', VEIN[vein], Object.values(VEIN), VEIN_WHY[vein], rng, vein));
-    if (form === 'ruban' && !list.length) list.push(choose('Cette feuille est…', 'Étroite et longue', ['Ronde', 'En forme de cœur'], b.leafText, rng));
+    if (form === 'ruban' && !list.length) list.push(choose('Ces feuilles sont…', 'Étroites et longues', ['Rondes', 'En forme de cœur'], b.leafText, rng));
     if (!list.length) list.push(choose('Cette feuille est…', 'D\'une seule pièce', ['Divisée en folioles', 'Percée de trous'], b.leafText, rng));
   } else {
     const [form, n, port] = b.flower;
@@ -205,7 +205,7 @@ const unlike = (a: string, z: string): number => {
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
 export function suspects(id: string, rng: Rng = Math.random, s?: State): string[] {
   const sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3 : 0) - (s && marks(s, x.id) ? 2.5 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3 : 0) - (s && marks(s, x.id) ? 1.8 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
   const a = pool[0].id, b = pool.find((x) => x.id !== a && unlike(a, x.id) >= 1)!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }

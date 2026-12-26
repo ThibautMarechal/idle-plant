@@ -42,7 +42,7 @@ export class Learn {
   /** La question se répond du doigt, sur le dessin. */
   private touch: Touch | null = null;
   private counted = new Set<number>();
-  private wild: { ids: string[]; pick: (ok: boolean) => void; tell: 'feuille' | 'fleur' } | null = null;
+  private wild: { ids: string[]; pick: (ok: boolean) => void; tell: 'feuille' | 'fleur'; riddle?: number } | null = null;
 
   private show(html: string, cls: string): void {
     const el = $('learn');
@@ -66,7 +66,7 @@ export class Learn {
     this.id = id; this.mark = mark; this.done = done; this.wild = null; this.counted.clear();
     const q = (this.look = know.lookAt(id, mark, Math.random, know.fresh(this.host.state(), id, mark).map((n) => n.id))), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null);
     const opts = `<div class="ln-opts">${q.options.map((o, k) => `<button class="btn" data-learn="opt:${k}">${esc(o)}</button>`).join('')}</div>`;
-    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, mark)}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? 'Frotte le papier : la feuille est dessous.' : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}`, 'study');
+    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, mark)}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}`, 'study');
     play('page');
     const el = $('learn'), host = el.querySelector<HTMLElement>('.plate')!;
     if (t) { host.classList.add('live'); host.addEventListener('pointerdown', (e) => { if (performance.now() - this.shownAt > 450) this.poke(host, e); }); return; }
@@ -149,6 +149,7 @@ export class Learn {
         this.missed = true;
         play('bad'); this.host.buzz(50);
         const other = BOTANY[a], part = w.tell === 'feuille' ? 'La feuille' : 'La fleur';
+        card.querySelector('.ln-two')!.classList.remove('one');
         card.querySelector('.ln-two')!.innerHTML = `<div>${big(this.id, w.tell)}<b>Celle-ci</b></div><div>${big(a, w.tell)}<b>${esc(SPECIES_BY_ID[a].name)}</b></div>`;
         card.querySelector('.ln-ask')!.innerHTML = `<b class="no">Ce n'est pas elle.</b> ${part} de ${esc(SPECIES_BY_ID[a].name)} : <span class="ln-note">${esc(w.tell === 'feuille' ? other.leafText : other.flowerText)}</span>`;
         card.querySelector(`[data-learn="${act}"]`)!.remove();
@@ -158,8 +159,9 @@ export class Learn {
         return;
       }
       this.wild = null;
-      const first = ok && !this.missed, l = ok ? know.learn(s, this.id, 'milieu') : null;
-      if (first && l!.fresh) { s.coins += l!.coins; l!.coins *= 2; }
+      const first = ok && !this.missed, l = ok && !w.riddle ? know.learn(s, this.id, 'milieu') : null, prize = w.riddle && ok ? (first ? w.riddle * 2 : w.riddle) : 0;
+      s.coins += prize;
+      if (first && l?.fresh) { s.coins += l.coins; l.coins *= 2; }
       play(ok ? 'rare' : 'tap'); this.host.buzz(ok ? 30 : 50);
       const out = document.createElement('div');
       card.classList.remove('again');
@@ -168,7 +170,7 @@ export class Learn {
       card.querySelector('.ln-ask')!.remove();
       card.querySelector('h2')!.textContent = sp.name;
       out.className = 'ln-out';
-      out.innerHTML = `<p class="ln-why${ok ? '' : ' no'}">${first ? 'Reconnue du premier coup !' : ok ? 'Oui, c\'est elle !' : 'C\'était elle. Tu la reconnaîtras la prochaine fois.'}</p><p class="ln-note">${esc(ok ? b.wild : w.tell === 'feuille' ? b.leafText : b.flowerText)}</p>${ok && l!.fresh ? gain(l!) : ''}<button class="btn primary wide" data-learn="close">La cueillir</button>`;
+      out.innerHTML = `<p class="ln-why${ok ? '' : ' no'}">${first ? 'Reconnue du premier coup !' : ok ? 'Oui, c\'est elle !' : 'C\'était elle. Tu la reconnaîtras la prochaine fois.'}</p><p class="ln-note">${esc(ok && !w.riddle ? b.wild : w.tell === 'feuille' ? b.leafText : b.flowerText)}</p>${l?.fresh ? gain(l) : prize ? `<div class="chips center"><span class="chip ok">+${fmt(prize)} 🪙</span></div>` : ''}<button class="btn primary wide" data-learn="close">${w.riddle ? 'Refermer' : 'La cueillir'}</button>`;
       card.append(out);
       fillPlates(card); fillPics(out);
       card.classList.add('told');
@@ -190,13 +192,21 @@ export class Learn {
     this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, 'graine')}<div class="ln-out"><p class="ln-note">${esc(d.text)}</p><div class="chips center"><span class="chip">Réveillée par : ${esc(WAKES[d.wake].name.toLowerCase())}</span></div><button class="btn primary" data-learn="close">Refermer le tiroir</button></div>`, 'seed told');
   }
 
+  /** Une feuille ou une fleur seule, et trois noms : rien d'écrit pour aider, on répond de mémoire. */
+  riddle(id: string, part: 'feuille' | 'fleur', ids: string[], coins: number, done: () => void): void {
+    this.id = id; this.look = null; this.done = () => {};
+    this.wild = { ids, pick: done, tell: part, riddle: coins };
+    this.show(`<h2>De quelle plante\u00a0?</h2><div class="ln-two one">${big(id, part)}</div><p class="ln-ask">${part === 'feuille' ? 'Tu as déjà observé cette feuille.' : 'Tu as déjà observé cette fleur.'}</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b></button>`).join('')}`, 'wild');
+    play('page');
+  }
+
   /** Une plante sauvage sans étiquette : trois pages du carnet, une seule est la sienne. */
   identify(id: string, pick: (ok: boolean) => void): void {
     this.id = id; this.look = null; this.done = () => {};
     const s = this.host.state(), ids = know.suspects(id, Math.random, s), tell = know.telling(id, ids), organ = tell === 'feuille' ? 'la feuille' : 'la fleur';
     this.wild = { ids, pick, tell };
     // Ce qu'on a déjà étudié n'est plus redit : c'est là que la mémoire sert.
-    const say = (x: string) => (know.known(s, x, tell) ? `<span class="mem">${pic('book')} Dans ton carnet. T'en souviens-tu ?</span>` : `<span>${esc(tell === 'feuille' ? BOTANY[x].leafText : BOTANY[x].flowerText)}</span>`);
+    const say = (x: string) => (know.known(s, x, tell) || (know.totals(s).marks >= 60 && s.disc[x]?.seen) ? `<span class="mem">${pic('book')} ${know.known(s, x, tell) ? 'Dans ton carnet. T\'en souviens-tu ?' : 'Tu l\'as déjà croisée.'}</span>` : `<span>${esc(tell === 'feuille' ? BOTANY[x].leafText : BOTANY[x].flowerText)}</span>`);
     this.show(`<h2>Qui est cette plante ?</h2><div class="ln-two">${big(id, 'feuille')}${big(id, 'fleur')}</div><p class="ln-ask">Regarde bien ${organ}.</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b>${say(x)}</button>`).join('')}`, 'wild');
     play('page');
   }

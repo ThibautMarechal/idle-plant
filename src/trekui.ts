@@ -4,12 +4,14 @@ import type { Comic } from './comic';
 import * as journey from './journey';
 import { known } from './knowledge';
 import type { Learn } from './learn';
-import { Pick, PICK_OF, PICK_TEXT } from './pick';
+import { Pick, pickText } from './pick';
 import { Planet } from './planet';
 import type { Scene3D } from './scene';
 import * as sim from './sim';
 import type { State } from './sim';
 import { play } from './sound';
+import { photo } from './icons';
+import { buildPlant } from './plants3d';
 import { CLEARINGS, PAGES } from './story';
 import { $, EMOJI, esc, fmt, rarTag, setText } from './uikit';
 
@@ -43,12 +45,12 @@ export class TrekUI {
     };
     // Elle est à toi quoi qu'il arrive : la reconnaître la note au carnet, et l'adresse n'ajoute qu'une graine.
     const gather = (id: string) => {
-      const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
+      const sp = SPECIES_BY_ID[id], how = pickText(id);
       $('pick').className = 'on';
-      $('pk-title').innerHTML = `${esc(sp.name)}<small>${PICK_TEXT[kind].title}</small>`;
-      $('pk-hint').textContent = PICK_TEXT[kind].hint;
+      $('pk-title').innerHTML = `${esc(sp.name)}<small>${how.title}</small>`;
+      $('pk-hint').textContent = how.hint;
       play('tap');
-      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease);
+      this.pick.start(id, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease, photo(buildPlant(sp, 4, 1), 420));
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
@@ -80,6 +82,8 @@ export class TrekUI {
       return { ring, x: c.x, z: c.z, beds: journey.bedsOf(s, b).map((h) => h?.sp ?? null), asleep: !journey.awake(s, b) };
     });
     this.trek.open(sim.planetFinds(s, Math.random), { ...sim.trekSetup(s), reach: sim.trekReach(s), land, glades });
+    // La toute première sortie prend son temps : le soleil n'avance qu'après une première plante.
+    this.trek.calm = sim.trekOf(s).done === 0;
     this.hud();
   }
 

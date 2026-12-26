@@ -205,6 +205,8 @@ export class Planet {
   loot = { clay: 0, coins: 0 };
   /** Vrai si la nuit est tombée loin de la serre. */
   lost = false;
+  /** Le jour attend la première cueillette. */
+  calm = false;
   /** On s'est éloigné de la serre : pousser sa porte veut maintenant dire rentrer. */
   private out = false;
   slowed = false;
@@ -1017,7 +1019,7 @@ export class Planet {
 
     if (!this.ended && !this.picking && this.waking <= 0) {
       const before = Math.ceil(this.left);
-      this.left = Math.max(0, this.left - dt);
+      if (!this.calm || this.basket.length) this.left = Math.max(0, this.left - dt);
       if (Math.ceil(this.left) !== before) this.onChange();
       if (!this.dusk && this.left < 35) { this.dusk = true; this.onEvent('dusk'); }
       if (this.left <= 0) {

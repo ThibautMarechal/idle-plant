@@ -34,6 +34,8 @@ import { Visitor } from './visitor';
 import { DISCOVER } from './discover';
 import { LIVE } from './focus';
 import type { State } from './sim';
+import { night, RIDDLE_COINS, visit } from './returns';
+import type { Visit } from './returns';
 
 import type { SoilId } from './data';
 import { $, clock, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
@@ -555,7 +557,7 @@ export class UI {
     const m = $('modal');
     m.innerHTML = `<div class="letter">${r ? `<img src="${face(r)}" alt="">` : '<div class="big">📦</div>'}<b>${esc(o.who)}</b><small>${r ? PEOPLE[r].role : 'Client'}</small><p>${w ? `« ${esc(w.say)} »` : r ? esc(REGULARS[r].ask) : 'Bonjour, je cherche une belle plante.'}</p>
       <div class="chips center">${w ? '' : `<span class="chip">${f.icon} ${f.name}</span>`}<span class="chip">${sim.qualityWord(o.minQ)} ou mieux</span><span class="chip">${clock(o.left)}</span></div><div class="chip ok">+${fmt(o.coins)} 🪙 · +${o.clay} argile 🧱, en plus du prix</div>
-      <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : w ? 'À toi de trouver laquelle de tes plantes convient. Le carnet peut t\'aider.' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button>`;
+      <p class="sub">${fit ? 'Une de tes plantes convient : touche-la, puis « Livrer ».' : w ? 'À toi de trouver laquelle de tes plantes convient. Le carnet peut t\'aider.' : 'Fais fleurir cette famille, puis touche la plante et choisis « Livrer ».'}</p></div><button class="btn primary" data-act="closemodal">D'accord</button><button class="btn small" data-act="noorder">Pas cette fois</button>`;
     this.saidAt = Date.now();
     m.className = 'on night';
     play('page');
@@ -830,8 +832,14 @@ export class UI {
         if (sim.water(s, this.arg)) { this.scene.pop(this.arg); this.float(this.arg, '💧'); }
         break;
       case 'sell': {
-        const gain = sim.harvestSell(s, this.arg);
-        if (gain) { this.coinFx(this.arg, gain); this.reaped(''); }
+        const sold = s.slots[this.arg].plant, gain = sim.harvestSell(s, this.arg);
+        if (gain) {
+          this.coinFx(this.arg, gain); this.reaped('');
+          // Un pouce qui glisse ne doit rien coûter : la vente se reprend tant que le message est là et le pot vide.
+          const i = this.arg;
+          this.unsell = () => { if (!sold || s.slots[i].plant || s.coins < gain) return; s.slots[i].plant = sold; s.coins -= gain; s.stats.sold--; this.open('harvest', i); };
+          this.toast(`Vendue : +${fmt(gain)} 🪙`, 'Reprendre');
+        }
         break;
       }
       case 'store':
@@ -866,11 +874,17 @@ export class UI {
         const go = q && QUEST_GUIDE[q.id];
         if (!q || q.done(s)) break;
         if (this.guide.show()) break;
+        // La page à compléter : celle qui est déjà la plus avancée.
+        if (q.id === 'page1') { const id = Object.keys(s.know ?? {}).sort((a, b) => know.marks(s, b) - know.marks(s, a))[0]; if (id) { this.act('fiche', id); this.toast('Voici ta page la plus avancée. Les cases vides disent où chercher.'); break; } }
         if (go?.sheet) this.open(go.sheet);
         this.toast(go?.tip ?? 'Continue à faire fleurir de nouvelles espèces : chaque sachet peut en cacher une.');
         break;
       }
       case 'fiche': this.argId = arg; this.open('fiche', this.arg); break;
+      case 'fact': { const note = document.getElementById('wl-note'); if (note) note.textContent = SPECIES_BY_ID[arg].fact; play('tap'); break; }
+      case 'riddle': { const e = this.event; $('modal').className = ''; if (e?.id && e.ids) this.learn.riddle(e.id, e.part!, e.ids, RIDDLE_COINS, () => { this.bumpCoins(); this.refresh(true); }); break; }
+      case 'noorder': s.order = null; s.orderIn = 240; $('modal').className = ''; break;
+      case 'unsell': this.unsell?.(); this.unsell = null; $('toast').classList.remove('on'); break;
       case 'closemodal': $('modal').className = ''; break;
       case 'reset':
         // Pas de boîte de dialogue native : deux touches rapprochées valent confirmation.
@@ -1138,21 +1152,25 @@ export class UI {
     return this.meetText;
   }
   /** Au retour : ce qui s'est ouvert sans nous, et la vue tournée vers la table qui a le plus à montrer. */
-  welcome(open: number[], away: number): void {
-    const s = this.s, left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.water <= 0).length;
+  welcome(open: number[], away: number, fresh: string[] = []): void {
+    const s = this.s, more = night(s, away), event = visit(s, away), left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.prog < 1 && sl.plant.water <= 0).length;
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
     const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
     if (best >= 0 && best < 4) this.scene.setView(best);
-    if (!open.length) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
+    this.foundAt = Date.now();
+    if (!open.length && !event && !more) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
     const h = Math.floor(away / 3600), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
     const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, 4), m = $('modal');
-    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse, et ${open.length === 1 ? 'une fleur s\'est ouverte' : `${open.length} fleurs se sont ouvertes`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : ''}</div>`; }).join('')}</div><p class="paper">${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p><button class="btn primary" data-act="closemodal">Aller les voir</button>`;
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse${!open.length ? '' : `, et ${open.length === 1 ? 'une plante est à son plus beau' : `${open.length} plantes sont à leur plus beau`}`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'riddle' ? pic('mail') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${event?.kind === 'riddle' ? '<button class="btn gold" data-act="riddle">Regarder de plus près</button>' : `<button class="btn primary" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
+    this.event = event;
+    fillPics(m);
     for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
     this.saidAt = Date.now();
     m.className = 'on night';
     play('level');
   }
 
+  private event: Visit | null = null;
   private fromBook = false;
   close(): void {
     const near = this.back;
@@ -1175,14 +1193,17 @@ export class UI {
 
   /** Message arrivé pendant une planche : il attend qu'elle se referme. */
   private held = '';
-  toast(text: string): void {
+  private unsell: (() => void) | null = null;
+  toast(text: string, undo = ''): void {
     if (this.comic?.active) { this.held = text; return; }
     const t = $('toast');
     // Jamais de « ! » seul au début d'une ligne, et le temps de lire les messages longs.
     t.textContent = text.replace(/ ([!?:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+    if (undo) t.insertAdjacentHTML('beforeend', ` <button data-act="unsell">${undo}</button>`);
+    t.classList.toggle('undo', !!undo);
     t.classList.add('on');
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800 + text.length * 28);
+    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 1800 + text.length * 28 + (undo ? 2200 : 0));
   }
 
   float(i: number, text: string, cls = ''): void {
@@ -1650,13 +1671,13 @@ export class UI {
     const al = (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
       + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<u>!</u></button>` : '')
       + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<u>!</u></button>` : '')
-      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${Math.max(1, Math.ceil(o.left / 60))} min</small></button>` : '');
+      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${o.left > 5400 ? `${Math.round(o.left / 3600)} h` : `${Math.max(1, Math.ceil(o.left / 60))} min`}</small></button>` : '');
     if (al !== this.lastAlerts && (force || !this.pointerDown)) { $('alerts').innerHTML = al; fillPics($('alerts')); this.lastAlerts = al; }
 
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.
     const q = sim.currentQuest(s), done = !!q && q.done(s);
     if (done && !this.busy && !this.celebrate.length) { if (!this.doneAt) { this.doneAt = Date.now(); play('good'); } else if (Date.now() - this.doneAt > 1300) this.claim(); }
-    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(this.questText(q))}${done ? '' : this.meet()}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
+    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(done ? q.text : this.questText(q))}${done ? '' : this.meet()}</span><b>+${done ? sim.questDue(s) : q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
     if (qh !== this.lastQuest && (force || !this.pointerDown)) { $('quest').innerHTML = qh; fillPics($('quest')); this.lastQuest = qh; }
 
     // Panneau

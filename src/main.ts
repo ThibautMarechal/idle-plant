@@ -77,9 +77,10 @@ window.addEventListener('pagehide', () => sim.save(state));
 
 if (away > 90 && state.stats.planted) {
   const open = state.slots.flatMap((sl, i) => (growing[i] && sl.plant && sl.plant.prog >= 1 ? [i] : []));
-  // Les fleurs ouvertes sans nous sont toutes montrées d'un coup : seules les nouvelles espèces gardent ensuite leur fête.
-  state.fresh = state.fresh.filter((k) => k.endsWith(':n'));
-  setTimeout(() => ui.welcome(open, away), 700);
+  // Les fleurs ouvertes sans nous sont toutes montrées d'un coup : le bilan est leur fête.
+  const born = state.fresh.filter((k) => k.endsWith(':n')).map((k) => k.split(':')[0]);
+  state.fresh = [];
+  setTimeout(() => ui.welcome(open, away, born), 700);
 }
 
 let last = performance.now();

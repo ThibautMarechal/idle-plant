@@ -4,6 +4,7 @@ import { SPECIES, ZONES } from '../src/data';
 import * as k from '../src/knowledge';
 import { hit, touchOf } from '../src/gaze';
 import { clue, SEEDS, WAKES } from '../src/seeds';
+import { night, visit } from '../src/returns';
 import * as sim from '../src/sim';
 
 const seq = (n: number) => () => { n = (n * 48271 + 11) % 2147483647; return (n % 100003) / 100003; };
@@ -117,5 +118,26 @@ describe('savoir', () => {
         expect(got.some(({ id }) => ZONES.some((z, i) => s.zonesOpen[i] && sim.fitOf(SPECIES.find((x) => x.id === id)!, sim.zoneClimate(s, z)) >= 1))).toBe(true);
       }
     }
+  });
+  it('chaque retour apporte autre chose, et une nuit entière un sachet de plus', () => {
+    const s = sim.newState(0), rng = seq(5);
+    expect(visit(s, 7200, rng)).toBeNull();
+    for (const id of ['sauge', 'lavande', 'basilic', 'zinnia']) { sim.discOf(s, id).bloomed = true; (s.know ??= {})[id] = 3; }
+    s.slots[9].plant = { sp: 'sauge', prog: 1, water: 1, pests: 0, q: 80, vr: 0 };
+    expect(visit(s, 600, rng)).toBeNull();
+    const got = [0, 1, 2, 3].map(() => visit(s, 7200, rng)!);
+    expect(got.map((v) => v.kind)).toEqual(['vent', 'riddle', 'abeille', 'riddle']);
+    expect(got[1].ids).toContain(got[1].id);
+    expect(s.seeds.sauge).toBe(2);
+    const n = s.packets;
+    expect(night(s, 3600) || s.packets !== n).toBe(false);
+    expect(night(s, 9 * 3600) && s.packets === n + 1).toBe(true);
+  });
+  it('une plante dit ce qui lui a manqué, et rien quand elle a tout eu', () => {
+    const s = sim.newState(0);
+    s.slots[9].plant = { sp: 'zinnia', prog: 1, water: 1, pests: 0, q: 95, vr: 0 };
+    expect(sim.whyNot(s, 9)).toBe('');
+    Object.assign(s.slots[9].plant, { q: 60, dry: 0.9 });
+    expect(sim.whyNot(s, 9)).toMatch(/eau/);
   });
 });

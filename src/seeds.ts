@@ -3,7 +3,7 @@
  * Les sources sont dans docs/botanique.md. Une nouvelle espèce doit avoir sa ligne : un test le vérifie.
  */
 export type Wake = 'froid' | 'fumee' | 'lumiere' | 'terre' | 'eau' | 'lime' | 'eponge' | 'mycelium' | 'mousse' | 'couteau';
-export type SeedShape = 'poudre' | 'grain' | 'ovale' | 'raye' | 'croissant' | 'aiguille' | 'aile' | 'helice' | 'aigrette' | 'noyau' | 'arille' | 'spore' | 'bulbe' | 'rejet' | 'racine' | 'bouture';
+export type SeedShape = 'poudre' | 'grain' | 'ovale' | 'raye' | 'croissant' | 'aiguille' | 'aile' | 'helice' | 'aigrette' | 'noyau' | 'arille' | 'houppe' | 'spore' | 'bulbe' | 'rejet' | 'racine' | 'bouture';
 export interface Seed { wake: Wake; shape: SeedShape; color: number; text: string }
 
 export const WAKES: Record<Wake, { name: string; pic: string; how: string; clues: string[]; no: string }> = {
@@ -31,7 +31,7 @@ export const SEEDS: Record<string, Seed> = {
   capillaire: g('mousse', 'spore', 0x7a4a24, 'La spore donne d\'abord une minuscule lame verte. La vraie fougère naît ensuite dessus.'),
   pensee: g('terre', 'ovale', 0xc89a54, 'Sa capsule s\'ouvre en trois, se resserre en séchant et projette les graines. Il leur faut ensuite le noir.'),
   pelargonium: g('lime', 'ovale', 0x8a5a34, 'Sa coque ne laisse pas passer l\'eau. Les semenciers la rayent avant de la vendre.'),
-  strelitzia: g('eponge', 'arille', 0xf08a24, 'Une houppe orange coiffe chaque graine noire. On l\'enlève avant de semer, puis il faut attendre trois à cinq ans la première fleur.'),
+  strelitzia: g('lime', 'houppe', 0xf08a24, 'Une houppe orange coiffe chaque graine noire, dont la coque est dure comme du bois. Limée puis semée, elle met trois à cinq ans à fleurir.'),
   phalaenopsis: g('mycelium', 'poudre', 0xf0dca0, 'Une seule capsule d\'orchidée peut contenir plus d\'un million de graines.'),
   paphiopedilum: g('mycelium', 'poudre', 0xd8b878, 'Au laboratoire, on remplace le champignon par un gel sucré, dans un flacon fermé.'),
   fantome: g('mycelium', 'poudre', 0xf4ecd0, 'Pour la sauver, des botanistes la font germer en laboratoire avant de l\'installer sur les arbres de Floride.'),

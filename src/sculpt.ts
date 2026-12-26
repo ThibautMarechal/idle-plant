@@ -48,7 +48,7 @@ export function mix(a: number, b: number, k: number): number {
   return new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
 }
 /** Dégradé de la base vers la pointe, avec une nervure plus claire si `rib` est donné. */
-export function grad(base: number, tip: number, rib?: number): Paint {
+export function grad(base: number, tip: number, rib?: number): (t: number, side: number) => THREE.Color {
   const a = inkColor(base), b = inkColor(tip), r = rib === undefined ? null : inkColor(rib), out = new THREE.Color();
   return (t, side) => { out.copy(a).lerp(b, t); if (r && side < 0.1) out.lerp(r, 0.75); return out; };
 }

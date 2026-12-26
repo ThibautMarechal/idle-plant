@@ -100,7 +100,11 @@ export class Care {
   private plantPlate(p: sim.Plant): string {
     const s = this.ui.s, sp = SPECIES_BY_ID[p.sp], vr = sim.stageOf(p.prog) >= 2 ? p.vr : 0;
     const name = `<h2>${esc(vname(sp, vr))}</h2>`;
-    if (p.prog >= 1) return `${name}<p class="st">${stars(sim.starsOf(s.disc[sp.id]))}</p><p>${sim.qualityWord(p.q)}</p>`;
+    if (p.prog >= 1) {
+      // Les étoiles parlent de cette plante-ci, et la phrase dit ce qui lui a manqué.
+      const why = sim.whyNot(s, this.slot);
+      return `${name}<p class="st">${stars(p.q >= 88 ? 3 : p.q >= 70 ? 2 : 1)}</p><p>${sim.qualityWord(p.q)}${why ? `. ${why}` : ''}</p>`;
+    }
     const left = ((1 - p.prog) * sp.grow) / sim.growSpeed(s, this.slot);
     return `${name}<div class="cr-grow"><i style="width:${Math.round(p.prog * 100)}%"></i><span>${STAGES[sim.stageOf(p.prog)]} · ${left < 3600 ? clock(left) : `${Math.round(left / 360) / 10} h`.replace('.', ',')}</span></div>`;
   }
@@ -134,7 +138,7 @@ export class Care {
     const place = (sp: Species) => { const z = PLACE.findIndex((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1); return z < 0 ? why(sp) : PLACE[z]; };
     return list.map((id) => {
       const sp = SPECIES_BY_ID[id], big = sim.sizeOf(sp) > size, fit = sim.fitOf(sp, c), fresh = !s.disc[id]?.bloomed;
-      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit < 1 ? place(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
+      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit >= 0.8 && fit < 1 && !PLACE.some((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1) ? 'Elle s\'y fera' : fit < 1 ? place(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
       return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}</small><u>×${s.seeds[id]}</u></button>`;
     }).join('') + (more > 0 ? `<button class="seedcard more"><b>Tout voir</b><small>${more} autre${more > 1 ? 's' : ''}</small></button>` : '');
   }

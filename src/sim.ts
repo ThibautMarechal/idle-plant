@@ -9,7 +9,7 @@ import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './da
 
 /** `vr` : variante, 0 normale, 1 panachée, 2 dorée. */
 /** `cut` : 1 = la plante demande une taille, 2 = taillée (elle pousse plus vite). */
-export interface Plant { sp: string; prog: number; water: number; pests: number; q: number; vr: number; cut?: number; soggy?: number }
+export interface Plant { sp: string; prog: number; water: number; pests: number; q: number; vr: number; cut?: number; soggy?: number; /** part de sa croissance passée au sec, et mangée */ dry?: number; eaten?: number }
 /** Un pot façonné : taille 1..3, émail (index de GLAZES) et motif (index de PATTERNS). */
 /**
  * `prof` : forme modelée au tour (rayons de bas en haut). `paint` : dessin au pinceau, une lettre par case
@@ -90,6 +90,8 @@ export interface State {
   quests: Record<string, boolean>;
   /** Astuces déjà montrées une fois. */
   hints?: Record<string, boolean>;
+  /** Retours après au moins une heure d'absence : ce qui s'est passé change à chaque fois. */
+  returns?: number;
   /** Expéditions : repos restant (s), taille du panier, milieux ouverts, sorties faites. */
   trek?: { rest: number; basket: number; open: boolean[]; done: number; boots?: boolean; lantern?: boolean; day?: number; land?: number; gear?: Partial<Record<GearId, number>> };
   /** Horloge du jeu, en secondes : elle fait tourner le jour et la nuit. */
@@ -134,7 +136,8 @@ export const CLAY_CAP = 12;
 export const SHELF_CAP = 6;
 export const PAINT_PRICE = 15;
 export const HARMONY_SPEED = 1.12;
-export const ORDER_TIME = 600;
+/** Assez long pour semer la bonne graine, partir et revenir la livrer. */
+export const ORDER_TIME = 10 * 3600;
 /** Chaque plante semée tire sa propre variante : la rareté est celle du spécimen, pas seulement de l'espèce. */
 export const VARIANTS = ['', 'panachée', 'dorée', 'pourpre', 'albinos', 'géante', 'cristal'];
 export const VARIANT_NAMES = ['Type', 'Panachée', 'Dorée', 'Pourpre', 'Albinos', 'Géante', 'Cristal'];
@@ -156,7 +159,7 @@ export function rollVariant(r: number): number {
 }
 export const SHOWCASE_SIZE = 4;
 export const TIP_RATE = 0.0004;
-export const TIP_CAP_SECONDS = 1800;
+export const TIP_CAP_SECONDS = 10 * 3600;
 export const MARKET_TICK = 20; // secondes
 export const NEWS_EVERY = 210;
 export const WATER_DURATION = 160;
@@ -166,7 +169,7 @@ export const PACKET_SIZE = 3;
 export const MAX_PACKETS = 3;
 export const PACKET_EVERY = 300;
 export const ZONE_PRICES = [150, 400, 0, 0, 600];
-export const MAX_OFFLINE = 12 * 3600;
+export const MAX_OFFLINE = 24 * 3600;
 
 export const PRICES = {
   packet: 60,
@@ -304,6 +307,16 @@ export function qualityWord(q: number): string {
   return 'Chétif';
 }
 
+/** Ce qui a manqué à une plante pour être plus belle : une seule raison, la plus lourde. Vide si rien n'a manqué. */
+export function whyNot(s: State, i: number): string {
+  const p = s.slots[i].plant;
+  if (!p || p.q >= 88) return '';
+  const sp = SPECIES_BY_ID[p.sp], c = zoneClimate(s, zoneOfSlot(i)), fit = fitOf(sp, c), soil = soilFit(sp, soilOf(s.slots[i]));
+  const place = c.light > sp.light ? 'un peu d\'ombre' : c.light < sp.light ? 'de la lumière' : c.temp > sp.temp ? 'de la fraîcheur' : c.temp < sp.temp ? 'de la chaleur' : c.hum > sp.hum ? 'un air plus sec' : 'un air plus humide';
+  const list: [number, string][] = [[(p.dry ?? 0) * 0.4, 'de l\'eau'], [(p.eaten ?? 0) * 0.5, 'une chasse à la chenille'], [(p.soggy ?? 0) * 0.08, 'moins d\'eau'], [1 - fit, place], [1 - soil, 'sa terre préférée']];
+  const [w, why] = list.reduce((a, z) => (z[0] > a[0] ? z : a));
+  return w > 0.02 ? `Il lui a manqué ${why}.` : '';
+}
 export function qualityMult(q: number): number {
   return 0.5 + q / 100;
 }
@@ -440,6 +453,8 @@ function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
       // La toute première plante se dépêche : on doit voir une fleur avant de comprendre l'attente.
       const first = firstBoost(s), speed = growSpeed(s, i);
       p.prog = Math.min(1, p.prog + (dt / sp.grow) * speed);
+      if (!wet) p.dry = (p.dry ?? 0) + (dt / sp.grow) * speed;
+      if (p.pests > 0) p.eaten = (p.eaten ?? 0) + (dt / sp.grow) * speed;
       // À mi-croissance, la plante fait des pousses folles : une taille la relance.
       if (LIVE.prune && !p.cut && p.prog >= 0.45 && p.prog < 1) p.cut = 1;
       const target = 100 * fit * (wet ? 1 : 0.6) * (p.pests > 0 ? 0.5 : 1);
@@ -1130,11 +1145,17 @@ export function openFreePacket(s: State, rng: Rng = Math.random) {
   if (s.stats.opened > 1 && s.stats.opened <= 8 && onlySmallPots(s)) {
     ids.forEach((_, k) => { for (let n = 0; n < 40 && sizeOf(SPECIES_BY_ID[ids[k]]) > 1; n++) ids[k] = rollSeeds(s, rng)[0]; });
   }
-  // Au début, chaque sachet contient au moins une plante nouvelle, rapide et à son aise sur une table déjà ouverte.
-  if (s.stats.opened > 1 && s.stats.opened <= 8) {
-    const small = onlySmallPots(s);
-    const easy = SPECIES.filter((sp) => !sp.home && sp.rarity === 'commun' && sp.grow <= 290 && !s.disc[sp.id]?.bloomed && !(s.seeds[sp.id] > 0) && (!small || sizeOf(sp) === 1) && ZONES.some((z, k) => s.zonesOpen[k] && fitOf(sp, zoneClimate(s, z)) >= 1));
-    if (easy.length && !ids.some((id) => easy.some((e) => e.id === id))) ids[ids.length - 1] = easy[Math.floor(rng() * easy.length)].id;
+  // Les sachets gratuits tiennent compte de la serre : presque toutes leurs graines se plaisent sur une table ouverte.
+  const suits = (sp: Species) => ZONES.some((z, k) => s.zonesOpen[k] && fitOf(sp, zoneClimate(s, z)) >= 1), small = onlySmallPots(s);
+  if (s.stats.opened > 1 && s.stats.opened <= 60) ids.forEach((_, k) => {
+    for (let n = 0; n < 14 && !suits(SPECIES_BY_ID[ids[k]]); n++) { const id = rollSeeds(s, rng)[0]; if (!small || sizeOf(SPECIES_BY_ID[id]) === 1) ids[k] = id; }
+  });
+  // Au début, chaque sachet contient au moins une plante nouvelle et rapide, pour la table ouverte la moins garnie.
+  if (s.stats.opened > 1 && s.stats.opened <= 12) {
+    const easy = SPECIES.filter((sp) => !sp.home && sp.rarity === 'commun' && sp.grow <= 290 && !s.disc[sp.id]?.bloomed && !(s.seeds[sp.id] > 0) && (!small || sizeOf(sp) === 1) && suits(sp));
+    const busy = (k: number) => s.slots.filter((sl, i) => sl.plant && i < BASE_SLOTS && Math.floor(i / SLOTS_PER_ZONE) === k).length;
+    const bare = ZONES.map((_, k) => k).filter((k) => s.zonesOpen[k]).sort((x, y) => busy(x) - busy(y)).map((k) => easy.filter((sp) => fitOf(sp, zoneClimate(s, ZONES[k])) >= 1)).find((l) => l.length);
+    if (bare && !ids.some((id) => easy.some((e) => e.id === id))) ids[ids.length - 1] = bare[Math.floor(rng() * bare.length)].id;
   }
   return grant(s, ids);
 }
@@ -1516,9 +1537,16 @@ export const QUESTS: Quest[] = [
 ];
 
 export function currentQuest(s: State): Quest | null {
-  return QUESTS.find((q) => !s.quests[q.id]) ?? null;
+  // On ne demande pas de livrer un client avant qu'il y en ait un.
+  return QUESTS.find((q) => !s.quests[q.id] && (q.id !== 'order' || !!s.order || q.done(s))) ?? null;
 }
 
+/** Ce que paieront les objectifs déjà atteints, réglés d'un coup. */
+export function questDue(s: State): number {
+  let sum = 0;
+  for (const q of QUESTS) { if (s.quests[q.id]) continue; if (!q.done(s)) break; sum += q.reward; }
+  return sum;
+}
 export function claimQuest(s: State): number {
   // Des objectifs déjà dépassés se règlent ensemble : on ne félicite pas trois fois de suite pour hier.
   let sum = 0;

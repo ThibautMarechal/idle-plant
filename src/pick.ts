@@ -1,21 +1,23 @@
-import type { Family } from './data';
+import { SPECIES_BY_ID } from './data';
 import { Backdrop, fit, gauge, INK, meadow, word } from './backdrop';
 import { drawIcon, objectPic } from './icons';
+import { plate } from './plate';
+import { SEEDS } from './seeds';
 
 /** Les trois gestes de cueillette. */
 export type PickKind = 'seeds' | 'pull' | 'slice';
 
-/** Chaque famille se cueille à sa façon : on secoue les fleurs, on arrache ce qui a de grosses racines, on tranche les tiges. */
-export const PICK_OF: Record<Family, PickKind> = {
-  fleurs: 'seeds', aromatiques: 'seeds', orchidees: 'seeds',
-  carnivores: 'seeds', succulentes: 'pull', tropicales: 'pull', fougeres: 'pull',
-  arbustes: 'slice',
-};
-export const PICK_TEXT: Record<PickKind, { title: string; hint: string }> = {
-  seeds: { title: 'Secoue et rattrape', hint: 'Glisse le panier sous les graines qui tombent. Laisse passer les chenilles !' },
-  pull: { title: 'Déterre et tire', hint: 'Secoue la plante de gauche à droite pour la déterrer, puis tire-la d\'un coup vers le haut. Le temps est compté !' },
-  slice: { title: 'Tranche au bon endroit', hint: 'Tranche chaque tige d\'un coup de doigt, pile sur le trait rouge qui monte et descend.' },
-};
+/** On récolte chaque plante comme au jardin : ses graines si elle se sème, un éclat de souche si elle se divise, un rameau si elle se bouture. */
+export function pickOf(id: string): PickKind {
+  const shape = SEEDS[id].shape;
+  return ['bulbe', 'racine', 'rejet'].includes(shape) ? 'pull' : shape === 'bouture' || SPECIES_BY_ID[id].family === 'arbustes' ? 'slice' : 'seeds';
+}
+export function pickText(id: string): { title: string; hint: string } {
+  const kind = pickOf(id), shape = SEEDS[id].shape;
+  if (kind === 'pull') return { title: shape === 'bulbe' ? 'Déterre un bulbe' : shape === 'rejet' ? 'Détache un rejet' : 'Prends un éclat de souche', hint: 'Secoue de gauche à droite pour dégager la motte, puis tire vers le haut. Le reste de la touffe repoussera.' };
+  if (kind === 'slice') return { title: 'Prélève trois rameaux', hint: 'Coupe chaque rameau d\'un coup de doigt, pile sur le repère rouge. Il fera ses propres racines.' };
+  return shape === 'spore' ? { title: 'Récolte ses spores', hint: 'Les spores mûres tombent de la fronde. Glisse le panier dessous, sans les chenilles.' } : { title: 'Récolte ses graines', hint: 'Les graines mûres tombent. Glisse le panier dessous, sans les chenilles.' };
+}
 
 const TAU = Math.PI * 2;
 
@@ -38,6 +40,12 @@ export class Pick {
   private back: Backdrop | null = null;
   private basket = objectPic('basket');
   private emoji = '🌱';
+  /** Ce qu'on récolte vraiment sur cette plante : la couleur de ses graines, sa feuille, son bois. */
+  private leaf: HTMLCanvasElement | null = null;
+  private shot: HTMLCanvasElement | null = null;
+  private grain = '#c98a3c';
+  private dust = false;
+  private wood = false;
   private level = 0;
   private done: (score: number) => void = () => {};
   private raf = 0;
@@ -95,8 +103,14 @@ export class Pick {
 
   /** `level` : 0 commun, 1 rare, 2 exotique, 3 légendaire. */
   /** `ease` : gants du cueilleur (0, 1, 2), qui adoucissent le jeu. */
-  start(kind: PickKind, emoji: string, level: number, done: (score: number) => void, ease = 0): void {
+  start(id: string, emoji: string, level: number, done: (score: number) => void, ease = 0, shot: HTMLCanvasElement | null = null): void {
+    this.shot = shot;
+    const kind = pickOf(id);
     level = Math.max(0, level - ease * 0.6);
+    this.leaf = plate(id, 'feuille');
+    this.grain = '#' + SEEDS[id].color.toString(16).padStart(6, '0');
+    this.dust = ['spore', 'poudre'].includes(SEEDS[id].shape);
+    this.wood = SPECIES_BY_ID[id].family === 'arbustes';
     const f = fit(this.canvas, this.ctx);
     this.w = f.w; this.h = f.h; this.top = f.top; this.k = f.h / 420;
     this.back = new Backdrop(f, meadow(kind === 'pull' ? f.h * 0.66 : f.h * 0.86, kind === 'pull'));
@@ -149,7 +163,7 @@ export class Pick {
 
   /** Hauteur du repère d'une tige, entre le bas et le haut de la tige. */
   private markY(s: Stem): number {
-    const top = this.h * 0.3, bot = this.h * 0.8;
+    const top = this.h * 0.5, bot = this.h * 0.8;
     return top + (bot - top) * (0.5 + 0.5 * Math.sin(this.t * s.speed + s.phase));
   }
   /** Le doigt vient de passer de (x0,y0) à (x1,y1) : quelles tiges a-t-il tranchées, et à quelle hauteur ? */
@@ -157,7 +171,7 @@ export class Pick {
     for (const s of this.stems) {
       if (s.cut >= 0 || (x0 - s.x) * (x1 - s.x) > 0 || x0 === x1) continue;
       const y = y0 + ((s.x - x0) / (x1 - x0)) * (y1 - y0);
-      if (y < this.h * 0.24 || y > this.h * 0.86) continue;
+      if (y < this.h * 0.4 || y > this.h * 0.86) continue;
       const off = Math.abs(y - this.markY(s));
       s.cut = y;
       s.score = off < 13 * this.k ? 2 : off < 34 * this.k ? 1 : 0;
@@ -178,9 +192,9 @@ export class Pick {
         const q = this.queue.shift()!;
         this.shake = 1;
         // Chaque graine tombe loin de la précédente : un panier immobile n'attrape presque rien.
-        const x = this.w / 2 + (rnd() - 0.5) * 60, a = (330 + this.level * 60) * this.k, fall = (40 + Math.sqrt(1600 + 2 * a * (this.h * 0.7 - 70))) / a, room = this.w - 110;
+        const x = this.w / 2 + (rnd() - 0.5) * 60, a = (330 + this.level * 60) * this.k, fall = (40 + Math.sqrt(1600 + 2 * a * (this.h * 0.58 - 76))) / a, room = this.w - 110;
         this.aim = (this.aim + 0.38 + rnd() * 0.24) % 1;
-        this.drops.push({ x, y: this.h * 0.3, vx: (55 + this.aim * room - x) / fall, vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
+        this.drops.push({ x, y: this.h * 0.42, vx: (55 + this.aim * room - x) / fall, vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
       }
       const by = this.h - 62;
       for (const d of this.drops) {
@@ -269,7 +283,7 @@ export class Pick {
     c.save();
     c.translate(x, y);
     c.rotate(rot);
-    drawIcon(c, this.emoji, 0, -size * 0.5, size * 1.15, true);
+    if (this.shot) c.drawImage(this.shot, -size * 0.6, -size * 1.12, size * 1.2, size * 1.2); else drawIcon(c, this.emoji, 0, -size * 0.5, size * 1.15, true);
     c.restore();
   }
 
@@ -279,19 +293,17 @@ export class Pick {
     const ground = this.kind === 'pull' ? h * 0.66 : h * 0.86;
 
     if (this.kind === 'seeds') {
-      // La tige, plantée derrière le panier.
-      const sx = w / 2 + Math.sin(this.t * 30) * this.shake * 7;
-      c.lineCap = 'round';
-      for (const [lw, col] of [[17, INK], [11, '#4f9a5c']] as const) { c.beginPath(); c.moveTo(w / 2, ground + 14); c.quadraticCurveTo(w / 2 - 16, h * 0.62, sx, h * 0.44); c.lineWidth = lw; c.strokeStyle = col; c.stroke(); }
-      this.plant(w / 2 + Math.sin(this.t * 30) * this.shake * 7, h * 0.48, 210, Math.sin(this.t * 26) * this.shake * 0.12);
+      // La plante entière, les pieds dans l'herbe : on la secoue, ses graines tombent.
+      this.plant(w / 2 + Math.sin(this.t * 30) * this.shake * 7, h * 0.9, 330, Math.sin(this.t * 26) * this.shake * 0.12);
       for (const d of this.drops) {
         if (d.done) continue;
         if (d.bug) drawIcon(c, '🐛', d.x, d.y, 40);
-        else { this.blob(d.x, d.y, 9, 13, '#c98a3c', d.rot); this.blob(d.x - 2, d.y - 3, 2.5, 4, '#f6d99a', d.rot); }
+        else if (this.dust) { for (let k = 0; k < 9; k++) { c.beginPath(); c.arc(d.x + Math.sin(k * 2.4 + d.rot) * k * 1.7, d.y + Math.cos(k * 2.4 + d.rot) * k * 1.7, 4, 0, TAU); c.fillStyle = INK; c.fill(); c.beginPath(); c.arc(d.x + Math.sin(k * 2.4 + d.rot) * k * 1.7, d.y + Math.cos(k * 2.4 + d.rot) * k * 1.7, 2.6, 0, TAU); c.fillStyle = this.grain; c.fill(); } }
+        else { this.blob(d.x, d.y, 9, 13, this.grain, d.rot); c.beginPath(); c.ellipse(d.x - 2, d.y - 3, 2, 4, d.rot, 0, TAU); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(); }
       }
       const by = h - 62;
       c.drawImage(this.basket, this.bx - 62, by - 74, 124, 124);
-      this.text(`${this.caught} / ${this.total}`, w / 2, 18, 30);
+      this.text(this.caught >= this.total - 1 ? 'Une graine en plus !' : `${this.caught} sur ${this.total - 1}`, w / 2, 18, 30);
       if (this.bugs) { drawIcon(c, '🐛', w / 2 + 66, 18, 30); this.text(`-${this.bugs}`, w / 2 + 96, 19, 20, '#ff8d79'); }
     } else if (this.kind === 'pull') {
       const cx = w / 2;
@@ -339,20 +351,24 @@ export class Pick {
       gauge(c, 40, 4, w - 80, 22, part, part > 0.35 ? '#6cc644' : '#ff6b52', 0.35);
       this.text(this.stage ? 'Déterrée !' : `${Math.round(this.loose * 100)} %`, cx, 50, 26);
     } else {
-      const top = h * 0.24, bot = ground;
+      const top = h * 0.4, bot = ground;
       for (const s of this.stems) {
         const cut = s.cut >= 0, cy = cut ? s.cut : top;
         c.lineCap = 'round';
         // Le pied reste en terre.
         c.beginPath(); c.moveTo(s.x, bot); c.lineTo(s.x, cy);
         c.strokeStyle = INK; c.lineWidth = 19; c.stroke();
-        c.strokeStyle = '#4f9a5c'; c.lineWidth = 12; c.stroke();
+        c.strokeStyle = this.wood ? '#9a7350' : '#6f9a4c'; c.lineWidth = 12; c.stroke();
+        // Des paires de feuilles le long du bois : on voit un rameau, pas un piquet.
+        const node = (y: number, z: number) => { if (this.leaf) for (const r of [-1.1, 1.1]) { c.save(); c.translate(s.x, y); c.rotate(r); c.drawImage(this.leaf, -z / 2, -z, z, z); c.restore(); } };
+        for (const y of [0.62, 0.76]) if (!cut || h * y > cy) node(h * y, 58);
         // Le haut, qui tombe une fois tranché.
         c.save();
         c.translate(s.x, cut ? s.cut + s.fall * s.fall * 500 : top);
         c.rotate(cut ? s.fall * 2.4 * (s.x < w / 2 ? -1 : 1) : Math.sin(this.t * 1.7 + s.phase) * 0.05);
-        if (cut) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, top - s.cut); c.strokeStyle = INK; c.lineWidth = 19; c.stroke(); c.strokeStyle = '#4f9a5c'; c.lineWidth = 12; c.stroke(); }
-        drawIcon(c, this.emoji, 0, (cut ? top - s.cut : 0) - 34, 124, true);
+        if (cut) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, top - s.cut); c.strokeStyle = INK; c.lineWidth = 19; c.stroke(); c.strokeStyle = this.wood ? '#9a7350' : '#6f9a4c'; c.lineWidth = 12; c.stroke(); }
+        // Un rameau : ses propres feuilles, une au bout et deux de côté.
+        if (this.leaf) for (const [r, z, y] of [[-0.95, 74, 30], [0.95, 74, 22], [0, 104, 6]]) { c.save(); c.translate(0, (cut ? top - s.cut : 0) + y); c.rotate(r); c.drawImage(this.leaf, -z / 2, -z, z, z); c.restore(); }
         c.restore();
         if (!cut) {
           // Le trait où couper, et le repère qui monte et descend.
@@ -375,7 +391,7 @@ export class Pick {
 
     if (this.result >= 0) {
       const pop = 1 + Math.max(0, this.hold - 0.7) * 1.6;
-      this.text(['Abîmée…', 'Cueillie !', 'Parfait !'][this.result], w / 2, h * 0.4, 50 * pop, ['#ff8d79', '#b6f08a', '#ffd95c'][this.result]);
+      this.text(['Cueillie !', 'Cueillie !', 'Parfait !'][this.result], w / 2, h * 0.4, 50 * pop, ['#b6f08a', '#b6f08a', '#ffd95c'][this.result]);
       if (this.result === 2) this.text('Une graine en plus', w / 2, h * 0.4 + 44, 24);
     }
   }
