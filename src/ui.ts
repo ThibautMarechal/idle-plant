@@ -411,6 +411,14 @@ export class UI {
       else if (this.tool === 'glove') { if (sim.squash(s, i)) fx = slot.plant.pests > 0 ? '🐛' : '✨ Propre !'; }
       else if (this.tool === 'shears') { if (sim.prune(s, i)) fx = '✂️ Taillée !'; }
       else if (slot.plant.prog >= 1) {
+        // Une fleur jamais regardée ne part pas au panier : c'est elle, la découverte.
+        if (!know.known(s, slot.plant.sp, 'fleur') && !this.skipped.has(i)) {
+          this.skipped.add(i); this.toolAt[i] = now + 900; this.toolUsed = true;
+          this.scene.pop(i); this.float(i, 'Regarde-moi d\'abord !');
+          this.toast(`${SPECIES_BY_ID[slot.plant.sp].name} : tu n'as pas encore vu sa fleur. Touche-la, puis passe la loupe.`);
+          return;
+        }
+        this.skipped.delete(i);
         if (sim.harvestStore(s, i)) fx = '📦';
         else if (now - this.toolAt[99] > 2000 || !this.toolAt[99]) { this.toolAt[99] = now; this.toast('La réserve est pleine : vends au Marché ou agrandis-la.'); }
       }
@@ -428,6 +436,8 @@ export class UI {
     });
   }
 
+  /** Fleurs que le panier a laissées une première fois. */
+  private skipped = new Set<number>();
   private dropTool(): void {
     if (!this.tool) return;
     const s = this.s;
@@ -573,13 +583,18 @@ export class UI {
 
   /** Un coin de la serre se découvre : on le dit une fois, en une phrase, et la vue s'y tourne. */
   private foundAt = 0;
+  /** Le prochain lieu à annoncer. L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose. */
+  private nextPlace() {
+    const s = this.s;
+    return DISCOVER.find((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id) && (d.id !== 'market' || s.stock.length > journey.aside(s).length));
+  }
   private discover(): void {
     if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 150000) return;
     const s = this.s, h = (s.hints ??= {});
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
       // L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose.
-      if (d.id === 'market' && s.stock.length <= journey.promised(s).keep.length) continue;
+      if (d.id === 'market' && s.stock.length <= (this.sellAll ? [] : journey.aside(s)).length) continue;
       h['f_' + d.id] = true;
       if (!d.text) continue;
       this.tipAt = this.foundAt = Date.now();
@@ -814,7 +829,7 @@ export class UI {
       case 'stall-go': {
         if (!s.stock.length) { this.toast('Ta réserve est vide : range d\'abord des plantes en fleur.'); break; }
         // Ce que la clairière attend reste à l'abri, sinon l'histoire se vend sans qu'on s'en rende compte.
-        const keep = journey.promised(s).keep, free = s.stock.filter((_, k) => !keep.includes(k));
+        const keep = (this.sellAll ? [] : journey.aside(s)), free = s.stock.filter((_, k) => !keep.includes(k));
         if (!free.length) { this.toast('Ces plantes sont gardées pour la clairière. Fais-en fleurir d\'autres pour l\'étal.'); break; }
         this.close();
         if (keep.length) this.toast(`${keep.length > 1 ? `${keep.length} plantes restent` : 'Une plante reste'} à l'abri pour la clairière.`);
@@ -824,6 +839,11 @@ export class UI {
         this.stallHud();
         break;
       }
+      case 'sellall': this.sellAll = true; this.open('market'); break;
+      case 'seedorder':
+        if (sim.orderSeed(s, arg)) { play('rare'); this.buzz(30); this.bumpCoins(); this.showPacket([{ id: arg, isNew: true }]); }
+        else this.toast('Pas assez de pièces.');
+        break;
       case 'stall-close':
         this.stall.shut();
         break;
@@ -1187,16 +1207,17 @@ export class UI {
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
     const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
     // Rien d'ouvert ? On arrive tout de même devant ses plantes, jamais devant un coin fermé.
-    const busy = [0, 1, 2, 3].map((z) => (s.zonesOpen[z] ? s.slots.filter((sl, i) => sl.plant && sim.zoneIndexOfSlot(i) === z).length : -1));
+    const free = s.slots.filter((sl, i) => sl.pot && !sl.plant && sim.slotOpen(s, i)).length, seeds = Object.values(s.seeds).some((n) => n > 0);
+    const busy = [0, 1, 2, 3].map((z) => (s.zonesOpen[z] ? s.slots.reduce((a, sl, i) => a + (sim.zoneIndexOfSlot(i) !== z ? 0 : sl.plant ? 1 : sl.pot && sim.slotOpen(s, i) && (seeds || s.packets) ? 1.5 : 0), 0) : -1));
     this.scene.setView(best >= 0 && best < 4 ? best : busy.indexOf(Math.max(...busy)));
     // Un nouveau lieu attend d'être montré : on y vient dès la page refermée, plutôt que plus tard.
-    const place = DISCOVER.some((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id));
+    const place = this.nextPlace();
     this.foundAt = Date.now() - (place ? 146000 : 0);
     if (!open.length && !event && !more && !blank && !gift && !back) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
     const h = Math.floor(away / 3600), days = Math.round(away / 86400), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
     const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, [event, gift ?? back, blank].filter(Boolean).length >= 2 ? 2 : 4), m = $('modal');
-    const next = place ? 'Quelque chose de nouveau t\'attend dans la serre.' : when;
-    const note = [more ? 'Une nuit entière : un sachet de plus.' : '', dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif.` : '', next].filter(Boolean).join(' ');
+    const next = place ? `Du nouveau : ${place.title.replace(/^L[ea] |^L'|^Les /, (a) => a.toLowerCase())}.` : when;
+    const note = [more ? 'Une nuit entière : un sachet de plus.' : '', dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif.` : '', free && (seeds || s.packets) ? `${free} pot${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}${s.packets ? `, ${s.packets} sachet${s.packets > 1 ? 's' : ''} à ouvrir` : ''}.` : '', next].filter(Boolean).join(' ');
     m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `Te revoilà, ${days} jours plus tard. ${s.slots.some((sl) => sl.plant) ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : ''}` : `Te revoilà, ${time} plus tard.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}${gift || back ? `<div class="event gift"><span>${gift ? '🎁' : '🧺'}</span><p>${[gift ? esc(giftText(gift)) : '', back ? esc(backText(back)) : ''].filter(Boolean).join('<br>')}</p></div>` : ''}${note ? `<p class="paper" id="wl-note">${note}</p>` : ''}${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
     fillPics(m);
     for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200, Math.PI); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
@@ -1206,6 +1227,8 @@ export class UI {
   }
 
   /** Les étiquettes effacées, l'une après l'autre. */
+  /** On a choisi de vendre aussi ce que la clairière attendait, jusqu'à la prochaine ouverture du jeu. */
+  sellAll = false;
   private nextLabel(): void {
     const id = this.s.blank?.[0];
     $('modal').className = '';
@@ -1512,7 +1535,7 @@ export class UI {
     const best = done && this.pack.some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
     m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
-      ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
+      ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button><button class="linkb" data-act="closemodal">Plus tard</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
       : `<p class="sub">${n > 1 ? 'Touche-les une à une.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
@@ -1662,7 +1685,7 @@ export class UI {
         alert = s.upgrades.water && left < 1;
         txt = !s.upgrades.water ? '💧 Arrosage' : left < 1 ? '💧 Cuve vide !' : `💧 ${Math.floor(left)} / ${cap}`;
       }
-      else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length > journey.promised(s).keep.length ? `💐 Étal · ${s.stock.length - journey.promised(s).keep.length}` : h.label; }
+      else if (h.act === 'market') { alert = marketHot; txt = marketHot ? '📈 Ça grimpe !' : s.stock.length > (this.sellAll ? [] : journey.aside(s)).length ? `💐 Étal · ${s.stock.length - (this.sellAll ? [] : journey.aside(s)).length}` : h.label; }
       const need = HOT_FEATURE[h.act] ?? (h.act.startsWith('gext') ? 'jardin' : null);
       // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
       const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek') || h.act !== 'door' && !!HOT_FEATURE[h.act] && !!need && !journey.unlocked(s, need) && h.act !== 'water';

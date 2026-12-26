@@ -1137,7 +1137,7 @@ export function planetFinds(s: State, rng: Rng, land = landOf(s)): { id: string;
   for (let ring = 0; ring < trekReach(s, land); ring++) {
     const all = trekFinds(s, land * LAND_BIOMES + ring, rng);
     // Une plante du carnet dont on ignore encore d'où elle vient : on la croise chez elle, près du chemin.
-    const home = SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && !known(s, sp.id, 'milieu') && growsIn(sp, BIOMES[land * LAND_BIOMES + ring]));
+    const home = SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && !known(s, sp.id, 'milieu') && !s.blank?.includes(sp.id) && s.lastTick / 1000 - (s.memory?.[sp.id]?.t ?? -1e9) > 20 * 3600 && growsIn(sp, BIOMES[land * LAND_BIOMES + ring]));
     if (home.length) { const id = home[Math.floor(rng() * home.length)].id, at = all.findIndex((f) => f.tier === 0); if (at >= 0) all[at] = { id, hidden: false, tier: 0 }; }
     for (const tier of RING_TIERS[ring]) {
       const k = all.findIndex((f) => f.tier === tier);
@@ -1205,6 +1205,17 @@ export function buyPacket(s: State, rng: Rng = Math.random, family?: Family) {
   return grant(s, rollSeeds(s, rng, family));
 }
 
+/** Faire venir la graine de son choix : chère, mais sans hasard. Réservé aux plantes que l'on n'a pas encore fait fleurir. */
+export const seedPrice = (sp: Species): number => [600, 2500, 9000, 30000][rarityRank(sp.rarity)];
+export function orderSeed(s: State, id: string): boolean {
+  const sp = SPECIES_BY_ID[id];
+  if (!sp || sp.home || s.disc[id]?.bloomed || s.seeds[id] > 0 || s.coins < seedPrice(sp)) return false;
+  s.coins -= seedPrice(sp);
+  s.seeds[id] = 1;
+  discOf(s, id).seen = true;
+  return true;
+}
+
 /** Sachet prestige : trois graines, toutes rares ou mieux. Payé en pièces gagnées en jeu uniquement. */
 export function buyPrestige(s: State, rng: Rng = Math.random) {
   if (s.coins < PRICES.prestige) return null;
@@ -1245,13 +1256,15 @@ export function water(s: State, i: number, level = 1): boolean {
   return true;
 }
 /** Zone verte de l'arrosage à la main : verser jusque-là, pas au-delà. */
+/** Au-delà, la terre est encore humide : on n'arrose pas. */
+export const WET = 0.76;
 export const POUR_GOOD = 0.8, POUR_MAX = 1;
 export type Pour = 'rien' | 'court' | 'parfait' | 'trop';
 /** Verser à la main jusqu'au niveau `level`. Bien dosé sur une plante qui a soif, l'eau la rend plus belle et la fait avancer. */
 export function pour(s: State, i: number, level: number): Pour {
   const p = s.slots[i].plant;
   if (!p || level <= p.water + 0.02) return 'rien';
-  const thirsty = p.water < 0.6;
+  const thirsty = p.water < WET;
   if (level > POUR_MAX) {
     p.water = 1;
     p.q = Math.max(10, p.q - (SPECIES_BY_ID[p.sp].thirst === 1 ? 8 : 3));
@@ -1560,7 +1573,7 @@ export const QUESTS: Quest[] = [
   { id: 'look', text: 'Observe une plante à la loupe', reward: 20, done: (s) => totals(s).marks >= 1 },
   { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
   { id: 'bloom2', text: 'Fais fleurir une deuxième espèce', reward: 20, done: (s) => collection(s).bloomed >= 2 },
-  { id: 'trek1', text: 'Reconnais une plante dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 2 || Object.keys(s.know ?? {}).some((id) => known(s, id, 'milieu')) },
+  { id: 'trek1', text: 'Reconnais une plante dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 || Object.keys(s.know ?? {}).some((id) => known(s, id, 'milieu')) },
   { id: 'bloom3', text: 'Fais fleurir 3 espèces', reward: 50, done: (s) => collection(s).bloomed >= 3 },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
   { id: 'look8', text: 'Note 8 découvertes dans ton carnet', reward: 80, done: (s) => totals(s).marks >= 8 },

@@ -237,6 +237,8 @@ export class Planet {
 
   private total = TREK_TIME;
   private speed = 1;
+  /** Élan de la marche, 0..1. */
+  private run = 0.3;
   /** Nombre de régions ouvertes : au-delà, une mer de nuages barre le passage. */
   private reach = 1;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -873,10 +875,12 @@ export class Planet {
     this.out = true;
   }
   /** Le ballon ramène à la serre sans refaire le chemin. */
-  lift(): void { if (this.atStop && !this.picking && !this.ended) this.finish(); }
+  lift(): void { if ((this.atStop || (this.atCamp && this.out)) && !this.picking && !this.ended) this.finish(); }
   get campDist(): number {
     return Math.hypot(this.px, this.pz);
   }
+  /** On s'est éloigné au moins une fois : la serre propose de rentrer. */
+  get canEnter(): boolean { return this.atCamp && this.out; }
   get atCamp(): boolean {
     return this.campDist < CAMP;
   }
@@ -1075,7 +1079,10 @@ export class Planet {
         const slowed = this.slows.some((o) => Math.hypot(o.x - this.px, o.z - this.pz) < o.r);
         if (slowed && !this.slowed) this.onEvent('slow');
         this.slowed = slowed;
-        const v = Math.min(1, len) * SPEED * this.speed * (slowed ? this.slow : 1) * dt;
+        // Le pas s'allonge en une demi-seconde, et ralentit près d'une plante, d'une butte ou de la serre : on ne dépasse plus son but.
+        this.run = Math.min(1, this.run + dt * 1.6);
+        const close = this.near >= 0 || this.bed || (this.out && this.campDist < 5);
+        const v = this.run * (close ? 0.7 : 1) * Math.min(1, len) * SPEED * this.speed * (slowed ? this.slow : 1) * dt;
         this.fx = sx / len; this.fz = sz / len;
         this.px += this.fx * v; this.pz += this.fz * v;
         this.step += v;
@@ -1099,6 +1106,7 @@ export class Planet {
         if (ring !== this.biome) { this.biome = ring; this.onEvent('region', String(ring)); }
       }
     }
+    if (!moving) this.run = 0.3;
     this.hero.rotation.y = Math.atan2(-this.fx, -this.fz);
     this.hero.position.y = R + (moving ? Math.abs(Math.sin(this.step * 2.6)) * 0.07 : 0);
     this.gait += ((moving ? 1 : 0) - this.gait) * Math.min(1, dt * 9);

@@ -181,7 +181,7 @@ export class Learn {
       card.querySelector('.ln-ask')!.remove();
       card.querySelector('h2')!.textContent = sp.name;
       out.className = 'ln-out';
-      out.innerHTML = `<p class="ln-why${ok ? '' : ' no'}">${first ? 'Reconnue du premier coup !' : ok ? 'Oui, c\'est elle !' : 'C\'était elle. Tu la reconnaîtras la prochaine fois.'}</p><p class="ln-note"><b>Son signe :</b> ${esc(w.tell === 'feuille' ? b.leafText : b.flowerText)}</p><p class="ln-note"><b>Son milieu :</b> ${esc(b.wild)}</p>${l?.fresh ? gain(l) : ''}<button class="btn primary wide" data-learn="close">La cueillir</button>`;
+      out.innerHTML = `<p class="ln-why${ok ? '' : ' soft'}">${first ? 'Reconnue du premier coup !' : ok ? 'Oui, c\'est elle !' : 'C\'était elle. Tu la reconnaîtras la prochaine fois.'}</p><p class="ln-note"><b>Son signe :</b> ${esc(w.tell === 'feuille' ? b.leafText : b.flowerText)}</p><p class="ln-note"><b>Son milieu :</b> ${esc(b.wild)}</p>${l?.fresh ? gain(l) : ''}<button class="btn primary wide" data-learn="close">La cueillir</button>`;
       card.append(out);
       fillPlates(card); fillPics(out);
       card.classList.add('told');

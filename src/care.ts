@@ -402,7 +402,7 @@ export class Care {
   private autoPour(): void {
     const s = this.ui.s, i = this.slot, p = s.slots[i].plant;
     if (!p) return;
-    if (p.water >= 0.6) { this.ui.float(i, 'Sa terre est encore humide'); return; }
+    if (p.water >= sim.WET) { this.ui.float(i, 'Sa terre est encore humide'); return; }
     if (sim.drowns(s, i)) { this.ui.toast('Sa terre est encore humide : attends un peu.'); return; }
     if (!sim.water(s, i, 0.7)) return;
     play('water');
@@ -442,7 +442,7 @@ export class Care {
       h.el.style.top = h.y + 'px';
       h.el.classList.toggle('over', over);
       // Une terre encore humide refuse l'eau : on ne punit pas un geste, on dit d'attendre.
-      if (can && over && p && p.water >= 0.6 && !h.poured) { if (!h.told) { h.told = true; this.ui.float(this.slot, 'Sa terre est encore humide'); } }
+      if (can && over && p && p.water >= sim.WET && !h.poured) { if (!h.told) { h.told = true; this.ui.float(this.slot, 'Sa terre est encore humide'); } }
       else if (can && over && p && Math.hypot(h.x - h.sx, h.y - h.sy) > 14) {
         h.poured = true;
         h.level = Math.min(1.3, h.level + dt * POUR_RATE);

@@ -55,7 +55,7 @@ export class TrekUI {
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'clay' || kind === 'coins') this.keep();
-      if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
+      if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Replante la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
       if (kind === 'dig') { play('dig'); this.on.buzz(8); return; }
       if (kind === 'region') { const b = BIOMES[this.trek.land * LAND_BIOMES + Number(id)]; this.on.toast(`${b.icon} ${b.name}`); return; }
       if (kind === 'clay' || kind === 'coins') { play('coin'); this.on.buzz(12); this.on.toast(kind === 'clay' ? `Un filon d'argile : +${id} 🧱` : `Une bourse oubliée : +${id} 🪙`); return; }
@@ -161,7 +161,7 @@ export class TrekUI {
     const shown = t.basket.map((id) => EMOJI[id] + (count[id]-- > 0 ? '✨' : '')).slice(-room).join('');
     const b = t.cap > room ? `🧺 ${shown} ${t.basket.length}/${t.cap}` : `🧺 ${shown}${'·'.repeat(Math.max(0, t.cap - t.basket.length))}${t.loot.clay ? ` 🧱${t.loot.clay}` : ''}${t.loot.coins ? ` 🪙${t.loot.coins}` : ''}`;
     if ($('tr-basket').textContent !== b) $('tr-basket').textContent = b;
-    const dist = !t.atCamp && t.atStop ? '🎈 Rentrer en ballon' : t.atCamp ? '🏡 Pousse la porte' : `🏡 ${Math.round(t.campDist)} m`;
+    const dist = !t.atCamp && t.atStop ? '🎈 Rentrer en ballon' : t.canEnter ? '🏡 Rentrer' : t.atCamp ? '🏡 Ta serre' : `🏡 ${Math.round(t.campDist)} m`;
     if ($('tr-dist').textContent !== dist) $('tr-dist').textContent = dist;
     // Boussole : la plante rare la plus proche.
     const rare = t.compass ? t.rare : null;
@@ -186,7 +186,7 @@ export class TrekUI {
     const arrow = $('tr-arrow');
     arrow.style.transform = `rotate(${t.campAngle}rad)`;
     arrow.style.display = t.atCamp || t.atStop ? 'none' : '';
-    $('tr-camp').classList.toggle('go', !t.atCamp && t.atStop);
+    $('tr-camp').classList.toggle('go', t.canEnter || (!t.atCamp && t.atStop));
     const stick = $('tr-stick');
     stick.className = t.stick ? 'on' : '';
     if (t.stick) {
@@ -194,7 +194,7 @@ export class TrekUI {
       (stick.firstElementChild as HTMLElement).style.transform = `translate(${t.stick.dx}px, ${t.stick.dy}px)`;
     }
     const lab = $('tr-label'), at = t.bedRect(), r = at ?? t.nearRect();
-    let html = '', hint = !t.atCamp ? '' : t.day > 0.93 && !t.basket.length ? 'Pose le pouce n\'importe où et pousse dans la direction où aller. Plus tu t\'éloignes de la serre, plus les plantes sont rares.' : 'Pour rentrer, marche jusqu\'à la serre et pousse sa porte.';
+    let html = '', hint = !t.atCamp ? '' : t.day > 0.93 && !t.basket.length ? 'Pose le pouce n\'importe où et pousse dans la direction où aller. Plus tu t\'éloignes de la serre, plus les plantes sont rares.' : t.canEnter ? 'Touche « Rentrer », en haut, quand tu as fini.' : '';
     if (at && t.bed) {
       // Une butte à portée : la famille attendue, et la plante de la réserve qui irait.
       const b = t.land * LAND_BIOMES + t.bed.ring, want = CLEARINGS[b].want[t.bed.k], f = FAMILIES[want.family], i = journey.candidate(this.on.state(), b, t.bed.k);
@@ -203,7 +203,7 @@ export class TrekUI {
       px(lab, Math.max(100, Math.min($('trek').clientWidth - 100, at.x)), at.y);
     } else if (r && t.near >= 0) {
       const sp = SPECIES_BY_ID[t.nearId];
-      html = t.nearHidden ? '<b>Un fourré…</b>' : known(this.on.state(), sp.id, 'milieu') ? `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}` : `<b>🔍 Plante inconnue</b>${rarTag(sp)}`;
+      html = t.nearHidden ? '<b>Un fourré…</b>' : known(this.on.state(), sp.id, 'milieu') ? `<b>${EMOJI[sp.id]} ${esc(sp.name)}</b>${rarTag(sp)}` : `<b>🔍 ${this.on.state().disc[sp.id]?.bloomed ? 'Tu l\'as déjà vue…' : 'Plante inconnue'}</b>${rarTag(sp)}`;
       hint = t.picking ? '' : t.nearHidden ? 'Frotte le fourré du doigt pour écarter ses branches.' : t.full ? 'Ton panier est plein : rentre à la serre.' : known(this.on.state(), sp.id, 'milieu') ? 'Touche la plante pour la cueillir.' : 'Touche la plante pour l\'examiner.';
       const half = Math.max(90, lab.offsetWidth / 2 + 8);
       px(lab, Math.max(half, Math.min($('trek').clientWidth - half, r.x)), r.y);

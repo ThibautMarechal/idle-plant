@@ -282,8 +282,9 @@ export function ficheHtml(ui: UI, sp: Species): string {
     <div>${rarTag(sp)} <span class="st">${stars(sim.starsOf(d))}</span>${sp.night ? ' <span class="chip">🌑 Nocturne</span>' : ''}</div>
     ${pageHtml(s, sp.id)}
     ${bloomed ? `<div class="fact">${esc(sp.fact)}</div>` : ''}
+    ${!bloomed && !sp.home && !(s.seeds[sp.id] > 0) && !growing && s.hints?.f_shop ? `<button class="btn ${s.coins >= sim.seedPrice(sp) ? 'gold' : ''}" data-act="seedorder" data-arg="${sp.id}">Faire venir une graine · ${fmt(sim.seedPrice(sp))} 🪙</button>` : ''}
     <h3>Ce qu'elle aime</h3>${needsChips(sp)}
-    <details class="fold" ontoggle="this.open&&this.scrollIntoView({block:'start',behavior:'smooth'})"><summary>La cultiver et la trouver</summary>
+    <details class="fold" ontoggle="this.open&&this.closest('.sh-body').scrollBy({top:this.getBoundingClientRect().top-this.closest('.sh-body').getBoundingClientRect().top-64,behavior:'smooth'})"><summary>La cultiver et la trouver</summary>
     <p class="sub">${zones.length ? `Idéal : ${zones.join(', ')}.` : 'Aucun coin parfait pour l\'instant : choisis le moins mauvais ou équipe la serre.'}</p>
     ${kv('Terre', SOILS[sp.soil ?? 'universel'].name)}
     ${kv('Arrosage', THIRST_LONG[sp.thirst ?? 2])}

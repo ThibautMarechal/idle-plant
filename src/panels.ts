@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.14';
+export const VERSION = '3.15';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -43,6 +43,8 @@ function herbHtml(ui: UI, quiz: boolean): string {
   const count = (f: Family) => { const l = SPECIES.filter((sp) => sp.family === f); return [l.filter((sp) => s.disc[sp.id]?.bloomed).length, l.length]; };
   const cell = (sp: Species) => {
     const d = s.disc[sp.id];
+    // Une plante jamais vue peut se commander, une fois la boutique ouverte. Celles des pays lointains se cherchent sur place.
+    if (!d?.seen && !d?.bloomed && !sp.home && s.hints?.f_shop) return `<button class="sp locked" data-act="fiche" data-arg="${sp.id}"><span class="e">❔</span>${esc(sp.name)}<span class="chip">${fmt(sim.seedPrice(sp))} 🪙</span></button>`;
     if (!d?.seen && !d?.bloomed) return `<div class="sp locked"><span class="e">❔</span>${sp.home ? BIOMES.find((b) => b.id === sp.home)!.name : 'À découvrir'}</div>`;
     return `<button class="sp" data-act="fiche" data-arg="${sp.id}" style="--rar:${RARITIES[sp.rarity].color}"><span class="e">${EMOJI[sp.id]}</span>${esc(sp.name)}${d.bloomed ? `<span class="st">${stars(sim.starsOf(d))}</span><span class="pips">${MARKS.map((_, k) => `<i class="${k < marks(s, sp.id) ? 'on' : ''}"></i>`).join('')}</span>` : '<span class="chip">à faire fleurir</span>'}</button>`;
   };
@@ -131,14 +133,14 @@ export function marketHtml(ui: UI): string {
   const s = ui.s, best = [...FAMILY_IDS].sort((a, b) => s.market[b].p - s.market[a].p)[0];
   const t = tabs(ui, 'marche', [['vendre', `Réserve ${s.stock.length}/${s.stockCap}`], ...(LIVE.market ? [['cours', 'Cours et nouvelles'] as [string, string]] : [])]);
   if (t.on === 'vendre') {
-    const { keep } = journey.promised(s), stock = s.stock.map((h, k) => {
+    const keep = ui.sellAll ? [] : journey.aside(s), stock = s.stock.map((h, k) => {
       const sp = SPECIES_BY_ID[h.sp], p = s.market[sp.family].p, tr = trend(s.market[sp.family].hist);
       return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${keep.includes(k) ? ' · <b>gardée pour la clairière</b>' : ''}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 && !keep.includes(k) ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
     }).join('');
     const free = s.stock.length - keep.length, need = s.hints?.stalled ? 2 : 1;
     return head(LIVE.market ? '📈 Marché' : '💐 L\'étal') + `<div class="sh-body">${LIVE.market ? t.bar : ''}
       <button class="btn gold big" data-act="stall-go" ${free >= need ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
-      <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Ces plantes attendent la prochaine clairière à réveiller. Fais-en fleurir d\'autres pour les vendre ici.' : free < need ? 'Un client veut du choix : il faut au moins deux plantes sur l\'étal.' : 'Des clients te décrivent ce qu\'ils cherchent. Trouve vite la bonne plante : elle se vend moitié plus cher.'}</p>
+      <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Ces plantes sont mises de côté pour chasser la brume, dehors. Fais-en fleurir d\'autres pour l\'étal.</p><button class="btn small center" data-act="sellall">Les vendre quand même</button><p>' : free < need ? 'Un client veut du choix : il faut au moins deux plantes sur l\'étal.' : 'Des clients te décrivent ce qu\'ils cherchent. Trouve vite la bonne plante : elle se vend moitié plus cher.'}</p>
       <h3>Ta réserve · ${s.stock.length} sur ${s.stockCap}</h3>${stock || '<p class="sub">La réserve est vide. Glisse une plante en fleur sur « Réserve » pour la garder.</p>'}</div>`;
   }
   const f = (FAMILY_IDS.includes(ui.tabs.cours as Family) ? ui.tabs.cours : best) as Family, m = s.market[f], tr = trend(m.hist), fc = extras.forecast(s, f), on = !!s.alerts?.[f];
@@ -202,7 +204,7 @@ export function shopHtml(ui: UI): string {
     : card(ico, nm, ds, `<button class="btn small ${s.off[k] ? '' : 'primary'}" data-act="gear" data-arg="${k}">${s.off[k] ? 'Éteint' : 'Allumé'}</button>`));
   let body = '';
   if (t.on === 'graines') body = `${item('🎁', 'Sachet mystère', 'Trois graines de toutes familles.', sim.PRICES.packet, 'buypacket', '')}${item('💎', 'Sachet prestige', 'Trois graines, toutes rares ou mieux.', sim.PRICES.prestige, 'prestige', '')}
-    <h3>Sachet d'une seule famille · ${sim.PRICES.familyPacket} 🪙</h3><div class="tiles four">${FAMILY_IDS.map((f) => tile('buypacket', EMOJI[SPECIES.find((sp) => sp.family === f)!.id], FAMILIES[f].name, { arg: f, off: s.coins < sim.PRICES.familyPacket })).join('')}</div>`;
+    <h3>Sachet d'un même groupe · ${sim.PRICES.familyPacket} 🪙</h3><div class="tiles four">${FAMILY_IDS.map((f) => tile('buypacket', EMOJI[SPECIES.find((sp) => sp.family === f)!.id], FAMILIES[f].name, { arg: f, off: s.coins < sim.PRICES.familyPacket })).join('')}</div>`;
   else if (t.on === 'materiel') body = `${item('🚿', 'Arrosage automatique', 'Plus jamais un pot à arroser.', sim.PRICES.water, 'upgrade', 'water', s.upgrades.water)}
     ${item('🐞', 'Coccinelles', 'Elles chassent les chenilles à ta place.', sim.PRICES.bugs, 'upgrade', 'bugs', s.upgrades.bugs)}
     ${climate('🌫️', 'Brumisateur', 'Air humide à l\'ombre, pour les fougères.', 'mist')}${climate('💡', 'Lampe horticole', 'Plein soleil près de la porte, pour les tulipes.', 'lamp')}

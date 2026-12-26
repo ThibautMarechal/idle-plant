@@ -270,4 +270,13 @@ describe('ce qui ne se perd pas', () => {
     expect(s.seeds.capucine).toBeGreaterThan(0);
     expect(sim.trekBack(s)).toBeNull();
   });
+  it('une graine commandée coûte son prix, sans hasard, et une seule à la fois', () => {
+    const s = sim.newState(0), price = sim.seedPrice(SPECIES.find((sp) => sp.id === 'myosotis')!);
+    s.coins = price - 1;
+    expect(sim.orderSeed(s, 'myosotis')).toBe(false);
+    s.coins = price * 2;
+    expect(sim.orderSeed(s, 'myosotis')).toBe(true);
+    expect([s.coins, s.seeds.myosotis]).toEqual([price, 1]);
+    expect(sim.orderSeed(s, 'myosotis')).toBe(false);
+  });
 });

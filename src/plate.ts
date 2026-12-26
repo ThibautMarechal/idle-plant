@@ -121,6 +121,11 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     c.save(); c.translate(-0.38, 0.05); c.scale(1.5, 0.85); full((t) => PROFILE.ruban(t) * 1.3); c.restore();
     return;
   }
+  // La ciboulette : des tubes fins comme des pailles, et une coupe qui montre qu'ils sont creux.
+  if (form === 'ruban' && is(b, 'ciboulette')) {
+    for (const [x, X, y] of [[-0.3, -0.62, -0.5], [-0.16, -0.3, -0.85], [0, -0.02, -0.95], [0.14, 0.24, -0.72], [0.28, 0.5, -0.4]] as const) { line(c, [x * 0.4, 0.95, x, 0.2, X, y], INK, 0.13); line(c, [x * 0.4, 0.95, x, 0.2, X, y], base, 0.08); }
+    dot(c, 0.68, 0.45, 0.24, base, 0.04); dot(c, 0.68, 0.45, 0.13, '#fffdf4', 0.03); return;
+  }
   if (form === 'ruban') {
     // Une touffe de trois rubans : on y reconnaît l'herbe, l'iris, le lis.
     for (const [a, k] of [[-0.42, 0.86], [0.42, 0.86], [0, 1]] as const) { c.save(); c.translate(0, 0.85); c.rotate(a); c.scale(k * 1.25, k); c.translate(0, -0.8); full((t) => PROFILE.ruban(t) * (vein === 'paralleles' ? 1.25 : 0.8)); c.restore(); }

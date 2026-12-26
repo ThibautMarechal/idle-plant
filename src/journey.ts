@@ -82,6 +82,8 @@ export function promised(s: State): { keep: number[]; miss: Family[] } {
   });
   return { keep, miss };
 }
+/** Ce que l'étal ne vend pas. À sa toute première ouverture, il vend tout : on ne découvre pas un lieu devant une porte close. */
+export const aside = (s: State): number[] => (s.hints?.stalled ? promised(s).keep : []);
 export interface Wake { coins: number; seed: string; opened: number; page: boolean }
 /**
  * À appeler quand les trois plantes sont en terre. La première fois, la brume libère la région suivante du continent
