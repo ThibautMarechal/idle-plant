@@ -1243,7 +1243,8 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   if (gem) s.gems = s.gems!.filter((x) => x !== id);
   // On sait réveiller cette graine : elle part avec de l'avance, et plus belle.
   const awake = known(s, id, 'graine');
-  slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: 1, pests: 0, q: awake ? 60 : 50, vr };
+  // Le tout premier semis a soif tout de suite : c'est là qu'on apprend à verser.
+  slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: s.stats.planted ? 1 : 0.3, pests: 0, q: awake ? 60 : 50, vr };
   s.stats.planted++;
   return true;
 }

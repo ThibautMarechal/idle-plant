@@ -81,7 +81,7 @@ export class Learn {
     rubbing(host, (ms) => this.host.buzz(ms), () => {
       if (this.look !== q) return;
       play('good'); this.host.buzz(20);
-      const ask = () => { card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask; this.shownAt = performance.now(); };
+      const ask = () => { card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now(); };
       if (!q.flip) { ask(); return; }
       card.querySelector('.ln-ask')!.textContent = 'Pousse-la sur le côté pour voir son dessous.';
       flipping(host, plate(id, 'dessous'), () => { if (this.look === q) { play('page'); this.host.buzz(15); ask(); } });
@@ -209,7 +209,7 @@ export class Learn {
     const s = this.host.state(), what = shown(s, id), ids = know.suspects(id, Math.random, s, what === 'plante' ? undefined : what), spore = BOTANY[id].flower[0] === 'spores';
     this.wildDone = done;
     this.wild = { ids, pick: done, tell: what === 'plante' ? know.telling(id, ids) : what, recall: true };
-    const ask = what === 'plante' ? 'Tu l\'as déjà étudiée. Quel nom faut-il réécrire ?' : what === 'feuille' ? 'Cette fois, la feuille seule. À qui est-elle ?' : spore ? 'Cette fois, les spores seules. À qui sont-elles ?' : 'Cette fois, la fleur seule. À qui est-elle ?';
+    const ask = what === 'plante' ? 'Tu l\'as déjà étudiée. Quel nom faut-il réécrire ?' : what === 'feuille' ? (BOTANY[id].leaf[0] === 'sans' ? 'Cette fois, les racines seules. À qui sont-elles ?' : 'Cette fois, la feuille seule. À qui est-elle ?') : spore ? 'Cette fois, les spores seules. À qui sont-elles ?' : 'Cette fois, la fleur seule. À qui est-elle ?';
     this.show(`<h2>Étiquette effacée</h2><div class="ln-two one${what === 'plante' ? ' turn' : ''}">${what === 'plante' ? '<div class="ln-turn"></div>' : big(id, what)}</div><div class="ln-tag"><i></i></div><p class="ln-ask">${ask}</p><div class="ln-names">${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b></button>`).join('')}</div>`, 'wild recall');
     const box = $('learn').querySelector<HTMLElement>('.ln-turn');
     if (box && !turntable(box, id)) { const two = box.closest('.ln-two')!; two.classList.remove('one', 'turn'); two.innerHTML = big(id, 'feuille') + big(id, 'fleur'); fillPlates($('learn')); }
@@ -229,7 +229,7 @@ export class Learn {
     const tag = card.querySelector('.ln-tag')!;
     tag.innerHTML = `<b>${esc(SPECIES_BY_ID[id].name)}</b>`;
     tag.classList.add('written');
-    const next = r.heart || r.n >= HEART ? 'Tu la reconnais à sa seule fleur. Elle se vendra 10 % plus cher.' : !first ? 'La brume te la redemandera demain.' : r.n === 1 ? 'La prochaine fois, tu ne verras que sa feuille.' : 'La prochaine fois, tu ne verras que sa fleur.';
+    const next = r.heart || r.n >= HEART ? 'Tu la reconnais à sa seule fleur. Elle se vendra 10 % plus cher.' : !first ? 'La brume te la redemandera demain.' : r.n === 1 ? `La prochaine fois, tu ne verras que ${b.leaf[0] === 'sans' ? 'ses racines' : 'sa feuille'}.` : 'La prochaine fois, tu ne verras que sa fleur.';
     out.className = 'ln-out';
     out.innerHTML = `<div class="ln-hearts">${[1, 2, 3].map((k) => `<i class="${k <= r.n ? 'on' : ''}"></i>`).join('')}</div><p class="ln-note">${esc(b.leafText)}</p><p class="ln-note">${esc(b.flowerText)}</p><p class="ln-why">${next}</p><div class="chips center"><span class="chip ok">+${fmt(r.coins)} 🪙</span></div><button class="btn primary wide" data-learn="close">Replacer l'étiquette</button>`;
     card.append(out);

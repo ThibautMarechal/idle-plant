@@ -402,7 +402,13 @@ function floret(c: C, form: FlowerForm, n: number, col: number, leafCol: number,
       }
       break;
     case 'levres': { c.beginPath(); c.moveTo(-0.14, 0.1); c.bezierCurveTo(-0.6, -0.2, -0.45, -0.85, 0, -0.62); c.bezierCurveTo(0.45, -0.85, 0.6, -0.2, 0.14, 0.1); c.closePath(); ink(c, f); c.beginPath(); c.moveTo(-0.14, 0.05); c.bezierCurveTo(-0.85, 0.2, -0.72, 0.62, -0.36, 0.58); c.bezierCurveTo(-0.3, 0.98, 0.3, 0.98, 0.36, 0.58); c.bezierCurveTo(0.72, 0.62, 0.85, 0.2, 0.14, 0.05); c.closePath(); ink(c, light); for (const [x, y] of [[-0.12, 0.42], [0.1, 0.5], [0, 0.66]]) dot(c, x, y, 0.035, dark, 0); c.beginPath(); c.ellipse(0, 0.06, 0.16, 0.1, 0, 0, TAU); ink(c, dark, 0.02); if (b && is(b, 'basilic')) for (const s of [-1, 1]) { line(c, [s * 0.05, 0.06, s * 0.16, 0.5, s * 0.1, 0.86], '#fff2b8', 0.04); dot(c, s * 0.1, 0.88, 0.05, gold, 0.012); } else { line(c, [0, 0.02, 0.1, -0.3, 0.05, -0.5], '#fff2b8', 0.045); dot(c, 0.05, -0.52, 0.05, gold, 0.012); } break; }
-    case 'orchidee': if (b && is(b, 'paphiopedilum')) {
+    case 'orchidee': if (b && is(b, 'fantome')) {
+      // L'orchidée fantôme : cinq pièces étroites, et un labelle qui finit en deux longues jambes torsadées.
+      for (const a of [0, 1.05, -1.05, 1.95, -1.95]) spin(c, 0, -0.3, a, 1, () => { c.beginPath(); c.moveTo(-0.05, 0); c.bezierCurveTo(-0.16, -0.25, -0.1, -0.5, 0, -0.66); c.bezierCurveTo(0.1, -0.5, 0.16, -0.25, 0.05, 0); c.closePath(); ink(c, '#f2f6e6'); });
+      for (const s of [-1, 1]) { const leg = [s * 0.1, 0, s * 0.2, 0.35, s * 0.62, 0.4, s * 0.45, 0.72, s * 0.3, 0.98]; line(c, leg, INK, 0.15); line(c, leg, '#fdfef4', 0.09); }
+      c.beginPath(); c.moveTo(-0.12, -0.3); c.bezierCurveTo(-0.34, -0.05, -0.24, 0.22, 0, 0.24); c.bezierCurveTo(0.24, 0.22, 0.34, -0.05, 0.12, -0.3); c.closePath(); ink(c, '#fdfef4'); dot(c, 0, -0.26, 0.09, '#dfe8b0', 0.025); break;
+    }
+    if (b && is(b, 'paphiopedilum')) {
       // Sabot de Vénus : un grand sépale rayé dressé, deux pétales étroits à l'horizontale, et le sabot.
       c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-0.75, -0.25, -0.5, -0.95, 0, -1); c.bezierCurveTo(0.5, -0.95, 0.75, -0.25, 0, 0); ink(c, '#eef3cf'); for (const x of [-0.3, -0.15, 0, 0.15, 0.3]) line(c, [x * 0.3, -0.1, x * 1.1, -0.5, x * 0.7, -0.88], '#7d9a4a', 0.025);
       for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, -0.08); c.bezierCurveTo(s * 0.4, -0.3, s * 0.8, -0.2, s * 1.0, 0.18); c.bezierCurveTo(s * 0.7, 0.16, s * 0.35, 0.16, 0, 0.1); c.closePath(); ink(c, f); }
@@ -491,6 +497,10 @@ export function drawFlower(c: C, b: Botany, col: number, leafCol: number): void 
   else if (is(b, 'dendrobium')) {
     line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], INK, 0.15); line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], green, 0.1);
     for (let i = 0; i < 5; i++) { const y = 0.66 - i * 0.34, x = 0.05 * Math.sin(i) - 0.02 + i * 0.015; line(c, [x - 0.06, y, x + 0.06, y - 0.01], INK, 0.025); if (i) for (const [u, v] of i % 2 ? [[0.17, -0.07], [0.25, 0.07]] : [[-0.17, -0.09], [-0.26, 0.03], [-0.15, 0.1]]) { line(c, [x, y, x + u, y + v], green, 0.022); tiny(x + u, y + v, 0.075); } }
+  } else if (is(b, 'buis')) {
+    // Ses touffes n'ont pas de queue : elles se serrent au pied des feuilles, deux par deux.
+    line(c, [0, 0.95, 0, -0.85], '#8a7a4a', 0.05);
+    for (let i = 0; i < 4; i++) { const y = 0.6 - i * 0.42; for (const s of [-1, 1]) { spin(c, s * 0.05, y, s * 1.0, 0.36, () => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-0.5, -0.4, -0.4, -1, 0, -1.05); c.bezierCurveTo(0.4, -1, 0.5, -0.4, 0, 0); ink(c, green, 0.06); }); for (const [u, v] of [[0.05, 0.01], [0.11, 0.03], [0.08, -0.05]]) dot(c, s * u, y + v, 0.045, '#e6e08a', 0.016); } }
   } else if (is(b, 'myosotis')) {
     // La crosse qui se déroule : fleurs ouvertes en bas, boutons serrés au creux.
     const p = (t: number) => { const a = t * 6, r = 0.4 * (1 - 0.78 * t); return [0.02 - Math.cos(a) * r, -0.42 - Math.sin(a) * r] as const; };

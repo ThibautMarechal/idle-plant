@@ -584,7 +584,7 @@ export class UI {
   /** Le prochain lieu à annoncer. L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose. */
   private nextPlace() {
     const s = this.s;
-    return DISCOVER.find((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id) && (d.id !== 'market' || s.stock.length > journey.aside(s).length));
+    return DISCOVER.find((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id) && (d.id !== 'market' || s.stock.length > journey.aside(s).length + 1));
   }
   private discover(): void {
     if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 150000) return;
@@ -592,7 +592,7 @@ export class UI {
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
       // L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose.
-      if (d.id === 'market' && s.stock.length <= (this.sellAll ? [] : journey.aside(s)).length) continue;
+      if (d.id === 'market' && s.stock.length < journey.aside(s).length + 2) continue;
       h['f_' + d.id] = true;
       if (!d.text) continue;
       this.tipAt = this.foundAt = Date.now();
@@ -1205,7 +1205,7 @@ export class UI {
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
     const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
     // Rien d'ouvert ? On arrive tout de même devant ses plantes, jamais devant un coin fermé.
-    const free = s.slots.filter((sl, i) => sl.pot && !sl.plant && sim.slotOpen(s, i)).length, seeds = Object.values(s.seeds).some((n) => n > 0);
+    const bare = s.slots.flatMap((sl, i) => (sl.pot && !sl.plant && sim.slotOpen(s, i) ? [i] : [])), free = bare.length, seeds = Object.values(s.seeds).some((n) => n > 0);
     const busy = [0, 1, 2, 3].map((z) => (s.zonesOpen[z] ? s.slots.reduce((a, sl, i) => a + (sim.zoneIndexOfSlot(i) !== z ? 0 : sl.plant ? 1 : sl.pot && sim.slotOpen(s, i) && (seeds || s.packets) ? 1.5 : 0), 0) : -1));
     this.scene.setView(best >= 0 && best < 4 ? best : busy.indexOf(Math.max(...busy)));
     // Un nouveau lieu attend d'être montré : on y vient dès la page refermée, plutôt que plus tard.
@@ -1215,8 +1215,8 @@ export class UI {
     const h = Math.floor(away / 3600), days = Math.round(away / 86400), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
     const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, [event, gift ?? back, blank].filter(Boolean).length >= 2 ? 2 : 4), m = $('modal');
     const next = place ? `Du nouveau : ${place.title.replace(/^L[ea] |^L'|^Les /, (a) => a.toLowerCase())}.` : when;
-    const note = [more ? 'Une nuit entière : un sachet de plus.' : '', dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif.` : '', free && (seeds || s.packets) ? `${free} pot${free > 1 ? 's' : ''} libre${free > 1 ? 's' : ''}${s.packets ? `, ${s.packets} sachet${s.packets > 1 ? 's' : ''} à ouvrir` : ''}.` : '', next].filter(Boolean).join(' ');
-    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `Te revoilà, ${days} jours plus tard. ${s.slots.some((sl) => sl.plant) ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : ''}` : `Te revoilà, ${time} plus tard.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}${gift || back ? `<div class="event gift"><span>${gift ? '🎁' : '🧺'}</span><p>${[gift ? esc(giftText(gift)) : '', back ? esc(backText(back)) : ''].filter(Boolean).join('<br>')}</p></div>` : ''}${note ? `<p class="paper" id="wl-note">${note}</p>` : ''}${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
+    const note = [more ? 'Une nuit entière : un sachet de plus.' : '', dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif.` : '', free && (seeds || s.packets) ? `${free} pot${free > 1 ? 's' : ''} vide${free > 1 ? 's' : ''} (${esc(this.zname(sim.zoneIndexOfSlot(bare[0])).toLowerCase())})${s.packets ? `, ${s.packets} sachet${s.packets > 1 ? 's' : ''} à ouvrir` : ''}.` : '', next].filter(Boolean).join(' ');
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `Te revoilà, ${days} jours plus tard. ${s.slots.some((sl) => sl.plant) ? open.length ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : 'Tes plantes t\'ont attendu.' : ''}` : `Te revoilà, ${time} plus tard.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}${gift || back ? `<div class="event gift"><span>${gift ? '🎁' : '🧺'}</span><p>${[gift ? esc(giftText(gift)) : '', back ? esc(backText(back)) : ''].filter(Boolean).join('<br>')}</p></div>` : ''}${note ? `<p class="paper" id="wl-note">${note}</p>` : ''}${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
     fillPics(m);
     for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200, Math.PI); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
     this.saidAt = Date.now();

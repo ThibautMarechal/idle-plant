@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.16';
+export const VERSION = '3.17';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -137,7 +137,7 @@ export function marketHtml(ui: UI): string {
       const sp = SPECIES_BY_ID[h.sp], p = s.market[sp.family].p, tr = trend(s.market[sp.family].hist);
       return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${keep.includes(k) ? ' · <b>gardée pour la clairière</b>' : ''}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 && !keep.includes(k) ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
     }).join('');
-    const free = s.stock.length - keep.length, need = s.hints?.stalled ? 2 : 1;
+    const free = s.stock.length - keep.length, need = 2;
     return head(LIVE.market ? '📈 Marché' : '💐 L\'étal') + `<div class="sh-body">${LIVE.market ? t.bar : ''}
       <button class="btn gold big" data-act="stall-go" ${free >= need ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
       <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Ces plantes sont mises de côté pour chasser la brume, dehors. Fais-en fleurir d\'autres pour l\'étal.</p><button class="btn small center" data-act="sellall">Les vendre quand même</button><p>' : free < need ? 'Un client veut du choix : il faut au moins deux plantes sur l\'étal.' : 'Des clients te décrivent ce qu\'ils cherchent. Trouve vite la bonne plante : elle se vend moitié plus cher.'}</p>
@@ -178,7 +178,7 @@ export function trekHtml(ui: UI): string {
   const sleep = journey.asleep(s, land);
   return head('🥾 Expédition') + `<div class="sh-body">${pack ? t.bar : ''}${go}
     <p class="sub center">Approche une plante inconnue et compare-la à ton carnet : reconnue, elle entre dans tes notes. Rentre avant la nuit, sinon tu perds la moitié du panier.</p>
-    ${!tr.done ? `${card(BIOMES[0].icon, BIOMES[0].name, BIOMES[0].text)}<h3>Tu pourrais y croiser</h3><p class="sub">Retiens ces feuilles : dehors, les plantes n'ont pas d'étiquette.</p><div class="meetrow">${SPECIES.filter((sp) => growsIn(sp, BIOMES[0]) && !sp.home && sp.rarity === 'commun' && !known(s, sp.id, 'milieu')).slice(0, 6).filter((_, k) => k % 2 === 0).map((sp) => big(sp.id, 'feuille')).join('')}</div></div>` : `${sleep >= 0 ? clearingCard(s, sleep) : ''}
+    ${!tr.done ? `${card(BIOMES[0].icon, BIOMES[0].name, BIOMES[0].text)}<h3>Tu pourrais y croiser</h3><p class="sub">Dehors, les plantes n'ont pas d'étiquette : c'est la feuille et la fleur qui les nomment.</p><div class="meetrow">${SPECIES.filter((sp) => growsIn(sp, BIOMES[0]) && !sp.home && sp.rarity === 'commun' && !known(s, sp.id, 'milieu')).slice(0, 6).filter((_, k) => k % 2 === 0).map((sp) => `<div>${big(sp.id, 'feuille')}<b>${esc(sp.name)}</b></div>`).join('')}</div></div>` : `${sleep >= 0 ? clearingCard(s, sleep) : ''}
     <h3>Où aller</h3><div class="lands">${lands}</div><div class="regs">${regions}</div>${travel}</div>`}`;
 }
 

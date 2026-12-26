@@ -642,3 +642,6 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.01s
 .meetrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .meetrow > * { width: 100%; height: auto; border: 2.5px solid var(--ink); border-radius: 12px; background: #fffdf5; }
 #tr-label.under { transform: translate(-50%, 6px); }
 .pk2::before { content: ''; position: absolute; inset: -90px -60px; }
+#tr-karr, #tr-sarr, #tr-arrow { display: none !important; } #tr-seek, #tr-story, #tr-camp { pointer-events: auto; cursor: pointer; opacity: 0.82; } #tr-seek.goal, #tr-story.goal, #tr-camp.goal, #tr-camp.go { opacity: 1; box-shadow: 0 0 0 3px #fff, 0 5px 0 3px var(--ink); }
+.meetrow > div { padding: 4px 2px 8px; text-align: center; font-size: 13.5px; line-height: 1.1; } .meetrow .plate { width: 80%; margin: 0 auto; }
+.ln-who b { hyphens: auto; }

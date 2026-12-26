@@ -57,7 +57,7 @@ export class TrekUI {
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'clay' || kind === 'coins') this.keep();
-      if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Replante la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
+      if (kind === 'wall') { this.on.toast(id === 'lock' ? (sim.trekOf(this.on.state()).done ? 'La brume est trop épaisse. Replante la clairière de cette région pour qu\'elle recule.' : 'Trop de brume par ici pour l\'instant. Fais demi-tour : la plante à reconnaître est plus près.') : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
       if (kind === 'dig') { play('dig'); this.on.buzz(8); return; }
       if (kind === 'region') { const b = BIOMES[this.trek.land * LAND_BIOMES + Number(id)]; this.on.toast(`${b.icon} ${b.name}`); return; }
       if (kind === 'clay' || kind === 'coins') { play('coin'); this.on.buzz(12); this.on.toast(kind === 'clay' ? `Un filon d'argile : +${id} 🧱` : `Une bourse oubliée : +${id} 🪙`); return; }
@@ -71,7 +71,9 @@ export class TrekUI {
       else if (kind === 'dusk') { play('tap'); this.on.toast('Le soleil se couche : rentre à la serre avant la nuit !'); }
     };
     $('tr-label').addEventListener('click', () => this.trek.touchNear());
-    $('tr-camp').addEventListener('click', () => this.trek.lift());
+    $('tr-camp').addEventListener('click', () => { if (this.trek.canEnter || this.trek.atStop) this.trek.lift(); else this.head('camp'); });
+    $('tr-seek').addEventListener('click', () => this.head('seek'));
+    $('tr-story').addEventListener('click', () => this.head('story'));
     this.trek.onEnd = () => this.home();
     this.trek.onBed = (ring, k) => this.plant(ring, k);
     this.trek.onWake = (ring) => this.wake(ring);
@@ -84,11 +86,16 @@ export class TrekUI {
     sim.save(s);
   }
 
+  /** Le but choisi du doigt parmi les étiquettes du haut ; le retoucher rend le choix au jeu. */
+  private aim: '' | 'seek' | 'story' | 'camp' = '';
+  private head(k: 'seek' | 'story' | 'camp'): void { this.aim = this.aim === k ? '' : k; play('tap'); this.hud(); }
+
   /** On passe la porte : la planète se construit avec ce qui pousse aujourd'hui et l'état de ses clairières. */
   go(): void {
     const s = this.on.state(), land = sim.landOf(s);
     $('trek').className = 'on';
     this.woke = false;
+    this.aim = '';
     const want = journey.promised(s);
     this.ready = want.keep.length > 0 && !want.miss.length;
     (s.hints ??= {}).f_trek = true;
@@ -186,7 +193,12 @@ export class TrekUI {
     if (story) { ($('tr-sarr') as HTMLElement).style.transform = `rotate(${story.angle}rad)`; setText('tr-sd', `Brume, ${Math.round(story.dist)} m`); }
     // Une seule grande flèche tourne autour du personnage : la plante à reconnaître, sinon la brume, ou la serre quand le panier est plein.
     const ready = !!story && this.ready;
-    const goal = t.full || t.left < 35 ? (t.atCamp || t.atStop ? null : { angle: t.campAngle, c: '#e2342c' }) : ready && story!.dist > 5 ? { angle: story!.angle, c: '#9a7fe0' } : ready ? null : seek && seek.dist > 2.5 ? { angle: seek.angle, c: '#5cc03a' } : seek ? null : story && story.dist > 5 ? { angle: story.angle, c: '#9a7fe0' } : null, way = $('tr-way');
+    const can = { seek: !!seek && seek.dist > 2.5, story: !!story && story.dist > 5, camp: !t.atCamp && !t.atStop };
+    if (this.aim && !can[this.aim]) this.aim = '';
+    const to = (k: 'seek' | 'story' | 'camp') => ({ k, angle: k === 'seek' ? seek!.angle : k === 'story' ? story!.angle : t.campAngle, c: k === 'seek' ? '#5cc03a' : k === 'story' ? '#9a7fe0' : '#e2342c' });
+    // Un seul but à la fois : celui qu'on a touché en haut de l'écran, sinon le plus utile.
+    const goal = this.aim ? to(this.aim) : t.full || t.left < 35 ? (t.atCamp || t.atStop ? null : to('camp')) : ready && story!.dist > 5 ? to('story') : ready ? null : seek && seek.dist > 2.5 ? to('seek') : seek ? null : story && story.dist > 5 ? to('story') : null, way = $('tr-way');
+    for (const k of ['seek', 'story', 'camp'] as const) $(`tr-${k}`).classList.toggle('goal', goal?.k === k);
     way.className = goal && !t.picking ? 'on' : '';
     if (goal) { px(way, hs.x + Math.sin(goal.angle) * 78, hs.y - Math.cos(goal.angle) * 62); way.style.transform = `translate(-50%, -50%) rotate(${goal.angle}rad)`; way.style.color = goal.c; }
     const arrow = $('tr-arrow');
