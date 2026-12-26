@@ -207,6 +207,8 @@ export class Planet {
   lost = false;
   /** Le jour attend la première cueillette. */
   calm = false;
+  /** Dit si une plante est encore à reconnaître : la loupe du bandeau mène à la plus proche. */
+  unknown: (id: string) => boolean = () => false;
   /** On s'est éloigné de la serre : pousser sa porte veut maintenant dire rentrer. */
   private out = false;
   slowed = false;
@@ -846,6 +848,30 @@ export class Planet {
     if (!best) return null;
     return { angle: Math.atan2(-(best.thing.x - this.px), best.thing.z - this.pz), dist: Math.hypot(best.thing.x - this.px, best.thing.z - this.pz), id: lv >= 5 ? best.id : null };
   }
+  /** La plante à découvrir la plus proche, buissons compris une fois qu'il n'y a plus rien à découvert. */
+  get seek(): { angle: number; dist: number } | null {
+    if (this.full) return null;
+    let best: Find | null = null, bd = Infinity;
+    for (const f of this.finds) {
+      if (f.taken || !this.unknown(f.id) || Math.hypot(f.thing.x, f.thing.z) > this.edge) continue;
+      const d = Math.hypot(f.thing.x - this.px, f.thing.z - this.pz) + (f.cover ? 40 : 0);
+      if (d < bd) { bd = d; best = f; }
+    }
+    return best ? { angle: Math.atan2(best.thing.x - this.px, -(best.thing.z - this.pz)), dist: Math.hypot(best.thing.x - this.px, best.thing.z - this.pz) } : null;
+  }
+  /** Une clairière réveillée sert d'étape : le ballon d'Ama y attend. */
+  get atStop(): boolean { return this.glades.some((g) => !g.asleep && Math.hypot(g.x - this.px, g.z - this.pz) < GLADE + 1.2); }
+  /** On arrive en ballon au bord d'une clairière réveillée, le regard vers la suite. */
+  land0(ring: number, to: { x: number; z: number }): void {
+    const g = this.glades.find((v) => v.ring === ring);
+    if (!g) return;
+    const d = Math.hypot(to.x - g.x, to.z - g.z) || 1;
+    this.fx = (to.x - g.x) / d; this.fz = (to.z - g.z) / d;
+    this.px = g.x + this.fx * (GLADE + 0.8); this.pz = g.z + this.fz * (GLADE + 0.8);
+    this.out = true;
+  }
+  /** Le ballon ramène à la serre sans refaire le chemin. */
+  lift(): void { if (this.atStop && !this.picking && !this.ended) this.finish(); }
   get campDist(): number {
     return Math.hypot(this.px, this.pz);
   }
@@ -1020,11 +1046,13 @@ export class Planet {
 
     if (!this.ended && !this.picking && this.waking <= 0) {
       const before = Math.ceil(this.left);
-      if (!this.calm || this.basket.length) this.left = Math.max(0, this.left - dt);
+      // Le soleil attend celui qui plante : personne n'est chassé d'une clairière à moitié ravivée.
+      const planting = this.glades.some((g) => g.asleep && g.ring < this.reach && g.beds.some(Boolean) && Math.hypot(g.x - this.px, g.z - this.pz) < GLADE + 1);
+      if ((!this.calm || this.basket.length) && !planting) this.left = Math.max(0, this.left - dt);
       if (Math.ceil(this.left) !== before) this.onChange();
       if (!this.dusk && this.left < 35) { this.dusk = true; this.onEvent('dusk'); }
       if (this.left <= 0) {
-        if (!this.atCamp) {
+        if (!this.atCamp && !this.atStop) {
           // Surpris par la nuit : on rentre à tâtons en semant la moitié du panier.
           this.lost = true;
           this.basket = this.basket.slice(0, Math.ceil(this.basket.length / 2));

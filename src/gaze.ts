@@ -17,8 +17,9 @@ const one = (x: number, y: number, r: number, ok: boolean, why = ''): Part => ({
 export function touchOf(id: string, q: Look): Touch | null {
   const b = BOTANY[id], [form, n, port] = b.flower;
   let ask = '', parts: Part[] = [], why = q.why, count = false;
+  if (q.about[0] === 'cousine') return null;
   if (/^Compte/.test(q.ask)) {
-    ask = 'Compte-les en les touchant une par une.';
+    ask = `${q.ask.replace(/\.$/, '')}, en les touchant une par une.`;
     count = true;
     parts = form === 'griffe' && n === 5 ? [-0.62, 0.62, -1.75, 1.75, Math.PI].map((a) => one(Math.sin(a) * 0.6, -Math.cos(a) * 0.6, 0.34, true)) : around(n, form === 'tube' ? 0.4 : 0.62, form === 'tube' ? 0.26 : 0.34, true);
   } else if (form === 'orchidee' && q.about.includes('labelle')) {

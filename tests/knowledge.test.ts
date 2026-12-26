@@ -4,7 +4,8 @@ import { SPECIES, ZONES } from '../src/data';
 import * as k from '../src/knowledge';
 import { hit, touchOf } from '../src/gaze';
 import { clue, SEEDS, WAKES } from '../src/seeds';
-import { night, visit } from '../src/returns';
+import { FAMILY_OF, SIGN } from '../src/families';
+import { night, NOTES, visit } from '../src/returns';
 import * as sim from '../src/sim';
 
 const seq = (n: number) => () => { n = (n * 48271 + 11) % 2147483647; return (n % 100003) / 100003; };
@@ -158,5 +159,29 @@ describe('savoir', () => {
     const p = { sp: 'olivier', prog: 1, water: 0, pests: 0, q: 90, vr: 0 };
     expect(sim.lookOf(p, 0.3)).toBe(1);
     expect(sim.lookOf({ ...p, prog: 0.5 }, 1)).toBeLessThan(0.8);
+  });
+  it('chaque espèce a sa famille, et une fleur sans leçon neuve fait chercher sa cousine', () => {
+    for (const sp of SPECIES) expect(FAMILY_OF[sp.id], sp.id).toBeTruthy();
+    const s = sim.newState(0);
+    s.know = { gerbera: 1, cosmos: 3 };
+    expect(k.cousin(s, 'gerbera', seq(1))).toBeNull();
+    s.know = { ...s.know, sauge: 3, rose: 3 };
+    const q = k.cousin(s, 'gerbera', seq(1))!;
+    expect(q.options[q.right]).toBe('Cosmos');
+    expect(touchOf('gerbera', q)).toBeNull();
+    const count: Record<string, number> = {};
+    for (const f of Object.values(FAMILY_OF)) count[f] = (count[f] ?? 0) + 1;
+    for (const [f, n] of Object.entries(count)) if (n > 1) expect(SIGN[f], f).toBeTruthy();
+  });
+  it('les feuillets de Mélisse arrivent une nuit après l\'autre, dans l\'ordre', () => {
+    const s = sim.newState(0), rng = seq(4);
+    for (const id of ['sauge', 'lavande', 'basilic']) { sim.discOf(s, id).bloomed = true; (s.know ??= {})[id] = 3; }
+    const got = Array.from({ length: 20 }, () => visit(s, 9 * 3600, rng)).filter((v) => v?.kind === 'mot').map((v) => v!.text);
+    expect(got).toEqual(NOTES);
+  });
+  it('une zone neuve offre une graine qui s\'y plaît', () => {
+    const s = sim.newState(0), id = sim.zoneGift(s, 1, seq(3))!;
+    expect(s.seeds[id]).toBeGreaterThan(0);
+    expect(sim.fitOf(SPECIES.find((sp) => sp.id === id)!, sim.zoneClimate(s, ZONES[1]))).toBeGreaterThanOrEqual(1);
   });
 });

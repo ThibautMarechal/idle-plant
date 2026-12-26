@@ -96,7 +96,24 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
   const [form, edge, vein, touch] = b.leaf, base = hex(color), dark = hex(color, -0.42), pale = hex(color, 0.45), stem = hex(color, -0.18);
   const full = (prof: (t: number) => number) => { blade(c, prof, edge); c.fillStyle = base; c.fill(); skin(c, touch); veins(c, vein, prof, dark, pale); if (touch === 'duvet') fringe(c, prof); blade(c, prof, edge); ink(c, null); };
   if (square(b)) squareStem(c, base, pale, stem);
+  if (is(b, 'zinnia')) {
+    // Deux feuilles face à face, sans queue : leur base embrasse la tige.
+    line(c, [0, 1.0, 0, -0.95], INK, 0.12); line(c, [0, 1.0, 0, -0.95], stem, 0.075);
+    for (const s of [-1, 1]) spin(c, 0, 0.42, s * 0.95, 1, () => {
+      const p = () => { c.beginPath(); c.moveTo(0, 0.05); c.bezierCurveTo(-0.34, -0.02, -0.36, -0.55, 0, -1.02); c.bezierCurveTo(0.36, -0.55, 0.34, -0.02, 0, 0.05); c.closePath(); };
+      p(); c.fillStyle = base; c.fill(); skin(c, touch); for (const q of [-0.2, 0, 0.2]) line(c, [0, 0, q * 1.5, -0.45, q * 0.5, -0.88], pale, q ? 0.022 : 0.036); p(); ink(c, null);
+    });
+    for (const s of [-1, 1]) spin(c, 0, -0.62, s * 0.7, 0.4, () => { c.beginPath(); c.moveTo(0, 0.05); c.bezierCurveTo(-0.34, -0.02, -0.36, -0.55, 0, -1.02); c.bezierCurveTo(0.36, -0.55, 0.34, -0.02, 0, 0.05); c.closePath(); ink(c, hex(color, 0.16), 0.08); line(c, [0, 0, 0, -0.8], pale, 0.06); });
+    return;
+  }
   if (form === 'ovale' || form === 'lance') { line(c, [0, 1.0, 0, 0.75], stem, 0.07); full(PROFILE[form]); if (PEARLS.has(idOf(b))) beads(c, form === 'lance' ? 0.5 : 1); return; }
+  if (is(b, 'dendrobium')) {
+    // Une canne à nœuds, et ses feuilles l'une après l'autre, à gauche puis à droite.
+    c.save(); c.translate(0, 0.14); c.scale(0.84, 0.84);
+    line(c, [0.06, 1.0, -0.06, 0.1, 0.06, -0.72], INK, 0.2); line(c, [0.06, 1.0, -0.06, 0.1, 0.06, -0.72], stem, 0.14);
+    for (let i = 0; i < 6; i++) { const y = 0.72 - i * 0.29, s = i % 2 ? 1 : -1; line(c, [-0.08, y, 0.09, y - 0.02], INK, 0.026); spin(c, s * 0.05, y, s * (1.02 - i * 0.1), 0.62 - i * 0.03, () => { c.translate(0, -0.8); full((t) => PROFILE.lance(t) * 0.72); }); }
+    c.restore(); return;
+  }
   if (is(b, 'thym')) {
     // Un brin dur comme du bois, ses feuilles minuscules deux par deux, et l'une d'elles vue de près.
     line(c, [0.42, 0.3, 0.46, -0.3, 0.4, -0.95], '#8a6040', 0.045);
@@ -190,14 +207,16 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     twig(0, -0.62, 0, 0.26);
     return;
   }
-  // Le cosmos : une feuille réduite à des fils verts.
+  // Le cosmos : une feuille réduite à des fils verts, encrée comme les autres, la pointe entière.
   if (form === 'dentelle' && b.leaf[2] === 'cachees') {
-    line(c, [0, 1.0, 0, -0.85], base, 0.04);
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
-      const y = 0.66 - i * 0.26, L = 0.66 - i * 0.07, X = s * L, Y = y - 0.34;
-      line(c, [0, y, X * 0.5, y - 0.08, X, Y], base, 0.035);
-      line(c, [X * 0.45, y - 0.12, X * 0.6, y - 0.34, X * 0.52, y - 0.46], base, 0.028);
-      line(c, [X * 0.6, y - 0.17, X * 0.9, y - 0.12, X * 1.12, y - 0.16], base, 0.028);
+    for (const [w, col] of [[0.075, INK], [0.036, base]] as const) {
+      line(c, [0, 1.0, 0, -0.92], col, w + 0.012);
+      for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
+        const y = 0.66 - i * 0.25, L = 0.7 - i * 0.1, X = s * L, Y = y - 0.3 + i * 0.01;
+        line(c, [0, y, X * 0.5, y - 0.06, X, Y], col, w);
+        line(c, [X * 0.4, y - 0.08, X * 0.5, y - 0.24, X * 0.46, y - 0.36], col, w);
+        line(c, [X * 0.62, y - 0.15, X * 0.9, y - 0.12, X * 1.16, y - 0.13], col, w);
+      }
     }
     return;
   }
@@ -318,7 +337,7 @@ function floret(c: C, form: FlowerForm, n: number, col: number, leafCol: number,
     }
     petals(c, n || 12, 0.92, n ? Math.min(0.55, 1.75 / n) : 0.13, f, n > 6 || !n ? 0.8 : 1.05); heart(n ? 0.17 : 0.2); break;
     case 'passion': petals(c, 10, 0.95, 0.24, '#f6f4ea', 0.9); for (let i = 0; i < 44; i++) { const a = (i / 44) * TAU; line(c, [Math.sin(a) * 0.16, Math.cos(a) * 0.16, Math.sin(a) * 0.62, Math.cos(a) * 0.62], i % 2 ? '#4a6ad0' : '#7a4ab0', 0.026); } dot(c, 0, 0, 0.16, '#dfe8a0'); for (const a of [0, 2.1, 4.2]) { line(c, [0, 0, Math.sin(a) * 0.32, -Math.cos(a) * 0.32], '#5a2a4a', 0.05); dot(c, Math.sin(a) * 0.34, -Math.cos(a) * 0.34, 0.065, '#5a2a4a'); } break;
-    case 'capitule': { const k = n || 21; petals(c, k, 0.95, n ? 0.27 : 0.13, f, n ? 1.15 : 0.95); if (!n) petals(c, 17, 0.68, 0.12, light, 0.95, 0.1); dot(c, 0, 0, 0.36, '#8a5a24'); for (let i = 1; i < 70; i++) { const a = i * 2.39996, r = 0.042 * Math.sqrt(i); dot(c, Math.sin(a) * r, Math.cos(a) * r, 0.022, i % 3 ? gold : '#e09a20', 0); } break; }
+    case 'capitule': { const k = n || 21; petals(c, k, 0.95, n ? 0.27 : 0.13, f, n ? 1.15 : 0.95); if (!n) petals(c, 17, 0.68, 0.12, light, 0.95, 0.1); const brown = !b || is(b, 'tournesol'), eye = brown ? '#8a5a24' : is(b!, 'protea') ? '#f0d8d0' : is(b!, 'sabre') ? '#c89a3a' : '#f2b92c'; dot(c, 0, 0, 0.36, eye); for (let i = 1; i < 70; i++) { const a = i * 2.39996, r = 0.042 * Math.sqrt(i); dot(c, Math.sin(a) * r, Math.cos(a) * r, 0.022, brown ? (i % 3 ? gold : '#e09a20') : i % 3 ? '#fff0a0' : '#c07a18', 0); } break; }
     case 'double': for (const [k, r, w] of [[9, 0.95, 0.34], [8, 0.76, 0.3], [6, 0.55, 0.26], [5, 0.34, 0.2]] as const) petals(c, k, r, w, r > 0.7 ? f : light, 1.25, r * 3); heart(0.1); break;
     case 'cloche': if (b && is(b, 'fuchsia')) {
       // Quatre sépales rouges ouverts sur une jupe violette, et des étamines qui pendent.

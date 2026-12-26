@@ -8,6 +8,7 @@ import * as know from './knowledge';
 import type { Learned, Mark } from './knowledge';
 import { hit, rubbing, touchOf } from './gaze';
 import type { Touch } from './gaze';
+import { FAMILY_OF } from './families';
 import { fillPlates, plate } from './plate';
 import { flipping, turntable } from './turn';
 import { SEEDS, WAKES } from './seeds';
@@ -65,9 +66,9 @@ export class Learn {
   /** La loupe vient de trouver : on fait sortir la feuille au crayon, ou l'on touche la fleur. La question vient après le geste. */
   study(id: string, mark: 'feuille' | 'fleur', done: () => void): void {
     this.id = id; this.mark = mark; this.done = done; this.wild = null; this.counted.clear();
-    const q = (this.look = know.lookAt(id, mark, Math.random, know.fresh(this.host.state(), id, mark).map((n) => n.id))), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null);
+    const s = this.host.state(), want = know.fresh(s, id, mark).map((n) => n.id), q = (this.look = (mark === 'fleur' && !want.length ? know.cousin(s, id) : null) ?? know.lookAt(id, mark, Math.random, want)), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null);
     const opts = `<div class="ln-opts">${q.options.map((o, k) => `<button class="btn" data-learn="opt:${k}">${esc(o)}</button>`).join('')}</div>`;
-    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)}</i>${big(id, mark)}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}`, 'study');
+    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)} · ${FAMILY_OF[id]}</i>${big(id, mark)}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}`, 'study');
     play('page');
     const el = $('learn'), host = el.querySelector<HTMLElement>('.plate')!;
     if (t) { host.classList.add('live'); host.addEventListener('pointerdown', (e) => { if (performance.now() - this.shownAt > 450) this.poke(host, e); }); return; }
@@ -202,7 +203,7 @@ export class Learn {
   riddle(id: string, part: 'feuille' | 'fleur', ids: string[], coins: number, done: () => void): void {
     this.id = id; this.look = null; this.done = () => {};
     this.wild = { ids, pick: done, tell: part, riddle: coins };
-    this.show(`<h2>De quelle plante\u00a0?</h2><div class="ln-two one">${big(id, part)}</div><p class="ln-ask">${part === 'feuille' ? 'Tu as déjà observé cette feuille.' : 'Tu as déjà observé cette fleur.'}</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b></button>`).join('')}`, 'wild');
+    this.show(`<h2>De quelle plante\u00a0?</h2><div class="ln-two one">${big(id, part)}</div><p class="ln-ask">${BOTANY[id].flower[0] === 'spores' && part === 'fleur' ? 'Tu as déjà observé ces spores.' : part === 'feuille' ? 'Tu as déjà observé cette feuille.' : 'Tu as déjà observé cette fleur.'}</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b></button>`).join('')}`, 'wild');
     play('page');
   }
 
@@ -228,7 +229,7 @@ export function pageHtml(s: State, id: string): string {
     const info = know.MARKS.find((x) => x.id === m)!, ok = know.known(s, id, m);
     return `<div class="obs ${ok ? 'ok' : ''}"><div class="obs-pic">${ok ? draw : pic(m === 'milieu' ? 'globe' : m === 'usage' ? 'bowl' : m === 'graine' ? 'seed' : 'search')}</div><div><b>${know.markName(id, m)}</b><p>${esc(ok ? text : info.how)}</p></div></div>`;
   };
-  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}</i><b>${know.mastered(s, id) ? 'Page complète · vente +25 %' : `${know.marks(s, id)} sur ${know.MARKS.length}${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>
+  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}<br>${FAMILY_OF[id]}</i><b>${know.mastered(s, id) ? 'Page complète · vente +25 %' : `${know.marks(s, id)} sur ${know.MARKS.length}${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>
     ${cell('feuille', b.leafText, big(id, 'feuille'))}${cell('fleur', b.flowerText, big(id, 'fleur'))}${cell('graine', SEEDS[id].text, big(id, 'graine'))}${cell('milieu', b.wild, `<span class="obs-ico">${pic('globe')}</span>`)}${cell('usage', b.useText, `<span class="obs-ico">${pic(USE_PIC[b.use])}</span>`)}</div>`;
 }
 const USE_PIC: Record<string, string> = { cuisine: 'basket', tisane: 'bowl', parfum: 'flask', teinture: 'palette', soin: 'bowl', matiere: 'box', symbole: 'star', jardin: 'pot', science: 'search' };

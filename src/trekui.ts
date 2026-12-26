@@ -34,7 +34,7 @@ export class TrekUI {
   private woke = false;
 
   constructor(readonly scene: Scene3D, private on: Host) {
-    $('trek').innerHTML = `<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr">${needle('#f2b51f')}</b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow">${needle('#e2342c')}</b><span id="tr-dist"></span></span></div><div class="tr-row"><span class="pill" id="tr-story">🌫️<b id="tr-sarr">${needle('#8a6fd0')}</b><span id="tr-sd"></span></span></div></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><div id="tr-dig"><i></i></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>`;
+    $('trek').innerHTML = `<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr">${needle('#f2b51f')}</b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow">${needle('#e2342c')}</b><span id="tr-dist"></span></span></div><div class="tr-row"><span class="pill" id="tr-seek">🔍<b id="tr-karr">${needle('#5aa83a')}</b><span id="tr-kd"></span></span><span class="pill" id="tr-story">🌫️<b id="tr-sarr">${needle('#8a6fd0')}</b><span id="tr-sd"></span></span></div></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><div id="tr-dig"><i></i></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>`;
     this.trek = new Planet($('trgl') as HTMLCanvasElement);
     this.trek.onChange = () => this.hud();
     this.pick = new Pick($('pkc') as HTMLCanvasElement);
@@ -50,7 +50,7 @@ export class TrekUI {
       $('pk-title').innerHTML = `${esc(sp.name)}<small>${how.title}</small>`;
       $('pk-hint').textContent = how.hint;
       play('tap');
-      this.pick.start(id, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease, photo(buildPlant(sp, 4, 1), 420));
+      this.pick.start(id, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease, photo(buildPlant(sp, 4, 1), 420, Math.PI));
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
@@ -67,6 +67,7 @@ export class TrekUI {
       else if (kind === 'dusk') { play('tap'); this.on.toast('Le soleil se couche : rentre à la serre avant la nuit !'); }
     };
     $('tr-label').addEventListener('click', () => this.trek.touchNear());
+    $('tr-camp').addEventListener('click', () => this.trek.lift());
     this.trek.onEnd = () => this.home();
     this.trek.onBed = (ring, k) => this.plant(ring, k);
     this.trek.onWake = (ring) => this.wake(ring);
@@ -81,9 +82,16 @@ export class TrekUI {
       const b = land * LAND_BIOMES + ring, c = CLEARINGS[b];
       return { ring, x: c.x, z: c.z, beds: journey.bedsOf(s, b).map((h) => h?.sp ?? null), asleep: !journey.awake(s, b) };
     });
-    this.trek.open(sim.planetFinds(s, Math.random), { ...sim.trekSetup(s), reach: sim.trekReach(s), land, glades });
+    const fresh = (id: string) => !known(s, id, 'milieu');
+    this.trek.unknown = (id) => !known(this.on.state(), id, 'milieu');
+    // Ce qu'on ne connaît pas encore pousse le plus près de la porte.
+    const finds = sim.planetFinds(s, Math.random).sort((a, b) => a.ring - b.ring || a.tier - b.tier || Number(fresh(b.id)) - Number(fresh(a.id)));
+    this.trek.open(finds, { ...sim.trekSetup(s), reach: sim.trekReach(s), land, glades });
     // La toute première sortie prend son temps : le soleil n'avance qu'après une première plante.
     this.trek.calm = sim.trekOf(s).done === 0;
+    // La suite est loin : on repart de la dernière clairière réveillée, plutôt que de refaire tout le chemin.
+    const next = glades.find((g) => g.asleep && g.ring < sim.trekReach(s)), from = next ? glades.filter((g) => !g.asleep && g.ring < next.ring).pop() : undefined;
+    if (next && from) { this.trek.land0(from.ring, next); this.on.toast(`Ama te dépose en ballon : ${CLEARINGS[land * LAND_BIOMES + from.ring].name.toLowerCase()}.`); }
     this.hud();
   }
 
@@ -144,7 +152,7 @@ export class TrekUI {
     const shown = t.basket.map((id) => EMOJI[id] + (count[id]-- > 0 ? '✨' : '')).slice(-room).join('');
     const b = t.cap > room ? `🧺 ${shown} ${t.basket.length}/${t.cap}` : `🧺 ${shown}${'·'.repeat(Math.max(0, t.cap - t.basket.length))}${t.loot.clay ? ` 🧱${t.loot.clay}` : ''}${t.loot.coins ? ` 🪙${t.loot.coins}` : ''}`;
     if ($('tr-basket').textContent !== b) $('tr-basket').textContent = b;
-    const dist = t.atCamp ? '🏡 Pousse la porte' : `🏡 ${Math.round(t.campDist)} m`;
+    const dist = !t.atCamp && t.atStop ? '🎈 Rentrer en ballon' : t.atCamp ? '🏡 Pousse la porte' : `🏡 ${Math.round(t.campDist)} m`;
     if ($('tr-dist').textContent !== dist) $('tr-dist').textContent = dist;
     // Boussole : la plante rare la plus proche.
     const rare = t.compass ? t.rare : null;
@@ -156,11 +164,16 @@ export class TrekUI {
     }
     // L'aiguille lilas montre la clairière endormie.
     const story = t.story;
-    ($('tr-story') as HTMLElement).style.display = story && story.dist > 5 ? '' : 'none';
-    if (story) { ($('tr-sarr') as HTMLElement).style.transform = `rotate(${story.angle}rad)`; setText('tr-sd', `${Math.round(story.dist)} m`); }
+    // À la première sortie, une seule chose à suivre : la plante à reconnaître. La brume vient ensuite.
+    const seek = t.seek;
+    ($('tr-seek') as HTMLElement).style.display = seek && seek.dist > 2.5 ? '' : 'none';
+    if (seek) { ($('tr-karr') as HTMLElement).style.transform = `rotate(${seek.angle}rad)`; setText('tr-kd', `Inconnue, ${Math.round(seek.dist)} m`); }
+    ($('tr-story') as HTMLElement).style.display = story && story.dist > 5 && !(t.calm && !t.basket.length) ? '' : 'none';
+    if (story) { ($('tr-sarr') as HTMLElement).style.transform = `rotate(${story.angle}rad)`; setText('tr-sd', `Brume, ${Math.round(story.dist)} m`); }
     const arrow = $('tr-arrow');
     arrow.style.transform = `rotate(${t.campAngle}rad)`;
-    arrow.style.visibility = t.atCamp ? 'hidden' : 'visible';
+    arrow.style.display = t.atCamp || t.atStop ? 'none' : '';
+    $('tr-camp').classList.toggle('go', !t.atCamp && t.atStop);
     const stick = $('tr-stick');
     stick.className = t.stick ? 'on' : '';
     if (t.stick) {

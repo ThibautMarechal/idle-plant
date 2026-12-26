@@ -7,7 +7,7 @@ import { grad, mix, shade } from './sculpt';
 import type { LeafSpec, Paint, Sculpt } from './sculpt';
 
 export type FlowerKind =
-  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
+  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'ray' | 'eight' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
   | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
 
@@ -86,6 +86,15 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       for (const [a, len, w] of [[-0.42, 1, 0.9], [0.42, 1, 0.9], [Math.PI, 0.86, 0.62], [Math.PI - 0.95, 0.86, 0.62], [Math.PI + 0.95, 0.86, 0.62]] as const) s.place(Math.sin(a) * z * 0.12, 0, -Math.cos(a) * z * 0.12, Math.PI - a, 1.1, 0, 1, () => s.leaf(petal(z * len, z * w, grad(center, color), { shape: 'spoon', bend: 0.35, wave: 0.14, seg: 5 })));
       s.ball(0, z * 0.08, 0, z * 0.14, z * 0.08, z * 0.14, 0x8a2a14, 4);
       s.tube([new THREE.Vector3(0, 0, -z * 0.05), new THREE.Vector3(0, -z * 0.5, -z * 0.25), new THREE.Vector3(0, -z * 1.0, -z * 0.2)], z * 0.13, z * 0.03, grad(color, 0xf6c23a), 5);
+      break;
+    // Un vrai capitule : trois rangs de languettes à plat, et le cœur jaune bien visible.
+    case 'ray':
+      for (const [n, t, l, q] of [[12, 1.42, 1, 0], [11, 1.2, 0.84, 0.26], [9, 0.98, 0.66, 0.5]] as const) ring(s, n, t, petal(z * l, z * 0.34, grad(shade(color, -0.12 + q * 0.2), shade(color, 0.04 + q * 0.2)), { shape: 'spoon', bend: -0.2 }), z * q * 0.16, 0, q);
+      heart(s, z * 0.32, center, z * 0.22, 0.75);
+      break;
+    case 'eight':
+      ring(s, 8, 1.35, petal(z, z * 0.52, pet, { shape: 'spoon' }));
+      heart(s, z * 0.24, center, z * 0.05);
       break;
     case 'five':
       ring(s, 5, 1.2, petal(z, z * 0.78, pet, { shape: 'spoon' }));

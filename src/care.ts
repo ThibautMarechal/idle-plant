@@ -8,7 +8,7 @@ import { objectPic } from './icons';
 import * as journey from './journey';
 import * as sim from './sim';
 import { play } from './sound';
-import { known, totals } from './knowledge';
+import { marks, known, totals } from './knowledge';
 import { plate } from './plate';
 import type { UI } from './ui';
 import { $, clock, EMOJI, esc, fillPics, fmt, stars, theSoil, vname } from './uikit';
@@ -204,7 +204,7 @@ export class Care {
     play('tap');
     if (!p) return;
     this.ui.toast(id === 'loupe' ? (p.prog < 0.35 ? 'Trop petite pour la loupe : laisse-la sortir ses feuilles.' : p.prog < 1 && !known(s, p.sp, 'fleur') ? 'Sa feuille est notée. Reviens quand elle fleurira.' : 'Tu as déjà tout noté sur elle.')
-      : id === 'can' ? 'Le goutte-à-goutte s\'en occupe.' : id === 'fert' ? 'Plus d\'engrais : composte une graine en trop.' : id === 'store' ? 'La réserve est pleine.' : 'Aucun client n\'attend cette plante.');
+      : id === 'can' ? 'Le goutte-à-goutte s\'en occupe.' : id === 'fert' ? 'Plus d\'engrais : composte une graine en trop.' : id === 'store' ? 'La réserve est pleine. Vends quelques plantes à l\'étal.' : 'Aucun client n\'attend cette plante.');
   }
   private grab(id: string, from: HTMLElement, x: number, y: number): void {
     const el = document.createElement('div');
@@ -273,7 +273,9 @@ export class Care {
       this.tray = '';
       this.refresh();
       // La toute première découverte ouvre la page : on voit la case remplie, et les quatre qui attendent.
-      if (totals(this.ui.s).marks === 1) this.ui.act('fiche', id);
+      const n = totals(this.ui.s).marks, ripe = (this.ui.s.slots[this.slot].plant?.prog ?? 0) >= 1;
+      if (n === (ripe ? 2 : 1) && marks(this.ui.s, id) === n) this.ui.act('fiche', id);
+      else if (n === 1) this.ui.toast('Et sa fleur ? Repasse la loupe dessus.');
     });
   }
 
@@ -397,16 +399,16 @@ export class Care {
     if (!p) return;
     if (p.water > 0.95) { this.ui.float(i, 'Assez d\'eau'); return; }
     if (sim.drowns(s, i)) { this.ui.toast('Sa terre est encore humide : attends un peu.'); return; }
-    if (!sim.water(s, i)) return;
+    if (!sim.water(s, i, 0.7)) return;
     play('water');
     this.ui.scene.pop(i);
     this.ui.burst(i, 'eau');
     const h = (s.hints ??= {});
-    if (!h.pour) { h.pour = true; this.ui.toast('Mieux : garde le doigt sur l\'arrosoir et verse jusqu\'à la zone verte.'); }
+    if (!h.pour) { h.pour = true; this.ui.toast('Arrosée à peu près. Garde le doigt sur l\'arrosoir et vise la zone verte : elle pousse plus vite et devient plus belle.'); }
   }
   private poured(level: number): void {
     const s = this.ui.s, i = this.slot, r = sim.pour(s, i, level);
-    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Parfait ! Elle repart.', 'win'); this.ui.burst(i, 'or'); }
+    if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Bien dosé ! Plus belle, plus vite', 'win'); this.ui.burst(i, 'or'); }
     else if (r === 'trop') { play('bad'); this.ui.buzz(60); this.ui.float(i, 'Trop d\'eau !', 'lose'); this.ui.burst(i, 'eau'); }
     else if (r === 'court') this.ui.float(i, 'Encore un peu ?');
     this.ui.scene.pop(i);

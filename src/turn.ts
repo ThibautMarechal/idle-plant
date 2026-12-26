@@ -3,11 +3,12 @@ import { SPECIES_BY_ID } from './data';
 import { photo } from './icons';
 import { buildPlant } from './plants3d';
 
+/** Une plante regarde vers +z : la photo se prend de face. */
 const STEPS = 20;
 /** Remplit `host` ; rend faux si l'appareil ne sait pas dessiner la plante. */
 export function turntable(host: HTMLElement, id: string): boolean {
   const plant = buildPlant(SPECIES_BY_ID[id], 4, 1), shots: (HTMLCanvasElement | null)[] = [];
-  const shot = (k: number) => (shots[k] ??= photo(plant, 400, (k / STEPS) * Math.PI * 2)), first = shot(0);
+  const shot = (k: number) => (shots[k] ??= photo(plant, 400, Math.PI + (k / STEPS) * Math.PI * 2)), first = shot(0);
   if (!first) return false;
   const el = document.createElement('canvas'), c = el.getContext('2d')!;
   el.width = first.width; el.height = first.height;

@@ -49,7 +49,8 @@ const soon = (left: number): string => {
   return `${d.getDate() === new Date().getDate() ? '' : 'demain '}vers ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
 };
 /** « Une aromatique, une fougère » : les familles demandées se nomment, un dessin seul ne se devine pas. */
-const ONE_OF: Record<Family, string> = { succulentes: 'une succulente', aromatiques: 'une aromatique', fougeres: 'une fougère', orchidees: 'une orchidée', fleurs: 'une fleur', tropicales: 'une tropicale', carnivores: 'une carnivore', arbustes: 'un arbuste' };
+const TWO_OF: Record<Family, string> = { succulentes: 'deux succulentes', aromatiques: 'deux aromatiques', fougeres: 'deux fougères', orchidees: 'deux orchidées', fleurs: 'deux plantes à fleurs', tropicales: 'deux tropicales', carnivores: 'deux carnivores', arbustes: 'deux arbustes' };
+const ONE_OF: Record<Family, string> = { succulentes: 'une succulente', aromatiques: 'une aromatique', fougeres: 'une fougère', orchidees: 'une orchidée', fleurs: 'une plante à fleurs', tropicales: 'une tropicale', carnivores: 'une carnivore', arbustes: 'un arbuste' };
 /** Pour chaque objectif : où emmener le joueur quand il le touche, et quoi lui dire. */
 const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
@@ -182,7 +183,7 @@ export class UI {
     });
     $('stall').innerHTML = '<canvas id="slgl"></canvas><div class="tr-top"><div class="tr-row"><span class="pill" id="sl-earn"></span><span class="pill" id="sl-combo"></span><span class="pill" id="sl-queue"></span><button class="btn small" data-act="stall-close">Fermer</button></div></div><div id="sl-bubbles"></div><p id="sl-hint" class="on"></p>';
     this.stall = new Stall($('slgl') as HTMLCanvasElement);
-    this.stall.wishOf = (left) => sim.stallWish(left, Math.random, sim.collection(this.s).bloomed);
+    this.stall.wishOf = (left) => know.useWish(this.s, left.map((h) => h.sp)) ?? sim.stallWish(left, Math.random, sim.collection(this.s).bloomed);
     this.stall.sureOf = (w, id) => know.sure(this.s, w, id);
     this.stall.onSale = (h, wish, patience, combo) => sim.stallSell(this.s, h, sim.stallMult(!!wish, patience, combo, !!wish && typeof wish === 'object'));
     this.stall.onChange = () => this.stallHud();
@@ -710,7 +711,7 @@ export class UI {
         break;
       }
       case 'openzone':
-        if (sim.openZone(s, this.arg)) { this.toast(`${this.zname(this.arg)} : zone aménagée !`); this.buzz(30); const z = this.arg; this.close(); if (z === GARDEN_INDEX) this.scene.walk(1, 135); else this.goZone(z); }
+        if (sim.openZone(s, this.arg)) { const gift = this.arg < ZONES.length ? sim.zoneGift(s, this.arg) : null; this.toast(gift ? `${this.zname(this.arg)} : aménagé ! Dans un tiroir, une graine qui s'y plaira : ${SPECIES_BY_ID[gift].name}.` : `${this.zname(this.arg)} : zone aménagée !`); this.buzz(30); const z = this.arg; this.close(); if (z === GARDEN_INDEX) this.scene.walk(1, 135); else this.goZone(z); }
         else this.toast('Pas assez de pièces.');
         break;
       case 'craft':
@@ -875,7 +876,7 @@ export class UI {
         if (!q || q.done(s)) break;
         if (this.guide.show()) break;
         // La page à compléter : celle qui est déjà la plus avancée.
-        if (q.id === 'page1') { const id = Object.keys(s.know ?? {}).sort((a, b) => know.marks(s, b) - know.marks(s, a))[0]; if (id) { this.act('fiche', id); this.toast('Voici ta page la plus avancée. Les cases vides disent où chercher.'); break; } }
+        if (q.id === 'page1') { const id = Object.keys(s.know ?? {}).sort((a, b) => know.marks(s, b) - know.marks(s, a))[0]; if (id) { this.act('fiche', id); this.toast(!know.known(s, id, 'milieu') ? `${SPECIES_BY_ID[id].name} pousse aussi dehors : pars la reconnaître.` : !know.known(s, id, 'graine') ? 'Il lui manque sa graine : va la réveiller à la cave.' : !know.known(s, id, 'usage') ? 'Il lui manque son usage : garde-la en réserve et propose-la à l\'étal.' : 'Passe la loupe sur sa feuille et sur sa fleur.'); break; } }
         if (go?.sheet) this.open(go.sheet);
         this.toast(go?.tip ?? 'Continue à faire fleurir de nouvelles espèces : chaque sachet peut en cacher une.');
         break;
@@ -883,7 +884,7 @@ export class UI {
       case 'fiche': this.argId = arg; this.open('fiche', this.arg); break;
       case 'fact': { const note = document.getElementById('wl-note'); if (note) note.textContent = SPECIES_BY_ID[arg].fact; play('tap'); break; }
       case 'riddle': { const e = this.event; $('modal').className = ''; if (e?.id && e.ids) this.learn.riddle(e.id, e.part!, e.ids, RIDDLE_COINS, () => { this.bumpCoins(); this.refresh(true); }); break; }
-      case 'noorder': s.order = null; s.orderIn = 240; $('modal').className = ''; break;
+      case 'noorder': { const o = s.order; s.order = null; s.orderIn = 240; $('modal').className = ''; this.unsell = () => { if (o && !s.order) { s.order = o; this.refresh(true); } }; this.toast('Commande refusée.', 'Reprendre'); break; }
       case 'unsell': this.unsell?.(); this.unsell = null; $('toast').classList.remove('on'); break;
       case 'closemodal': $('modal').className = ''; break;
       case 'reset':
@@ -1068,7 +1069,7 @@ export class UI {
     setText('sl-combo', t.combo > 1 ? `🔥 Série de ${t.combo}` : `🌼 ${t.left} à vendre`);
     setText('sl-queue', `👥 ${t.queue}`);
     const bs = t.bubbles();
-    const html = bs.map((b) => `<div class="bub${b.wish && typeof b.wish === 'object' ? ' says' : ''}${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}">${b.wish && typeof b.wish === 'object' ? `<p>${esc(b.wish.say)}</p>` : `<b>${b.wish ? FAMILIES[b.wish].icon : '💛'}</b><small>${b.wish ? esc(FAMILIES[b.wish].name) : 'Coup de cœur'}</small>`}<i><u></u></i></div>`).join('');
+    const html = bs.map((b) => `<div class="bub${b.wish ? ' says' : ''}${b.aim ? ' aim' : ''}${b.fit ? ' fit' : ''}${b.left < 0.3 ? ' late' : ''}" data-seat="${b.seat}">${b.wish && typeof b.wish === 'object' ? `<p>${esc(b.wish.say)}</p>` : (b.wish ? `<p>${esc(know.FAMILY_SAY[b.wish as Family])}</p>` : '<b>💛</b><small>Coup de cœur</small>')}<i><u></u></i></div>`).join('');
     const box = $('sl-bubbles');
     if (html !== this.stallHtml) { this.stallHtml = html; box.innerHTML = html; }
     bs.forEach((b, k) => {
@@ -1135,7 +1136,8 @@ export class UI {
   /** L'objectif du moment. Pour une clairière, d'abord les familles qu'il reste à mettre en réserve. */
   private questText(q: sim.Quest): string {
     const miss = q.id.startsWith('clear') ? journey.promised(this.s).miss : [];
-    return miss.length ? `Pour la clairière, garde en réserve ${miss.map((f) => ONE_OF[f]).join(', ').replace(/, ([^,]*)$/, ' et $1')}` : q.text;
+    const list = [...new Set(miss)].map((f) => (miss.filter((x) => x === f).length > 1 ? TWO_OF[f] : ONE_OF[f]));
+    return miss.length ? `Pour la clairière, garde en réserve ${list.join(', ').replace(/, ([^,]*)$/, ' et $1')}` : q.text;
   }
 
   /** Quand il n'y a plus rien à faire de ses mains, on donne rendez-vous : la prochaine fleur, et l'heure. */
@@ -1161,10 +1163,10 @@ export class UI {
     if (!open.length && !event && !more) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
     const h = Math.floor(away / 3600), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
     const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, 4), m = $('modal');
-    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse${!open.length ? '' : `, et ${open.length === 1 ? 'une plante est à son plus beau' : `${open.length} plantes sont à leur plus beau`}`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'riddle' ? pic('mail') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${event?.kind === 'riddle' ? '<button class="btn gold" data-act="riddle">Regarder de plus près</button>' : `<button class="btn primary" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse${!open.length ? '' : `, et ${open.length === 1 ? 'une plante est à son plus beau' : `${open.length} plantes sont à leur plus beau`}`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'riddle' ? pic('mail') : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${event?.kind === 'riddle' ? '<button class="btn gold" data-act="riddle">Regarder de plus près</button>' : `<button class="btn primary" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
     this.event = event;
     fillPics(m);
-    for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
+    for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200, Math.PI); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
     this.saidAt = Date.now();
     m.className = 'on night';
     play('level');
@@ -1514,7 +1516,7 @@ export class UI {
     this.fete(title, `<div class="hero-plant">${EMOJI[id]}</div><div class="hname">${esc(vname(sp, vr))}<i>${esc(sp.latin)}</i></div><div class="st">${stars(n)}</div>${vr ? rarTag({ ...sp, rarity: sim.VARIANT_RARITY[vr] }) : rarTag(sp)}
       <p class="paper">${vr ? sim.VARIANT_TEXT[vr] : esc(sp.fact)}</p>`, 'bloom');
     // Une variante se montre telle qu'elle est dans son pot, pas sous sa couleur ordinaire.
-    const c = vr ? photo(buildPlant(sp, 4, 1, vr), 260) : null;
+    const c = vr ? photo(buildPlant(sp, 4, 1, vr), 260, Math.PI) : null;
     if (c) $('modal').querySelector('.hero-plant')!.replaceChildren(c);
   }
 

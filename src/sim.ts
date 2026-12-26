@@ -92,6 +92,9 @@ export interface State {
   hints?: Record<string, boolean>;
   /** Retours après au moins une heure d'absence : ce qui s'est passé change à chaque fois. */
   returns?: number;
+  /** Feuillets de Mélisse déjà lus, et dernière plante demandée de mémoire. */
+  notes?: number;
+  asked?: string;
   /** Expéditions : repos restant (s), taille du panier, milieux ouverts, sorties faites. */
   trek?: { rest: number; basket: number; open: boolean[]; done: number; boots?: boolean; lantern?: boolean; day?: number; land?: number; gear?: Partial<Record<GearId, number>> };
   /** Horloge du jeu, en secondes : elle fait tourner le jour et la nuit. */
@@ -1116,6 +1119,9 @@ export function planetFinds(s: State, rng: Rng, land = landOf(s)): { id: string;
   const out: { id: string; hidden: boolean; tier: number; ring: number }[] = [];
   for (let ring = 0; ring < trekReach(s, land); ring++) {
     const all = trekFinds(s, land * LAND_BIOMES + ring, rng);
+    // Une plante du carnet dont on ignore encore d'où elle vient : on la croise chez elle, près du chemin.
+    const home = SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && !known(s, sp.id, 'milieu') && growsIn(sp, BIOMES[land * LAND_BIOMES + ring]));
+    if (home.length) { const id = home[Math.floor(rng() * home.length)].id, at = all.findIndex((f) => f.tier === 0); if (at >= 0) all[at] = { id, hidden: false, tier: 0 }; }
     for (const tier of RING_TIERS[ring]) {
       const k = all.findIndex((f) => f.tier === tier);
       if (k >= 0) out.push({ ...all.splice(k, 1)[0], ring });
@@ -1199,12 +1205,12 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   return true;
 }
 
-export function water(s: State, i: number): boolean {
+export function water(s: State, i: number, level = 1): boolean {
   const p = s.slots[i].plant;
   if (!p || p.water > 0.95) return false;
   // Une plante qui craint l'eau souffre d'être arrosée alors que sa terre est encore humide.
   if (drowns(s, i)) { p.q = Math.max(10, p.q - 8); p.soggy = (p.soggy ?? 0) + 1; }
-  p.water = 1;
+  p.water = Math.max(p.water, level);
   return true;
 }
 /** Zone verte de l'arrosage à la main : verser jusque-là, pas au-delà. */
@@ -1480,6 +1486,15 @@ export function openZone(s: State, z: number): boolean {
   s.coins -= price;
   s.zonesOpen[z] = true;
   return true;
+}
+/** Une zone neuve arrive avec de quoi la remplir : une graine nouvelle qui s'y plaît. */
+export function zoneGift(s: State, z: number, rng: Rng = Math.random): string | null {
+  const fit = SPECIES.filter((sp) => !sp.home && sp.id !== 'semper' && ['commun', 'rare'].includes(sp.rarity) && !s.disc[sp.id]?.bloomed && !(s.seeds[sp.id] > 0) && fitOf(sp, zoneClimate(s, ZONES[z])) >= 1).sort((a, b) => Number(sizeOf(a) > 1) - Number(sizeOf(b) > 1));
+  const near = fit.filter((sp) => sizeOf(sp) === sizeOf(fit[0])), got = near[Math.floor(rng() * near.length)];
+  if (!got) return null;
+  s.seeds[got.id] = (s.seeds[got.id] ?? 0) + 1;
+  discOf(s, got.id).seen = true;
+  return got.id;
 }
 
 export function buyPot(s: State, i: number): boolean {

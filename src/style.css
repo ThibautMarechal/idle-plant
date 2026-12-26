@@ -618,3 +618,6 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.01s
 .ln-pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } .ln-names { display: flex; flex-direction: column; gap: 9px; } .again .ln-pages { grid-template-columns: 1fr 1fr; }
 .ln-who.page { align-items: center; justify-content: flex-start; gap: 4px; padding: 5px 5px 10px; text-align: center; } .ln-who.page .plate { width: 82px; } .ln-who.page .plate + .plate { border-top: 2px dashed #e2c992; padding-top: 3px; } .ln-who.page b { font-size: 14.5px; margin: auto 0; min-height: 2.1em; display: grid; place-items: center; overflow-wrap: anywhere; }
 .ln-names .ln-who { text-align: center; padding: 11px 12px 14px; } .plate.live canvas { touch-action: none; }
+#tr-seek { display: flex; gap: 5px; align-items: center; background: #e6f6d8; } #tr-camp.go { background: #ffe08a; cursor: pointer; pointer-events: auto; }
+.event p b { display: block; font-family: var(--title); font-weight: 400; font-size: 15px; margin-bottom: 2px; }
+#tr-seek > b, #tr-story > b { margin: 0 6px 0 3px; }
