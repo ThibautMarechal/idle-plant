@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BOTANY } from '../src/botany';
-import { SPECIES } from '../src/data';
+import { SPECIES, ZONES } from '../src/data';
 import * as k from '../src/knowledge';
+import { hit, touchOf } from '../src/gaze';
 import { clue, SEEDS, WAKES } from '../src/seeds';
 import * as sim from '../src/sim';
 
@@ -81,5 +82,40 @@ describe('savoir', () => {
       }
     }
     expect(k.NOTIONS.filter((n) => (n.of === 'feuille' || n.of === 'fleur') && !given.has(n.id)).map((n) => n.id)).toEqual([]);
+  });
+  it('sur la fleur, chaque endroit touché répond pour lui-même, et la bonne réponse reste atteignable', () => {
+    let seen = 0;
+    for (const sp of SPECIES) for (let n = 1; n < 6; n++) {
+      const t = touchOf(sp.id, k.lookAt(sp.id, 'fleur', seq(n * 131)));
+      if (!t) continue;
+      seen++;
+      expect(t.parts.some((p) => p.ok), sp.id).toBe(true);
+      t.parts.forEach((p) => {
+        expect(p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1, sp.id).toBe(true);
+        const got = t.parts[hit(t, p.x, p.y)];
+        expect(got.ok, `${sp.id} ${p.x} ${p.y}`).toBe(p.ok);
+        if (!p.ok) expect(p.why.length).toBeGreaterThan(10);
+      });
+      if (t.count) expect(t.parts.length).toBe(BOTANY[sp.id].flower[1]);
+    }
+    expect(seen).toBeGreaterThan(200);
+  });
+  it('les suspects sont d\'abord des plantes déjà étudiées', () => {
+    const s = sim.newState(0);
+    for (const id of ['sauge', 'lavande', 'basilic', 'romarin']) (s.know ??= {})[id] = 3;
+    let met = 0;
+    for (let n = 1; n < 30; n++) met += k.suspects('menthe', seq(n * 77), s).filter((x) => s.know![x]).length;
+    expect(met).toBeGreaterThan(29);
+  });
+  it('les premiers sachets donnent toujours une plante nouvelle qui se plaît sur une table ouverte', () => {
+    for (let n = 1; n < 40; n++) {
+      const s = sim.newState(0), rng = seq(n * 97);
+      s.packets = 4;
+      sim.openFreePacket(s, rng);
+      for (let j = 0; j < 3; j++) {
+        const got = sim.openFreePacket(s, rng)!;
+        expect(got.some(({ id }) => ZONES.some((z, i) => s.zonesOpen[i] && sim.fitOf(SPECIES.find((x) => x.id === id)!, sim.zoneClimate(s, z)) >= 1))).toBe(true);
+      }
+    }
   });
 });

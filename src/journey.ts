@@ -176,6 +176,8 @@ export type Feature = 'packets' | 'market' | 'trek' | 'almanac' | 'atelier' | 's
 /** Nombre d'espèces fleuries à partir duquel chaque coin de la serre se découvre : une seule nouveauté à la fois, et d'abord ce qui fait connaître les plantes. */
 const FROM: Record<Feature, number> = { packets: 0, almanac: 1, trek: 2, market: 3, zones: 4, cave: 5, orders: 6, shop: 7, atelier: 9, season: 10, vitrine: 12, jardin: 14, water: 16 };
 export function unlocked(s: State, f: Feature): boolean {
+  // L'étal n'ouvre que lorsqu'on a de quoi le garnir sans dégarnir la première clairière.
+  if (f === 'market' && !s.test && !s.hints?.f_market && !journeyOf(s).read.w0 && sim.collection(s).bloomed < 8) return false;
   if (sim.collection(s).bloomed >= FROM[f] || s.test) return true;
   // Une ancienne partie garde tout ce qu'elle utilisait déjà.
   if (s.hints?.['f_' + f]) return true;
@@ -186,6 +188,7 @@ export function unlocked(s: State, f: Feature): boolean {
 }
 /** Ce que répond un lieu encore fermé quand on le touche. */
 export function opensAt(s: State, f: Feature): string {
+  if (f === 'market' && sim.collection(s).bloomed >= FROM.market) return 'L\'étal ouvrira quand la clairière de la forêt sera réveillée.';
   const n = FROM[f] - sim.collection(s).bloomed;
   return `Ce coin s'ouvrira avec ${n} nouvelle${n > 1 ? 's' : ''} espèce${n > 1 ? 's' : ''} fleurie${n > 1 ? 's' : ''}.`;
 }

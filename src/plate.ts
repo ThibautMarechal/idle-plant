@@ -96,6 +96,13 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
   const full = (prof: (t: number) => number) => { blade(c, prof, edge); c.fillStyle = base; c.fill(); skin(c, touch); veins(c, vein, prof, dark, pale); if (touch === 'duvet') fringe(c, prof); blade(c, prof, edge); ink(c, null); };
   if (square(b)) squareStem(c, base, pale, stem);
   if (form === 'ovale' || form === 'lance') { line(c, [0, 1.0, 0, 0.75], stem, 0.07); full(PROFILE[form]); if (touch === 'cire') beads(c, form === 'lance' ? 0.5 : 1); return; }
+  if (is(b, 'thym')) {
+    // Un brin dur comme du bois, ses feuilles minuscules deux par deux, et l'une d'elles vue de près.
+    line(c, [0.42, 0.3, 0.46, -0.3, 0.4, -0.95], '#8a6040', 0.045);
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) spin(c, 0.44, 0.12 - i * 0.2, s * 1.0, 1, () => { c.beginPath(); c.ellipse(0, -0.13, 0.055, 0.13, 0, 0, TAU); ink(c, base, 0.022); });
+    c.save(); c.translate(-0.38, 0.05); c.scale(1.5, 0.85); full((t) => PROFILE.ruban(t) * 1.3); c.restore();
+    return;
+  }
   if (form === 'ruban') {
     // Une touffe de trois rubans : on y reconnaît l'herbe, l'iris, le lis.
     for (const [a, k] of [[-0.42, 0.86], [0.42, 0.86], [0, 1]] as const) { c.save(); c.translate(0, 0.85); c.rotate(a); c.scale(k * 1.25, k); c.translate(0, -0.8); full((t) => PROFILE.ruban(t) * (vein === 'paralleles' ? 1.25 : 0.8)); c.restore(); }

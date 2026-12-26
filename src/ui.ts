@@ -39,6 +39,15 @@ import type { SoilId } from './data';
 import { $, clock, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
 import { sheetHtml, paintTarget } from './sheets';
 
+/** « Dans 12 min », ou une heure de la journée quand c'est plus loin. */
+const soon = (left: number): string => {
+  if (left < 1200) return `dans ${Math.max(1, Math.round(left / 60))} min`;
+  const d = new Date(Date.now() + left * 1000);
+  d.setMinutes(Math.round(d.getMinutes() / 5) * 5);
+  return `${d.getDate() === new Date().getDate() ? '' : 'demain '}vers ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+};
+/** « Une aromatique, une fougère » : les familles demandées se nomment, un dessin seul ne se devine pas. */
+const ONE_OF: Record<Family, string> = { succulentes: 'une succulente', aromatiques: 'une aromatique', fougeres: 'une fougère', orchidees: 'une orchidée', fleurs: 'une fleur', tropicales: 'une tropicale', carnivores: 'une carnivore', arbustes: 'un arbuste' };
 /** Pour chaque objectif : où emmener le joueur quand il le touche, et quoi lui dire. */
 const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   open: { sheet: 'packets', tip: 'Ouvre ton sachet gratuit.' },
@@ -877,6 +886,8 @@ export class UI {
     this.kind = kind;
     this.arg = arg;
     this.lastSheet = '';
+    // Un doigt perdu pendant une sortie ne doit pas empêcher le panneau de se dessiner.
+    this.pointerDown = false;
     const near = isCare(kind);
     // Une fiche ouverte depuis le carnet se referme sur le carnet.
     this.fromBook = kind === 'fiche' && was === 'almanac';
@@ -1030,6 +1041,7 @@ export class UI {
   /** Le client dit ce qu'il fera de sa plante : le carnet le note la première fois. */
   private told(id: string, gain: number, short = false): string {
     const l = know.learn(this.s, id, 'usage');
+    if (this.stall.active) this.stall.earned += l.coins;
     if (short) return `+${fmt(gain + (l.fresh ? l.coins : 0))} 🪙${l.fresh ? ' et une note de plus au carnet.' : ''}`;
     return l.fresh ? `+${fmt(gain + l.coins)} 🪙 ${SPECIES_BY_ID[id].name}, noté dans le carnet : ${BOTANY[id].useText}` : `Bien trouvé ! +${fmt(gain)} 🪙`;
   }
@@ -1109,7 +1121,36 @@ export class UI {
   /** L'objectif du moment. Pour une clairière, d'abord les familles qu'il reste à mettre en réserve. */
   private questText(q: sim.Quest): string {
     const miss = q.id.startsWith('clear') ? journey.promised(this.s).miss : [];
-    return miss.length ? `Range en réserve pour la clairière : ${miss.map((f) => FAMILIES[f].icon).join(' ')}` : q.text;
+    return miss.length ? `Pour la clairière, garde en réserve ${miss.map((f) => ONE_OF[f]).join(', ').replace(/, ([^,]*)$/, ' et $1')}` : q.text;
+  }
+
+  /** Quand il n'y a plus rien à faire de ses mains, on donne rendez-vous : la prochaine fleur, et l'heure. */
+  private meetAt = 0;
+  private meetText = '';
+  private meet(): string {
+    const s = this.s, now = Date.now();
+    if (now - this.meetAt < 5000) return this.meetText;
+    this.meetAt = now;
+    this.meetText = '';
+    if (s.packets > 0 || s.slots.some((sl) => sl.plant && (sl.plant.prog >= 1 || sl.plant.water <= 0 || sl.plant.pests > 0)) || this.nextPot() >= 0) return '';
+    const n = sim.nextBloom(s);
+    if (n) this.meetText = `<small class="meet">Prochaine fleur : ${esc(SPECIES_BY_ID[s.slots[n.slot].plant!.sp].name)}, ${soon(n.left)}</small>`;
+    return this.meetText;
+  }
+  /** Au retour : ce qui s'est ouvert sans nous, et la vue tournée vers la table qui a le plus à montrer. */
+  welcome(open: number[], away: number): void {
+    const s = this.s, left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.water <= 0).length;
+    const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
+    const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
+    if (best >= 0 && best < 4) this.scene.setView(best);
+    if (!open.length) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
+    const h = Math.floor(away / 3600), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
+    const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, 4), m = $('modal');
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${time} de pousse, et ${open.length === 1 ? 'une fleur s\'est ouverte' : `${open.length} fleurs se sont ouvertes`}.</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : ''}</div>`; }).join('')}</div><p class="paper">${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p><button class="btn primary" data-act="closemodal">Aller les voir</button>`;
+    for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
+    this.saidAt = Date.now();
+    m.className = 'on night';
+    play('level');
   }
 
   private fromBook = false;
@@ -1600,7 +1641,7 @@ export class UI {
     // Nouvelles fiches à fêter
     if (s.fresh.length) { this.celebrate.push(...s.fresh); s.fresh = []; }
     const calm = !$('modal').classList.contains('on') && !this.out.trek.active && !this.stall.active && !this.cave.active && !this.studio.mode && !this.comic.active;
-    if (this.celebrate.length && calm && (this.kind === 'none' || isCare(this.kind)) && !this.tool) this.showBloom(this.celebrate.shift()!);
+    if (this.celebrate.length && calm && !this.learn.active && (this.kind === 'none' || this.kind === 'plant' || this.kind === 'harvest') && !this.tool) this.showBloom(this.celebrate.shift()!);
     // Un nouveau coin de la serre ne se montre qu'une fois les fleurs fêtées, et jamais coup sur coup : on laisse jouer entre deux annonces.
     else if (!this.celebrate.length && Date.now() - this.saidAt > 20000) this.discover();
 
@@ -1615,7 +1656,7 @@ export class UI {
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.
     const q = sim.currentQuest(s), done = !!q && q.done(s);
     if (done && !this.busy && !this.celebrate.length) { if (!this.doneAt) { this.doneAt = Date.now(); play('good'); } else if (Date.now() - this.doneAt > 1300) this.claim(); }
-    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(this.questText(q))}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
+    const qh = q ? `<button class="note${done ? ' done' : ''}" data-act="${done ? 'quest' : 'questgo'}"><span>${esc(this.questText(q))}${done ? '' : this.meet()}</span><b>+${q.reward}</b>${pic('coin')}${done ? '<i class="stamp">Fait !</i>' : ''}</button>` : '';
     if (qh !== this.lastQuest && (force || !this.pointerDown)) { $('quest').innerHTML = qh; fillPics($('quest')); this.lastQuest = qh; }
 
     // Panneau

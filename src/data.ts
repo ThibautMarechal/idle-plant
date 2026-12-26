@@ -392,7 +392,7 @@ export const SPECIES: Species[] = [
     light: 3, temp: 2, hum: 1, grow: 420, value: 60, shape: 'grass', leaf: 0x7aa8a0, flower: 0x6a4ac8,
     fact: 'Sa racine séchée sent la violette et sert depuis des siècles en parfumerie.',
     tip: 'Plante le rhizome à fleur de terre, le dos au soleil : enterré, il pourrit.', height: '60 cm à 1 m', pets: 'toxique' },
-  { id: 'clematite', name: 'Clématite', latin: 'Clematis × jackmanii', family: 'fleurs', rarity: 'rare', origin: 'Angleterre',
+  { id: 'clematite', name: 'Clématite de Jackman', latin: 'Clematis × jackmanii', family: 'fleurs', rarity: 'rare', origin: 'Angleterre',
     light: 2, temp: 2, hum: 2, grow: 520, value: 72, shape: 'stem', leaf: 0x5f9a5a, flower: 0x7a4ab8,
     fact: 'Elle grimpe en enroulant le pétiole de ses feuilles autour des supports, comme des petites mains.',
     tip: 'La tête au soleil, les pieds à l\'ombre : paille ou pierres plates sur ses racines.', height: 'Grimpante de 2 à 4 m', pets: 'toxique' },
@@ -529,10 +529,13 @@ const SOIL_OF: Record<string, SoilId> = {
 const THIRST_OF: Record<string, number> = { safran: 1, sauge: 1, bougainvillee: 1, iris: 1, osmonde: 3, fuchsia: 3, persil: 3, menthe: 3, basilic: 3, lotus: 3, jacinthe: 3, hortensia: 3, nepenthes: 3, dionee: 3, sarracenia: 3, olivier: 1, lavande: 1, romarin: 1, thym: 1, bonsai: 2 };
 /** La croissance est plus longue qu'au début du jeu : une plante se cultive sur plusieurs journées. */
 export const GROW_SCALE = 1.8;
+/** Les plus belles prennent leur temps : on les sème en partant, elles sont ouvertes au retour. Elles se vendent mieux en proportion. */
+const SLOW: Record<Rarity, number> = { commun: 1, rare: 1, exotique: 2.2, legendaire: 3.5 }, WORTH: Record<Rarity, number> = { commun: 1, rare: 1, exotique: 1.6, legendaire: 2.2 };
 for (const sp of SPECIES) {
   sp.soil ??= SOIL_OF[sp.id] ?? FAMILY_SOIL[sp.family];
   sp.thirst ??= THIRST_OF[sp.id] ?? (sp.hum === 1 ? 1 : sp.hum === 3 ? 3 : 2);
-  sp.grow = Math.round(sp.grow * GROW_SCALE);
+  sp.grow = Math.round(sp.grow * GROW_SCALE * SLOW[sp.rarity]);
+  sp.value = Math.round(sp.value * WORTH[sp.rarity]);
 }
 export const SPECIES_BY_ID: Record<string, Species> = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 

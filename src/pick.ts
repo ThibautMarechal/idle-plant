@@ -51,6 +51,8 @@ export class Pick {
   private drops: Drop[] = [];
   private queue: { at: number; bug: boolean }[] = [];
   private bx = 170;
+  /** Où tombe la graine suivante, en part de la largeur. */
+  private aim = 0;
   private caught = 0;
   private bugs = 0;
   private total = 6;
@@ -111,6 +113,7 @@ export class Pick {
     if (kind === 'seeds') {
       this.total = 6;
       this.caught = this.bugs = 0;
+      this.aim = rnd();
       this.bx = this.w / 2;
       this.drops = [];
       this.queue = [];
@@ -174,7 +177,10 @@ export class Pick {
       while (this.queue.length && this.queue[0].at <= this.t) {
         const q = this.queue.shift()!;
         this.shake = 1;
-        this.drops.push({ x: this.w / 2 + (rnd() - 0.5) * 70, y: this.h * 0.3, vx: (rnd() - 0.5) * (150 + this.level * 30), vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
+        // Chaque graine tombe loin de la précédente : un panier immobile n'attrape presque rien.
+        const x = this.w / 2 + (rnd() - 0.5) * 60, a = (330 + this.level * 60) * this.k, fall = (40 + Math.sqrt(1600 + 2 * a * (this.h * 0.7 - 70))) / a, room = this.w - 110;
+        this.aim = (this.aim + 0.38 + rnd() * 0.24) % 1;
+        this.drops.push({ x, y: this.h * 0.3, vx: (55 + this.aim * room - x) / fall, vy: -40, rot: rnd() * TAU, bug: q.bug, done: false });
       }
       const by = this.h - 62;
       for (const d of this.drops) {
@@ -183,7 +189,7 @@ export class Pick {
         d.x += d.vx * dt; d.y += d.vy * dt;
         d.rot += dt * 4;
         if (d.x < 16 || d.x > this.w - 16) { d.vx *= -0.8; d.x = Math.max(16, Math.min(this.w - 16, d.x)); }
-        if (d.y > by - 14 && d.y < by + 22 && Math.abs(d.x - this.bx) < 46) { d.done = true; if (d.bug) this.bugs++; else this.caught++; }
+        if (d.y > by - 14 && d.y < by + 22 && Math.abs(d.x - this.bx) < 50) { d.done = true; if (d.bug) this.bugs++; else this.caught++; }
         else if (d.y > this.h + 20) d.done = true;
       }
       if (!this.queue.length && this.drops.every((d) => d.done)) {

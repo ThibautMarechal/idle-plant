@@ -27,7 +27,7 @@ interface Bloom {
   /** Penche la fleur vers celui qui regarde (radians). */
   face?: number;
 }
-type Blade = 'heart' | 'monstera' | 'round' | 'arrow' | 'palm' | 'maple' | 'long' | 'lily';
+type Blade = 'heart' | 'monstera' | 'round' | 'arrow' | 'palm' | 'maple' | 'long' | 'lily' | /** ronde, tenue par le milieu */ 'shield';
 
 type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } & (
   | { form: 'rosette'; n: number; len: number; w: number; shape?: LeafSpec['shape']; tip?: number; thick?: number; bend?: number; open?: number; stalk?: number; clones?: number; bands?: number; upright?: number; fold?: number }
@@ -35,7 +35,7 @@ type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } 
   | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number; fan?: boolean }
   | { form: 'antler'; n: number; len: number }
   | { form: 'strap'; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
-  | { form: 'blades'; n: number; h: number; size: number; blade: Blade; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number }
+  | { form: 'blades'; n: number; h: number; size: number; blade: Blade; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number; stiff?: boolean }
   | { form: 'tree'; h: number; crown: number; clumps: number; flat?: number; lean?: number; bark?: number; leaves: Blade | 'small' | 'lance' | 'thick' | 'none'; leafSize?: number; r?: number; twist?: number; fat?: number; solid?: boolean }
   | { form: 'conifer'; h: number }
   | { form: 'shrub'; clumps: number; r: number; h: number; leaf: number; round?: boolean }
@@ -96,7 +96,7 @@ const LOOKS: Record<string, Look> = {
   // Fleurs
   pensee: { k: 1.35, form: 'stems', n: 7, h: 0.24, spread: 0.8, nodes: 3, len: 0.13, w: 0.08, shape: 'ovate', wave: 0.15, fl: { kind: 'pansy', size: 0.13, heart: 0xf6d04a, n: 7, face: 0.9 } },
   pelargonium: { form: 'stems', n: 7, h: 0.36, spread: 0.6, nodes: 3, len: 0.13, w: 0.12, blade: 'round', whorl: 1, fl: { kind: 'cluster', size: 0.17, heart: 0xffd0c0, n: 5 } },
-  strelitzia: { form: 'blades', n: 7, h: 0.55, size: 0.24, blade: 'long', lean: 0.28, rib: 0xd8a08a, fl: { kind: 'bird', size: 0.22, scape: { n: 2, h: 0.86, lean: 0.12 } } },
+  strelitzia: { form: 'blades', n: 7, h: 0.55, size: 0.24, blade: 'long', lean: 0.16, stiff: true, rib: 0xa8c8a0, fl: { kind: 'bird', size: 0.22, scape: { n: 2, h: 0.86, lean: 0.12 } } },
   tournesol: { k: 0.88, form: 'stems', n: 1, h: 0.98, spread: 0.0, nodes: 5, len: 0.3, w: 0.22, shape: 'ovate', whorl: 1, r: 0.034, droop: 0.5, fl: { kind: 'sun', size: 0.27, heart: 0x7a4a26, n: 1, face: 1.05 } },
   tulipe: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, fl: { kind: 'cup', size: 0.16, heart: 0xd0283a, scape: { n: 3, h: 0.62, lean: 0.2 } } },
   semper: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, wave: 0.1, fl: { kind: 'cup', size: 0.19, heart: 0xc8203a, scape: { n: 1, h: 0.72, lean: 0.05 } } },
@@ -110,12 +110,12 @@ const LOOKS: Record<string, Look> = {
   linaigrette: { form: 'strap', n: 26, len: 0.44, w: 0.022, bend: 0.4, lean: 0.4, fl: { kind: 'cotton', size: 0.12, scape: { n: 8, h: 0.72, lean: 0.34, curve: 0.3 } } },
   pavot: { form: 'fern', n: 12, len: 0.3, pin: 0.09, curve: 0.9, gap: 4, upright: 0.7, fl: { kind: 'poppy', size: 0.17, heart: 0x9fc06a, scape: { n: 4, h: 0.62, lean: 0.35, curve: -0.2 }, face: 0.5 } },
   saxifrage: { k: 1.35, form: 'rosette', n: 22, len: 0.12, w: 0.06, shape: 'ovate', thick: 0.4, clones: 6, fl: { kind: 'five', size: 0.075, heart: 0xf6e06a, scape: { n: 9, h: 0.2, lean: 0.75 } } },
-  gentiane: { k: 1.4, form: 'rosette', n: 16, len: 0.24, w: 0.09, shape: 'lance', open: 1.2, fl: { kind: 'trumpet', size: 0.17, heart: 0x1a2f8a, scape: { n: 4, h: 0.26, lean: 0.45 } } },
+  gentiane: { k: 1.4, form: 'rosette', n: 16, len: 0.24, w: 0.09, shape: 'lance', open: 1.2, fl: { kind: 'gentian', size: 0.17, heart: 0x16246e, scape: { n: 4, h: 0.2, lean: 0.3 } } },
   edelweiss: { k: 1.15, form: 'strap', n: 14, len: 0.34, w: 0.05, bend: 0.5, lean: 0.6, fl: { kind: 'edel', size: 0.16, heart: 0xf0d870, scape: { n: 5, h: 0.42, lean: 0.4 }, face: 0.6 } },
   meconopsis: { form: 'strap', n: 12, len: 0.38, w: 0.08, bend: 0.8, lean: 0.7, fl: { kind: 'poppy', size: 0.2, heart: 0xf6d86a, scape: { n: 3, h: 0.8, lean: 0.22, curve: 0.3 }, face: 0.8 } },
   cosmos: { form: 'stems', n: 7, h: 0.72, spread: 0.4, nodes: 5, len: 0.17, w: 0.018, shape: 'strap', whorl: 5, fl: { kind: 'five', size: 0.15, heart: 0xf6c23a, n: 6, face: 0.8 } },
   souci: { k: 1.15, form: 'stems', n: 6, h: 0.38, spread: 0.5, nodes: 4, len: 0.21, w: 0.08, shape: 'spoon', fl: { kind: 'sun', size: 0.15, heart: 0xb85a1a, n: 5, face: 0.6 } },
-  capucine: { k: 1.15, form: 'blades', n: 15, h: 0.3, size: 0.12, blade: 'lily', rib: 0xd8f0b0, lean: 0.75, fl: { kind: 'trumpet', size: 0.14, heart: 0xf6c23a, scape: { n: 5, h: 0.4, lean: 0.6 }, face: 0.8 } },
+  capucine: { k: 1.15, form: 'blades', n: 15, h: 0.3, size: 0.12, blade: 'shield', rib: 0xe4f6c0, lean: 0.75, fl: { kind: 'nasturtium', size: 0.14, heart: 0xf6c23a, scape: { n: 5, h: 0.4, lean: 0.6 }, face: 0.8 } },
   zinnia: { form: 'stems', n: 5, h: 0.56, spread: 0.35, nodes: 4, len: 0.19, w: 0.1, shape: 'ovate', fl: { kind: 'double', size: 0.17, heart: 0xf6c23a, n: 5, face: 0.75 } },
   myosotis: { k: 1.15, form: 'stems', n: 11, h: 0.3, spread: 0.65, nodes: 3, len: 0.15, w: 0.055, shape: 'lance', fl: { kind: 'cluster', size: 0.115, heart: 0xf6d84a, n: 9 } },
   iris: { form: 'strap', n: 9, len: 0.72, w: 0.075, bend: 0.25, lean: 0.3, fan: true, fl: { kind: 'iris', size: 0.19, heart: 0xf6c84a, scape: { n: 2, h: 0.76, lean: 0.12 } } },
@@ -181,6 +181,7 @@ const OUTLINE: Record<Blade, { r: (a: number) => number; n: number }> = {
   monstera: { n: 44, r: (a) => { const c = Math.cos(a), x = Math.abs(Math.atan2(Math.sin(a), c)); const cut = x > 0.35 && x < 2.5 ? Math.max(0, Math.cos(x * 9.5)) ** 3 : 0; return (0.78 + 0.24 * Math.max(0, c) ** 5 + 0.1 * Math.sin(a) ** 2 - 0.42 * Math.max(0, -c) ** 10) * (1 - 0.46 * cut); } },
   round: { n: 14, r: () => 0.82 },
   lily: { n: 18, r: (a) => 0.88 + 0.03 * Math.sin(a * 6) },
+  shield: { n: 24, r: (a) => 0.94 + 0.05 * Math.cos(a * 8) },
   arrow: { n: 26, r: (a) => { const c = Math.cos(a), x = Math.abs(Math.atan2(Math.sin(a), c)); return 0.44 + 0.6 * Math.max(0, c) ** 3 + 0.46 * Math.exp(-(((x - 2.6) / 0.34) ** 2)) - 0.3 * Math.max(0, -c) ** 16; } },
   palm: { n: 40, r: (a) => { const x = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(x) > 2.6 ? 0.22 : 0.3 + 0.66 * Math.max(0, Math.cos(x * 2.9)) ** 1.4 * (1 - Math.abs(x) * 0.12); } },
   maple: { n: 42, r: (a) => { const x = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(x) > 2.75 ? 0.2 : 0.22 + 0.76 * Math.abs(Math.cos(x * 3.5 / 2 * 1.35)) ** 3 * (1 - Math.abs(x) * 0.13); } },
@@ -366,7 +367,7 @@ function blades(G: Grower, L: Look & { form: 'blades' }): void {
     if (g < 0.06) continue;
     const u = Math.sqrt((i + 0.6) / L.n), ry = i * 2.39996 + G.r(i) * 0.3 + 0.5, h = L.h * g * (1.15 - 0.55 * u + 0.12 * G.r(i, 1)), size = L.size * (0.4 + 0.6 * g) * (0.85 + 0.25 * G.r(i, 2));
     const st = G.arc(ORIGIN, ry, 0.08 + (L.lean ?? 0.5) * u, 0.35, h, L.float ? 0.03 : L.size * 0.05 + 0.004, 0.007, G.stem, 4, 5), e = st.at(1);
-    const lily = L.blade === 'lily', round = L.blade === 'round';
+    const lily = L.blade === 'lily' || L.blade === 'shield', round = L.blade === 'round';
     const tilt = lily ? 0.2 + 0.7 * u : L.blade === 'long' ? 0.35 + 0.75 * u : round ? 0.55 + 0.45 * u : 0.8 + 0.6 * u;
     s.place(e.p.x, e.p.y, e.p.z, ry, tilt + G.sag, (G.r(i, 4) - 0.5) * 0.5, 1, () => {
       if (L.blade === 'long') {
@@ -374,12 +375,12 @@ function blades(G: Grower, L: Look & { form: 'blades' }): void {
         const cr = new THREE.Color(rib), cd = new THREE.Color(dark), cl = new THREE.Color(light);
         const paint: Paint = L.paint === 'stripes' ? (t, side) => (side < 0.1 ? cr : Math.sin(t * 30) > 0.1 ? cr.clone().lerp(cl, 0.35) : cd)
           : L.paint === 'veins' ? (t, side) => (side < 0.1 ? cr : Math.sin(t * 22) > 0.6 ? cr.clone().lerp(cl, 0.3) : Math.sin(t * 22) < -0.5 ? cd : cl) : G.paint(i, undefined, rib);
-        s.leaf({ len: size * 2, w: size * 0.92, shape: 'oval', bend: 0.8 + G.sag, fold: 0.22, thick: 0.07, paint, seg: L.paint ? 14 : 7, wave: 0.05 });
+        s.leaf({ len: size * 2, w: size * 0.92, shape: 'oval', bend: (L.stiff ? 0.25 : 0.8) + G.sag, fold: 0.22, thick: 0.07, paint, seg: L.paint ? 14 : 7, wave: 0.05 });
       } else {
         const rib = L.rib === undefined ? null : new THREE.Color(L.rib), base = new THREE.Color(shade(G.lo, (G.r(i, 91) - 0.5) * 0.16)), tip = new THREE.Color(G.hi), c = new THREE.Color();
         const paint: Paint = (t, side) => { c.copy(base).lerp(tip, t); if (rib && (t === 0 || (side < 0.1 && t < 0.9))) c.lerp(rib, L.paint === 'veins' ? 0.9 : 0.5); return c; };
         // Une feuille de nénuphar tient sur sa tige par le milieu.
-        if (lily) s.blade(size, OUTLINE.lily.r, paint, OUTLINE.lily.n, L.cup ?? -0.12);
+        if (lily) s.blade(size, OUTLINE[L.blade].r, paint, OUTLINE[L.blade].n, L.cup ?? (L.blade === 'shield' ? 0.1 : -0.12));
         else if (round) s.blade(size, OUTLINE.round.r, paint, 16, L.cup ?? 0.08);
         else G.blade(L.blade, size, paint, L.cup ?? 0.14);
       }

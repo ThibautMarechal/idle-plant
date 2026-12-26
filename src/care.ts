@@ -2,13 +2,13 @@
  * La vue rapprochée d'un pot. On n'y remplit pas un formulaire : on pose une graine sur la terre, on incline l'arrosoir,
  * on cueille la fleur et on la porte où l'on veut. Toucher un objet fait la même chose, en un peu moins bien.
  */
-import { POT_SIZES, RARITIES, SOILS, SPECIES_BY_ID, STAGES } from './data';
+import { POT_SIZES, RARITIES, SOILS, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Species } from './data';
 import { objectPic } from './icons';
 import * as journey from './journey';
 import * as sim from './sim';
 import { play } from './sound';
-import { known } from './knowledge';
+import { known, totals } from './knowledge';
 import { plate } from './plate';
 import type { UI } from './ui';
 import { $, clock, EMOJI, esc, fillPics, fmt, stars, theSoil, vname } from './uikit';
@@ -109,7 +109,7 @@ export class Care {
     const s = this.ui.s, sp = SPECIES_BY_ID[p.sp], slot = s.slots[this.slot], c = sim.zoneClimate(s, sim.zoneOfSlot(this.slot)), soil = sim.soilOf(slot);
     if (p.pests > 0) return 'Une chenille me grignote !';
     if (p.water <= 0) return 'Ma terre est toute sèche…';
-    if (p.water < 0.5) return 'J\'ai soif !';
+    if (p.water < 0.5 && !sim.drowns(s, this.slot)) return 'J\'ai soif !';
     if (c.light > sp.light) return 'Trop de soleil pour moi.';
     if (c.light < sp.light) return 'Il me faudrait plus de lumière.';
     if (c.temp > sp.temp) return 'J\'ai trop chaud ici.';
@@ -129,9 +129,12 @@ export class Care {
     const drawn = ids.filter((id) => this.ui.drawn.includes(id)), rest = ids.filter((id) => !drawn.includes(id)), few = [...drawn, ...rest].slice(0, Math.max(5, drawn.length));
     const list = this.all ? [...drawn, ...rest] : few, more = ids.length - list.length;
     const why = (sp: Species) => (c.light > sp.light ? 'Trop de soleil' : c.light < sp.light ? 'Trop sombre' : c.temp > sp.temp ? 'Trop chaud' : c.temp < sp.temp ? 'Trop froid' : c.hum > sp.hum ? 'Trop humide' : 'Trop sec');
+    // Mal à l'aise ici ? La carte dit quelle table ouverte lui plairait.
+    const PLACE = ['Plutôt sous le store', 'Plutôt près du bassin', 'Plutôt près de la porte', 'Plutôt plein sud'];
+    const place = (sp: Species) => { const z = PLACE.findIndex((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1); return z < 0 ? why(sp) : PLACE[z]; };
     return list.map((id) => {
       const sp = SPECIES_BY_ID[id], big = sim.sizeOf(sp) > size, fit = sim.fitOf(sp, c), fresh = !s.disc[id]?.bloomed;
-      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit < 1 ? why(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
+      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit < 1 ? place(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
       return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}</small><u>×${s.seeds[id]}</u></button>`;
     }).join('') + (more > 0 ? `<button class="seedcard more"><b>Tout voir</b><small>${more} autre${more > 1 ? 's' : ''}</small></button>` : '');
   }
@@ -256,13 +259,18 @@ export class Care {
     const at = this.spotFor(l.mark);
     if (l.auto) { h.x += (at.x - h.x) * Math.min(1, dt * 6); h.y += (at.y + 80 - h.y) * Math.min(1, dt * 6); }
     const on = Math.hypot(h.x - at.x, h.y - 80 - at.y) < at.r, was = l.k;
-    l.k = Math.max(0, l.k + (on ? dt / 1.1 : -dt * 1.5));
+    l.k = Math.max(0, l.k + (on ? dt / 0.6 : -dt * 1.5));
     if (on && Math.floor(was * 5) !== Math.floor(l.k * 5)) this.ui.buzz(6);
     if (l.k < 1) return;
     const id = this.ui.s.slots[this.slot].plant!.sp, mark = l.mark;
     this.drop();
     this.ui.buzz(30);
-    this.ui.learn.study(id, mark, () => { this.tray = ''; this.refresh(); });
+    this.ui.learn.study(id, mark, () => {
+      this.tray = '';
+      this.refresh();
+      // La toute première découverte ouvre la page : on voit la case remplie, et les quatre qui attendent.
+      if (totals(this.ui.s).marks === 1) this.ui.act('fiche', id);
+    });
   }
 
   private move(e: PointerEvent): void {
@@ -406,7 +414,7 @@ export class Care {
     const r = this.ui.scene.slotRect(this.slot), h = this.held, p = this.ui.s.slots[this.slot]?.plant;
     const say = this.q('.cr-say');
     say.style.left = Math.min($('app').clientWidth - 182, r.x + r.unit * 0.2) + 'px';
-    say.style.top = Math.max(195, r.bottom - r.unit * (0.72 + 0.55 * (p?.prog ?? 0))) + 'px';
+    say.style.top = Math.max(222, r.bottom - r.unit * (0.72 + 0.55 * (p?.prog ?? 0))) + 'px';
     // La chenille se promène sur le feuillage : un doigt suffit à la faire partir.
     const bug = this.q('.cr-bug'), crawl = !!p && p.pests > 0 && !this.lens;
     if (crawl && !bug.classList.contains('on')) bug.replaceChildren(objectPic('bug'));

@@ -43,6 +43,7 @@ const clock = () => t0 + (Date.now() - t0) * speed;
 
 loadPrefs();
 let state = sim.load(clock());
+const growing = state.slots.map((sl) => !!sl.plant && sl.plant.prog < 1);
 const away = sim.advance(state, clock());
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
@@ -75,9 +76,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) sim.s
 window.addEventListener('pagehide', () => sim.save(state));
 
 if (away > 90 && state.stats.planted) {
-  const mins = Math.round(away / 60);
-  const txt = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} min`;
-  setTimeout(() => ui.toast(`Bon retour ! Tes plantes ont poussé pendant ${txt}.`), 600);
+  const open = state.slots.flatMap((sl, i) => (growing[i] && sl.plant && sl.plant.prog >= 1 ? [i] : []));
+  // Les fleurs ouvertes sans nous sont toutes montrées d'un coup : seules les nouvelles espèces gardent ensuite leur fête.
+  state.fresh = state.fresh.filter((k) => k.endsWith(':n'));
+  setTimeout(() => ui.welcome(open, away), 700);
 }
 
 let last = performance.now();

@@ -205,6 +205,8 @@ export class Planet {
   loot = { clay: 0, coins: 0 };
   /** Vrai si la nuit est tombée loin de la serre. */
   lost = false;
+  /** On s'est éloigné de la serre : pousser sa porte veut maintenant dire rentrer. */
+  private out = false;
   slowed = false;
   onChange: () => void = () => {};
   /** Le doigt a creusé la butte `k` de la clairière `ring` : à l'interface de dire quelle plante y va (ou null). */
@@ -305,6 +307,7 @@ export class Planet {
     this.down = null;
     this.ended = false;
     this.lost = false;
+    this.out = false;
     this.dusk = false;
     this.slowed = false;
     // On sort de la serre, dos à elle : on la voit juste derrière soi.
@@ -805,6 +808,11 @@ export class Planet {
     const s = this.screen(this.above(f, 1.7));
     return s.ok ? s : null;
   }
+  /** Toucher l'étiquette vaut toucher la plante. */
+  touchNear(): void {
+    const f = this.finds[this.near];
+    if (f && !f.taken && !f.cover && !this.picking && !this.ended) this.take(f);
+  }
   get nearHidden(): boolean {
     return !!this.finds[this.near]?.cover;
   }
@@ -1050,7 +1058,8 @@ export class Planet {
           if (now - this.wallAt > 5000) { this.wallAt = now; this.onEvent('wall', this.reach < RINGS.length ? 'lock' : 'end'); }
         }
         // Rentrer, c'est revenir pousser la porte de la serre.
-        if (far < 3.05 && this.total - this.left > 1.5 && -(this.fx * this.px + this.fz * this.pz) > 0.3 * far) this.finish();
+        if (far > 4.4) this.out = true;
+        if (far < 3.05 && this.out && -(this.fx * this.px + this.fz * this.pz) > 0.3 * far) this.finish();
         const ring = Math.min(this.reach - 1, this.ringAt(this.px, this.pz));
         if (ring !== this.biome) { this.biome = ring; this.onEvent('region', String(ring)); }
       }

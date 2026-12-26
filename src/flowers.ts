@@ -7,7 +7,7 @@ import { grad, mix, shade } from './sculpt';
 import type { LeafSpec, Paint, Sculpt } from './sculpt';
 
 export type FlowerKind =
-  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'five' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
+  | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'nasturtium' | 'five' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
   | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
 
@@ -74,6 +74,18 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       ring(s, 5, 1.05, petal(z, z * 0.95, grad(center, color), { bend: 0.5, shape: 'spoon', wave: 0.12, seg: 5 }));
       s.tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, z * 0.5, z * 0.05), new THREE.Vector3(0, z * 0.95, z * 0.18)], z * 0.05, z * 0.04, 0xf8e08a, 4);
       s.ball(0, z * 0.97, z * 0.19, z * 0.09, z * 0.09, z * 0.09, 0xf6c23a, 4);
+      break;
+    case 'gentian':
+      // Gentiane : un long tube bleu dressé, cinq lobes courts, et les étamines au fond, jamais dehors.
+      s.lathe([[z * 0.12, -z * 0.5], [z * 0.2, 0], [z * 0.34, z * 0.5], [z * 0.46, z * 0.85], [z * 0.38, z * 0.82], [z * 0.2, z * 0.3], [0, z * 0.1]], (t) => new THREE.Color(t < 0.2 ? shade(color, -0.25) : t < 0.62 ? color : center), 10);
+      ring(s, 5, 0.75, petal(z * 0.55, z * 0.62, grad(color, hi), { shape: 'lance', bend: 0.4 }), z * 0.78, z * 0.36);
+      ring(s, 4, 0.2, { len: z * 0.7, w: z * 0.2, paint: GREEN, shape: 'lance', seg: 3 }, -z * 0.5, z * 0.12);
+      break;
+    case 'nasturtium':
+      // Capucine : deux pétales en haut, trois en bas au pied frangé, et l'éperon de nectar derrière.
+      for (const [a, len, w] of [[-0.42, 1, 0.9], [0.42, 1, 0.9], [Math.PI, 0.86, 0.62], [Math.PI - 0.95, 0.86, 0.62], [Math.PI + 0.95, 0.86, 0.62]] as const) s.place(Math.sin(a) * z * 0.12, 0, -Math.cos(a) * z * 0.12, Math.PI - a, 1.1, 0, 1, () => s.leaf(petal(z * len, z * w, grad(center, color), { shape: 'spoon', bend: 0.35, wave: 0.14, seg: 5 })));
+      s.ball(0, z * 0.08, 0, z * 0.14, z * 0.08, z * 0.14, 0x8a2a14, 4);
+      s.tube([new THREE.Vector3(0, 0, -z * 0.05), new THREE.Vector3(0, -z * 0.5, -z * 0.25), new THREE.Vector3(0, -z * 1.0, -z * 0.2)], z * 0.13, z * 0.03, grad(color, 0xf6c23a), 5);
       break;
     case 'five':
       ring(s, 5, 1.2, petal(z, z * 0.78, pet, { shape: 'spoon' }));

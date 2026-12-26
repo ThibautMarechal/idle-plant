@@ -21,6 +21,15 @@ export const MARKS: { id: Mark; name: string; icon: string; how: string }[] = [
 const BIT: Record<Mark, number> = { feuille: 1, fleur: 2, milieu: 4, usage: 8, graine: 16 };
 export const FULL = 31;
 
+/** Le nom juste de chaque case : une fougère n'a ni fleur ni graine, et un piège reste une feuille. */
+export function markName(id: string, m: Mark): string {
+  const b = BOTANY[id], sp = SPECIES_BY_ID[id], shape = SEEDS[id].shape;
+  if (m === 'feuille') return sp.family === 'fougeres' ? 'La fronde' : ['urne', 'machoire', 'glu', 'outre'].includes(b.leaf[0]) ? 'La feuille-piège' : ['raquette', 'cotes'].includes(b.leaf[0]) ? 'La tige' : 'La feuille';
+  if (m === 'fleur') return b.flower[0] === 'spores' ? 'Les spores' : b.flower[0] === 'cone' && id !== 'figuier' ? 'Le cône' : b.flower[0] === 'chaton' ? 'Le chaton' : 'La fleur';
+  if (m === 'graine') return shape === 'spore' ? 'La spore' : shape === 'bulbe' ? 'Le bulbe' : shape === 'rejet' ? 'Le rejet' : shape === 'racine' ? 'Le rhizome' : 'La graine';
+  return MARKS.find((x) => x.id === m)!.name;
+}
+
 export const known = (s: State, id: string, m: Mark): boolean => !!((s.know?.[id] ?? 0) & BIT[m]);
 export function marks(s: State, id: string): number { const k = s.know?.[id] ?? 0; return MARKS.filter((m) => k & BIT[m.id]).length; }
 export const mastered = (s: State, id: string): boolean => (s.know?.[id] ?? 0) === FULL;
@@ -174,6 +183,13 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
   const good = list.filter((q) => q.about.some((a) => want.includes(a))), from = good.length ? good : list;
   return from[Math.floor(rng() * from.length)];
 }
+const WHERE: Record<string, string> = {
+  dents: 'Longe le contour de la feuille, de la tige à la pointe.', paralleles: 'Pars de la tige et suis une ligne : croise-t-elle les autres ?', pennees: 'Pars de la grande ligne du milieu : que font les petites ?', eventail: 'Regarde l\'endroit où la tige touche la feuille : combien de lignes en partent ?',
+  carree: 'Regarde la petite coupe dessinée à côté de la feuille.', duvet: 'Regarde ce qui dépasse à la surface.', cire: 'Regarde les gouttes posées dessus.', pelte: 'Cherche le point où la tige rejoint la feuille.', piege: 'Regarde ce que la feuille est devenue : un puits, une mâchoire ou un piège collant ?',
+  composee: 'Une même tige porte-t-elle un seul morceau, ou plusieurs ?', charnue: 'Regarde son épaisseur.', epi: 'Regarde la petite tige dessinée à droite : les fleurs y touchent-elles ?', ombelle: 'Regarde d\'où partent les petites queues, à droite.', boule: 'Regarde la silhouette dessinée à droite.', 'tige-plate': 'Cherche des feuilles. En vois-tu ?',
+};
+/** Où regarder, après une réponse à côté. */
+export const where = (q: Look): string => WHERE[q.about[0]] ?? '';
 /** Le trait qui sépare une plante de ses sosies : c'est lui qu'on écrit, plutôt que deux longues descriptions. */
 export function telling(id: string, ids: string[]): 'feuille' | 'fleur' {
   const apart = (k: 'leaf' | 'flower') => ids.filter((x) => x !== id && BOTANY[x][k][0] !== BOTANY[id][k][0]).length;
@@ -186,10 +202,10 @@ const unlike = (a: string, z: string): number => {
   const p = BOTANY[a], q = BOTANY[z];
   return (p.leaf[0] !== q.leaf[0] ? 2 : 0) + (p.leaf[1] !== q.leaf[1] ? 1 : 0) + (p.flower[0] !== q.flower[0] ? 2 : 0) + (p.flower[1] !== q.flower[1] ? 1 : 0) + (p.flower[2] !== q.flower[2] ? 1 : 0);
 };
-/** Trois noms possibles pour une plante sauvage : des sosies d'abord, mais toujours assez différents pour que le dessin tranche. */
-export function suspects(id: string, rng: Rng = Math.random): string[] {
+/** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
+export function suspects(id: string, rng: Rng = Math.random, s?: State): string[] {
   const sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3 : 0) - (s && marks(s, x.id) ? 2.5 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
   const a = pool[0].id, b = pool.find((x) => x.id !== a && unlike(a, x.id) >= 1)!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }

@@ -28,6 +28,8 @@ export class TrekUI {
   readonly trek: Planet;
   private pick: Pick;
   private label = '';
+  /** Une clairière s'est réveillée pendant cette sortie. */
+  private woke = false;
 
   constructor(readonly scene: Scene3D, private on: Host) {
     $('trek').innerHTML = `<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr">${needle('#f2b51f')}</b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow">${needle('#e2342c')}</b><span id="tr-dist"></span></span></div><div class="tr-row"><span class="pill" id="tr-story">🌫️<b id="tr-sarr">${needle('#8a6fd0')}</b><span id="tr-sd"></span></span></div></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><div id="tr-dig"><i></i></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>`;
@@ -37,16 +39,16 @@ export class TrekUI {
     // Chaque famille se cueille d'un geste différent, plus exigeant quand la plante est rare.
     this.trek.onPick = (id) => {
       // Une plante dont on ignore d'où elle vient n'a pas d'étiquette : il faut d'abord la reconnaître.
-      if (!known(this.on.state(), id, 'milieu')) this.on.learn().identify(id, (ok) => gather(id, ok)); else gather(id, true);
+      if (!known(this.on.state(), id, 'milieu')) this.on.learn().identify(id, () => gather(id)); else gather(id);
     };
     // Elle est à toi quoi qu'il arrive : la reconnaître la note au carnet, et l'adresse n'ajoute qu'une graine.
-    const gather = (id: string, sure: boolean) => {
+    const gather = (id: string) => {
       const sp = SPECIES_BY_ID[id], kind = PICK_OF[sp.family];
       $('pick').className = 'on';
       $('pk-title').innerHTML = `${esc(sp.name)}<small>${PICK_TEXT[kind].title}</small>`;
       $('pk-hint').textContent = PICK_TEXT[kind].hint;
       play('tap');
-      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(sure ? Math.max(1, score) : 1); }, this.trek.ease);
+      this.pick.start(kind, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease);
     };
     this.trek.onEvent = (kind, id) => {
       if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
@@ -62,6 +64,7 @@ export class TrekUI {
       else if (kind === 'slow') this.on.toast(`${BIOMES[this.trek.land * LAND_BIOMES + this.trek.biome].slow} Tu avances au ralenti.`);
       else if (kind === 'dusk') { play('tap'); this.on.toast('Le soleil se couche : rentre à la serre avant la nuit !'); }
     };
+    $('tr-label').addEventListener('click', () => this.trek.touchNear());
     this.trek.onEnd = () => this.home();
     this.trek.onBed = (ring, k) => this.plant(ring, k);
     this.trek.onWake = (ring) => this.wake(ring);
@@ -71,6 +74,7 @@ export class TrekUI {
   go(): void {
     const s = this.on.state(), land = sim.landOf(s);
     $('trek').className = 'on';
+    this.woke = false;
     const glades = [0, 1, 2].map((ring) => {
       const b = land * LAND_BIOMES + ring, c = CLEARINGS[b];
       return { ring, x: c.x, z: c.z, beds: journey.bedsOf(s, b).map((h) => h?.sp ?? null), asleep: !journey.awake(s, b) };
@@ -99,6 +103,9 @@ export class TrekUI {
     sim.save(s);
     if (!w.page) { this.on.toast(`La brume de saison se lève. ${gift}`); play('level'); return; }
     this.trek.picking = true;
+    // La brume levée, le jour s'attarde : on a le temps de rentrer.
+    this.woke = true;
+    this.trek.left = Math.max(this.trek.left, 55);
     this.on.comic().open(PAGES[b], `Carnet, page ${b + 1}`, () => {
       s.journey!.read[PAGES[b].id] = true;
       this.trek.picking = false;
@@ -171,7 +178,7 @@ export class TrekUI {
       const half = Math.max(90, lab.offsetWidth / 2 + 8);
       px(lab, Math.max(half, Math.min($('trek').clientWidth - half, r.x)), r.y);
     } else if (t.full) hint = 'Ton panier est plein : rentre à la serre.';
-    if (t.lost) hint = 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.';
+    if (t.lost) hint = t.basket.length ? 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.' : 'La nuit tombe : tu rentres à la serre.';
     if (html !== this.label) { this.label = html; lab.innerHTML = html; lab.className = html ? 'on' : ''; }
     const dig = $('tr-dig');
     dig.className = t.digging && at ? 'on' : '';
@@ -195,7 +202,7 @@ export class TrekUI {
     if (got.length) {
       this.on.packet(got, lost ? 'Ce qu\'il te reste' : 'Ta cueillette');
       if (extra) this.on.toast(`Ramassé en chemin : ${extra}.`);
-    } else this.on.toast(extra ? `Panier vide, mais tu rapportes ${extra}.` : lost ? 'La nuit t\'a tout fait perdre. Rentre plus tôt la prochaine fois !' : 'Tu rentres le panier vide. La prochaine sortie sera la bonne !');
+    } else this.on.toast(this.woke ? `Une clairière de plus est réveillée.${extra ? ` Et tu rapportes ${extra}.` : ''}` : extra ? `Tu rapportes ${extra}.` : 'Tu rentres le panier vide. La prochaine sortie sera la bonne !');
     this.on.refresh();
   }
 }

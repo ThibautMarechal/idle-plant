@@ -400,6 +400,27 @@ export function growSpeed(s: State, i: number): number {
     * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (isNight(s) ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
 }
 
+/** Dans combien de secondes la plante s'ouvrira, nuit et soif comprises, si personne n'y touche. Infini au-delà d'une journée. */
+export function bloomIn(s: State, i: number): number {
+  const p = s.slots[i].plant;
+  if (!p || p.prog >= 1) return Infinity;
+  const sp = SPECIES_BY_ID[p.sp], night = isNight(s), base = growSpeed(s, i) / (p.water > 0 ? 1 : 0.25) / (night ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+  let prog = p.prog, water = p.water;
+  for (let t = 0; t < 86400; t += 60) {
+    const dark = isNight({ ...s, clock: (s.clock ?? 0) + t });
+    prog += (60 / sp.grow) * base * (water > 0 ? 1 : 0.25) * (dark ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+    if (prog >= 1) return t + 60;
+    water -= (60 / waterLast(sp)) * (dark ? 0.5 : 1);
+  }
+  return Infinity;
+}
+/** La prochaine fleur à s'ouvrir dans la serre. */
+export function nextBloom(s: State): { slot: number; left: number } | null {
+  let best: { slot: number; left: number } | null = null;
+  s.slots.forEach((_, i) => { const left = bloomIn(s, i); if (left < (best?.left ?? Infinity)) best = { slot: i, left }; });
+  return best;
+}
+
 function stepPlants(s: State, dt: number, rng: Rng, offline: boolean): void {
   s.bugAcc += dt;
   const bugKill = s.upgrades.bugs && s.bugAcc >= 8;
@@ -1107,7 +1128,13 @@ export function openFreePacket(s: State, rng: Rng = Math.random) {
   // Et tant qu'on n'a que des petits pots, les premiers sachets ne contiennent rien qu'on ne puisse semer tout de suite.
   const ids = s.stats.opened === 1 ? ['basilic', 'zinnia', 'dahlia'] : rollSeeds(s, rng);
   if (s.stats.opened > 1 && s.stats.opened <= 8 && onlySmallPots(s)) {
-    ids.forEach((id, k) => { for (let n = 0; n < 40 && sizeOf(SPECIES_BY_ID[ids[k]]) > 1; n++) ids[k] = rollSeeds(s, rng)[0]; });
+    ids.forEach((_, k) => { for (let n = 0; n < 40 && sizeOf(SPECIES_BY_ID[ids[k]]) > 1; n++) ids[k] = rollSeeds(s, rng)[0]; });
+  }
+  // Au début, chaque sachet contient au moins une plante nouvelle, rapide et à son aise sur une table déjà ouverte.
+  if (s.stats.opened > 1 && s.stats.opened <= 8) {
+    const small = onlySmallPots(s);
+    const easy = SPECIES.filter((sp) => !sp.home && sp.rarity === 'commun' && sp.grow <= 290 && !s.disc[sp.id]?.bloomed && !(s.seeds[sp.id] > 0) && (!small || sizeOf(sp) === 1) && ZONES.some((z, k) => s.zonesOpen[k] && fitOf(sp, zoneClimate(s, z)) >= 1));
+    if (easy.length && !ids.some((id) => easy.some((e) => e.id === id))) ids[ids.length - 1] = easy[Math.floor(rng() * easy.length)].id;
   }
   return grant(s, ids);
 }
@@ -1463,7 +1490,7 @@ export const QUESTS: Quest[] = [
   { id: 'look', text: 'Observe une plante à la loupe', reward: 20, done: (s) => totals(s).marks >= 1 },
   { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
   { id: 'bloom2', text: 'Fais fleurir une deuxième espèce', reward: 20, done: (s) => collection(s).bloomed >= 2 },
-  { id: 'trek1', text: 'Pars reconnaître des plantes dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 },
+  { id: 'trek1', text: 'Reconnais une plante dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 2 || Object.keys(s.know ?? {}).some((id) => known(s, id, 'milieu')) },
   { id: 'bloom3', text: 'Fais fleurir 3 espèces', reward: 50, done: (s) => collection(s).bloomed >= 3 },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
   { id: 'look8', text: 'Note 8 découvertes dans ton carnet', reward: 80, done: (s) => totals(s).marks >= 8 },
@@ -1493,12 +1520,15 @@ export function currentQuest(s: State): Quest | null {
 }
 
 export function claimQuest(s: State): number {
-  const q = currentQuest(s);
-  if (!q || !q.done(s)) return 0;
-  s.quests[q.id] = true;
-  gainXp(s, 15);
-  s.coins += q.reward;
-  return q.reward;
+  // Des objectifs déjà dépassés se règlent ensemble : on ne félicite pas trois fois de suite pour hier.
+  let sum = 0;
+  for (let q = currentQuest(s); q && q.done(s); q = currentQuest(s)) {
+    s.quests[q.id] = true;
+    gainXp(s, 15);
+    s.coins += q.reward;
+    sum += q.reward;
+  }
+  return sum;
 }
 
 const KEY = 'grainier-save-v1';
