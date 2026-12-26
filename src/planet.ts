@@ -814,7 +814,7 @@ export class Planet {
   nearRect(): { x: number; y: number } | null {
     const f = this.finds[this.near];
     if (!f) return null;
-    const s = this.screen(this.above(f, 1.7));
+    const s = this.screen(this.above(f, -0.35));
     return s.ok ? s : null;
   }
   /** Toucher l'étiquette vaut toucher la plante. */

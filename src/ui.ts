@@ -223,6 +223,7 @@ export class UI {
     $('tools').querySelectorAll<HTMLElement>('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => {
       this.tool = b.dataset.tool!;
       this.toolUsed = false;
+      this.toolAt = [];
       this.toolCount = 0;
       this.toolEl = document.createElement('div');
       this.toolEl.className = 'toolghost';
@@ -412,13 +413,12 @@ export class UI {
       else if (this.tool === 'shears') { if (sim.prune(s, i)) fx = '✂️ Taillée !'; }
       else if (slot.plant.prog >= 1) {
         // Une fleur jamais regardée ne part pas au panier : c'est elle, la découverte.
-        if (!know.known(s, slot.plant.sp, 'fleur') && !this.skipped.has(i)) {
-          this.skipped.add(i); this.toolAt[i] = now + 900; this.toolUsed = true;
+        if (!know.known(s, slot.plant.sp, 'fleur')) {
+          this.toolAt[i] = now + 1e6; this.toolUsed = true;
           this.scene.pop(i); this.float(i, 'Regarde-moi d\'abord !');
           this.toast(`${SPECIES_BY_ID[slot.plant.sp].name} : tu n'as pas encore vu sa fleur. Touche-la, puis passe la loupe.`);
           return;
         }
-        this.skipped.delete(i);
         if (sim.harvestStore(s, i)) fx = '📦';
         else if (now - this.toolAt[99] > 2000 || !this.toolAt[99]) { this.toolAt[99] = now; this.toast('La réserve est pleine : vends au Marché ou agrandis-la.'); }
       }
@@ -436,8 +436,6 @@ export class UI {
     });
   }
 
-  /** Fleurs que le panier a laissées une première fois. */
-  private skipped = new Set<number>();
   private dropTool(): void {
     if (!this.tool) return;
     const s = this.s;
@@ -1490,7 +1488,8 @@ export class UI {
       if (d > k) { if (Math.floor(d * 6) > Math.floor(k * 6)) { play('card'); this.buzz(8); } k = d; show(); }
       if (k >= 1) tear();
     };
-    pk.onpointerup = () => { if (!done && k < 0.15) tear(); else if (!done) { k = 0; show(); } from = null; };
+    // Tout geste compte : court, long ou de travers, le sachet s'ouvre. C'est la toute première chose que l'on fait dans le jeu.
+    pk.onpointerup = pk.onpointercancel = () => { if (from !== null) tear(); from = null; };
     if (chained) setTimeout(tear, 450);
   }
 
@@ -1533,7 +1532,7 @@ export class UI {
     if (k > 0) grid.children[k - 1].outerHTML = this.seedHtml(k - 1);
     grid.children[k]?.classList.add('next');
     const best = done && this.pack.some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
-    m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
+    m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : n > 1 ? 'Voilà tes graines' : 'Voilà ta graine') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
       ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button><button class="linkb" data-act="closemodal">Plus tard</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
       : `<p class="sub">${n > 1 ? 'Touche-les une à une.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
@@ -1737,7 +1736,7 @@ export class UI {
     const al = (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
       + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<u>!</u></button>` : '')
       + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<u>!</u></button>` : '')
-      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${delay(o.left)}</small></button>` : '');
+      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>encore ${delay(o.left)}</small></button>` : '');
     if (al !== this.lastAlerts && (force || !this.pointerDown)) { $('alerts').innerHTML = al; fillPics($('alerts')); this.lastAlerts = al; }
 
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.

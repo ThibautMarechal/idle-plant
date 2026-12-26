@@ -18,7 +18,7 @@ import { play } from './sound';
 import { $, esc, fillPics, fmt, of, pic } from './uikit';
 
 interface Host { state: () => State; toast: (t: string) => void; buzz: (ms: number) => void; refresh: () => void }
-const big = (id: string, part: string) => `<span class="plate" data-plate="${id}:${part}"></span>`;
+export const big = (id: string, part: string) => `<span class="plate" data-plate="${id}:${part}"></span>`;
 /** Ce que rapporte une découverte, en une ligne. */
 const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span><span class="chip ok">Ta prochaine graine donnera une variante</span>' : ''}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
 const lesson = (l: Learned) => (l.notion ? `<div class="notion"><b>${esc(l.notion.title)}</b><p>${esc(l.notion.text)}</p></div>` : '');

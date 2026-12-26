@@ -1,11 +1,11 @@
 /** Panneaux de la version 3 : carnet, marché, expédition, boutique, réglages, transmission. */
-import { BASKETS, BIOMES, FAMILIES, FAMILY_IDS, GEAR, GEAR_IDS, LAND_BIOMES, LANDS, RARITIES, SEASONS, SPECIES, SPECIES_BY_ID, ZONES } from './data';
+import { BASKETS, BIOMES, FAMILIES, FAMILY_IDS, GEAR, growsIn, GEAR_IDS, LAND_BIOMES, LANDS, RARITIES, SEASONS, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { Family, Species } from './data';
 import * as extras from './extras';
 import { LIVE } from './focus';
 import * as journey from './journey';
-import { marks, MARKS, rank, totals } from './knowledge';
-import { lessonsHtml } from './learn';
+import { known, marks, MARKS, rank, totals } from './knowledge';
+import { big, lessonsHtml } from './learn';
 import { prefs } from './prefs';
 import { qualityLevel } from './quality';
 import { head } from './sheets';
@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.15';
+export const VERSION = '3.16';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -178,7 +178,7 @@ export function trekHtml(ui: UI): string {
   const sleep = journey.asleep(s, land);
   return head('🥾 Expédition') + `<div class="sh-body">${pack ? t.bar : ''}${go}
     <p class="sub center">Approche une plante inconnue et compare-la à ton carnet : reconnue, elle entre dans tes notes. Rentre avant la nuit, sinon tu perds la moitié du panier.</p>
-    ${!tr.done ? `${card(BIOMES[0].icon, BIOMES[0].name, BIOMES[0].text)}</div>` : `${sleep >= 0 ? clearingCard(s, sleep) : ''}
+    ${!tr.done ? `${card(BIOMES[0].icon, BIOMES[0].name, BIOMES[0].text)}<h3>Tu pourrais y croiser</h3><p class="sub">Retiens ces feuilles : dehors, les plantes n'ont pas d'étiquette.</p><div class="meetrow">${SPECIES.filter((sp) => growsIn(sp, BIOMES[0]) && !sp.home && sp.rarity === 'commun' && !known(s, sp.id, 'milieu')).slice(0, 6).filter((_, k) => k % 2 === 0).map((sp) => big(sp.id, 'feuille')).join('')}</div></div>` : `${sleep >= 0 ? clearingCard(s, sleep) : ''}
     <h3>Où aller</h3><div class="lands">${lands}</div><div class="regs">${regions}</div>${travel}</div>`}`;
 }
 

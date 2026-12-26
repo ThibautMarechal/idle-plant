@@ -31,7 +31,7 @@ type Blade = 'heart' | 'monstera' | 'round' | 'arrow' | 'palm' | 'maple' | 'long
 
 type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } & (
   | { form: 'rosette'; n: number; len: number; w: number; shape?: LeafSpec['shape']; tip?: number; thick?: number; bend?: number; open?: number; stalk?: number; clones?: number; bands?: number; upright?: number; fold?: number }
-  | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number; /** feuillage de plusieurs couleurs */ motley?: number[]; /** feuille divisée : nombre de folioles */ split?: number }
+  | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number; /** feuillage de plusieurs couleurs */ motley?: number[]; /** feuille divisée : nombre de folioles */ split?: number; /** aiguillons sur les tiges */ thorns?: boolean }
   | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number; fan?: boolean }
   | { form: 'antler'; n: number; len: number }
   | { form: 'strap'; /** Épiphyte montée sur une branche. */ log?: boolean; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
@@ -103,7 +103,7 @@ const LOOKS: Record<string, Look> = {
   hibiscus: { form: 'stems', n: 7, h: 0.6, spread: 0.5, nodes: 5, len: 0.19, w: 0.14, shape: 'ovate', whorl: 2, wood: true, wave: 0.1, fl: { kind: 'trumpet', size: 0.2, heart: 0x8a1238, n: 4, face: 0.9 } },
   dahlia: { form: 'stems', n: 5, h: 0.56, spread: 0.4, nodes: 4, len: 0.21, w: 0.12, shape: 'ovate', split: 3, fl: { kind: 'dahlia', size: 0.19, heart: 0xf6c23a, n: 4, face: 1.15 } },
   muguet: { k: 1.15, form: 'strap', n: 6, len: 0.52, w: 0.17, bend: 0.45, lean: 0.3, rib: 0x3a8a48, fl: { kind: 'bell', size: 0.082, scape: { n: 3, h: 0.72, lean: 0.3, curve: 1.25, along: 7, color: 0x6fae5a } } },
-  rose: { form: 'stems', n: 6, h: 0.66, spread: 0.5, nodes: 4, len: 0.27, w: 0.1, shape: 'oval', whorl: 2, wood: true, split: 5, fl: { kind: 'wildrose', size: 0.2, heart: 0xf6d04a, n: 5, face: 0.6 } },
+  rose: { form: 'stems', n: 5, h: 0.7, spread: 0.5, nodes: 3, len: 0.36, w: 0.2, shape: 'ovate', whorl: 1, thorns: true, wood: true, split: 5, fl: { kind: 'wildrose', size: 0.2, heart: 0xf6d04a, n: 5, face: 0.6 } },
   pivoine: { form: 'stems', n: 5, h: 0.54, spread: 0.6, nodes: 3, len: 0.36, w: 0.1, shape: 'lance', whorl: 2, split: 9, fl: { kind: 'double', size: 0.23, heart: 0xf6d04a, n: 4, face: 0.6 } },
   lotus: { form: 'blades', n: 6, h: 0.42, size: 0.25, blade: 'lily', rib: 0xb8e0b0, lean: 0.4, cup: -0.25, fl: { kind: 'lotus', size: 0.25, scape: { n: 1, h: 0.75, lean: 0.05 } } },
   protea: { form: 'stems', n: 4, h: 0.52, spread: 0.42, nodes: 6, len: 0.2, w: 0.08, shape: 'spoon', whorl: 3, wood: true, r: 0.022, fl: { kind: 'protea', size: 0.25, n: 3, face: 0.5 } },
@@ -294,6 +294,7 @@ function stems(G: Grower, L: Look & { form: 'stems' }): void {
       }
       if (t > 0.45 && L.n < 8) G.tips.push({ p: at.p, ry: ry + k * 2.1, tilt: 0.8 });
     }
+    if (L.thorns) for (let k = 0; k < 7; k++) { const p = st.at(0.12 + k * 0.11).p; s.place(p.x, p.y, p.z, ry + k * 2.4, 1.2, 0, 1, () => s.leaf({ len: 0.05 * g, w: 0.024, shape: 'spike', thick: 0.8, paint: 0xc8674a, seg: 2 })); }
     const top = st.at(1);
     // Bouquet terminal : de jeunes feuilles dressées, plus claires.
     if (L.w >= 0.05 && (G.q < 0.6 || !G.look.fl || G.look.fl.scape)) for (let j = 0; j < (L.crown ? 6 : 3); j++) s.place(top.p.x, top.p.y, top.p.z, ry + j * (L.crown ? 1.05 : 2.1), 0.55, 0, 1, () => s.leaf({ len: L.len * 0.55 * g, w: L.w * 0.55 * g, shape: L.shape, bend: 0.2, paint: grad(G.hi, shade(L.tip ?? G.hi, 0.12)), seg: 3 }));

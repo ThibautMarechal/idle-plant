@@ -288,7 +288,8 @@ export function soilOf(slot: Slot): SoilId {
 }
 /** Durée (s) pendant laquelle un arrosage tient, selon la soif de la plante. */
 export function waterLast(sp: Species): number {
-  return WATER_DURATION * [1.8, 1, 0.65][(sp.thirst ?? 2) - 1];
+  // Une plante qui met une heure à fleurir ne réclame pas à boire toutes les trois minutes.
+  return WATER_DURATION * [1.8, 1, 0.65][(sp.thirst ?? 2) - 1] * Math.min(5, Math.max(1, sp.grow / 900));
 }
 /** Allure d'une plante dont la terre est sèche : une plante qui vit de ses réserves le remarque à peine. */
 export const dryPace = (sp: Species): number => (sp.thirst === 1 ? 0.85 : 0.25);
@@ -732,8 +733,8 @@ export function claimDaily(s: State, today: string, yesterday: string): { streak
   s.streak = streak;
   if (first) return null; // toute première partie : on laisse le tutoriel tranquille
   // Cinq sachets d'avance suffisent : au-delà, le cadeau devient des pièces.
-  const packet = s.packets < 5, gift = { streak, coins: 20 * Math.min(streak, 7) + (packet ? 0 : 30), clay: 2, fert: streak % 3 === 0 ? 1 : 0, packet, next: 20 * Math.min(streak + 1, 7) };
-  s.coins += gift.coins;
+  const packet = s.packets < 5, gift = { streak, coins: 20 * Math.min(streak, 7), clay: 2, fert: streak % 3 === 0 ? 1 : 0, packet, next: 20 * Math.min(streak + 1, 7) };
+  s.coins += gift.coins + (packet ? 0 : 30);
   s.clay += gift.clay;
   s.fert += gift.fert;
   if (packet) s.packets += 1;

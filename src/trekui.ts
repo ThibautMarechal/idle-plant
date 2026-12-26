@@ -30,6 +30,8 @@ export class TrekUI {
   readonly trek: Planet;
   private pick: Pick;
   private label = '';
+  /** Tout ce que la clairière demande est dans la réserve : la flèche y mène d'abord. */
+  private ready = false;
   /** Une clairière s'est réveillée pendant cette sortie. */
   private woke = false;
 
@@ -87,6 +89,9 @@ export class TrekUI {
     const s = this.on.state(), land = sim.landOf(s);
     $('trek').className = 'on';
     this.woke = false;
+    const want = journey.promised(s);
+    this.ready = want.keep.length > 0 && !want.miss.length;
+    (s.hints ??= {}).f_trek = true;
     const glades = [0, 1, 2].map((ring) => {
       const b = land * LAND_BIOMES + ring, c = CLEARINGS[b];
       return { ring, x: c.x, z: c.z, beds: journey.bedsOf(s, b).map((h) => h?.sp ?? null), asleep: !journey.awake(s, b) };
@@ -180,7 +185,8 @@ export class TrekUI {
     ($('tr-story') as HTMLElement).style.display = story && story.dist > 5 && !(t.calm && !t.basket.length) ? '' : 'none';
     if (story) { ($('tr-sarr') as HTMLElement).style.transform = `rotate(${story.angle}rad)`; setText('tr-sd', `Brume, ${Math.round(story.dist)} m`); }
     // Une seule grande flèche tourne autour du personnage : la plante à reconnaître, sinon la brume, ou la serre quand le panier est plein.
-    const goal = t.full || t.left < 35 ? (t.atCamp || t.atStop ? null : { angle: t.campAngle, c: '#e2342c' }) : seek && seek.dist > 2.5 ? { angle: seek.angle, c: '#5cc03a' } : seek ? null : story && story.dist > 5 ? { angle: story.angle, c: '#9a7fe0' } : null, way = $('tr-way');
+    const ready = !!story && this.ready;
+    const goal = t.full || t.left < 35 ? (t.atCamp || t.atStop ? null : { angle: t.campAngle, c: '#e2342c' }) : ready && story!.dist > 5 ? { angle: story!.angle, c: '#9a7fe0' } : ready ? null : seek && seek.dist > 2.5 ? { angle: seek.angle, c: '#5cc03a' } : seek ? null : story && story.dist > 5 ? { angle: story.angle, c: '#9a7fe0' } : null, way = $('tr-way');
     way.className = goal && !t.picking ? 'on' : '';
     if (goal) { px(way, hs.x + Math.sin(goal.angle) * 78, hs.y - Math.cos(goal.angle) * 62); way.style.transform = `translate(-50%, -50%) rotate(${goal.angle}rad)`; way.style.color = goal.c; }
     const arrow = $('tr-arrow');
@@ -209,7 +215,7 @@ export class TrekUI {
       px(lab, Math.max(half, Math.min($('trek').clientWidth - half, r.x)), r.y);
     } else if (t.full) hint = 'Ton panier est plein : rentre à la serre.';
     if (t.lost) hint = t.basket.length ? 'La nuit t\'a surpris loin de la serre : tu perds la moitié du panier.' : 'La nuit tombe : tu rentres à la serre.';
-    if (html !== this.label) { this.label = html; lab.innerHTML = html; lab.className = html ? 'on' : ''; }
+    if (html !== this.label) { this.label = html; lab.innerHTML = html; lab.className = html ? `on${at ? '' : ' under'}` : ''; }
     const dig = $('tr-dig');
     dig.className = t.digging && at ? 'on' : '';
     if (at) { px(dig, at.x, at.y + 44); dig.style.setProperty('--p', `${t.digging * 100}%`); }

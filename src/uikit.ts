@@ -33,6 +33,8 @@ export const vname = (sp: Species, vr: number) => sp.name + (vr ? ', variante ' 
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 export const clock = (sec: number) => { const w = Math.max(0, Math.ceil(sec)); return `${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}`; };
 /** Un délai qui se lit d'un coup d'œil : « 10 h », ou des minutes quand c'est proche. */
+/** Une durée, toujours écrite de la même façon : « 45 s », « 12 min », « 1 h 35 ». */
+export const span = (sec: number): string => { const m = Math.ceil(sec / 60); return sec < 60 ? `${Math.max(1, Math.ceil(sec))}\u00a0s` : m < 60 ? `${m}\u00a0min` : `${Math.floor(m / 60)}\u00a0h${m % 60 ? `\u00a0${String(m % 60).padStart(2, '0')}` : ''}`; };
 export const delay = (sec: number): string => (sec > 5400 ? `${Math.round(sec / 3600)} h` : `${Math.max(1, Math.ceil(sec / 60))} min`);
 /** « de zinnia », « d'oiseau de paradis ». */
 export const of = (name: string): string => (/^[aeiouyhàâéèêëîïôûœ]/i.test(name) ? `d'${name}` : `de ${name}`);

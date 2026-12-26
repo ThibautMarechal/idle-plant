@@ -233,6 +233,11 @@ export function suspects(id: string, rng: Rng = Math.random, s?: State, by?: 'fe
 
 export interface Wish { id: string; say: string; topic: Mark | 'soin'; fits: (sp: Species, b: Botany) => boolean; no: (sp: Species) => string; /** Deux demandes en une. */ parts?: [Wish, Wish] }
 const nm = (sp: Species) => sp.name;
+/** Emblèmes, officiels ou d'usage, que la fiche de la plante ne raconte pas déjà. */
+const EMBLEM: Record<string, string> = {
+  opuntia: 'Un figuier de Barbarie porte l\'aigle, sur le drapeau du Mexique.', tulipe: 'La tulipe est la fleur des Pays-Bas, et de la Turquie avant eux.', lotus: 'Le lotus est la fleur nationale de l\'Inde.', tournesol: 'Le tournesol est la fleur de l\'Ukraine.',
+  muguet: 'Le muguet est la fleur nationale de la Finlande.', rose: 'La rose est l\'emblème de l\'Angleterre.', cattleya: 'Une cattleya est la fleur nationale de la Colombie.', erable: 'Une feuille d\'érable est sur le drapeau du Canada.', iris: 'L\'iris est l\'emblème de Bruxelles.', bougainvillee: 'Le bougainvillier est la fleur nationale de la Grenade.',
+};
 export const WISHES: Wish[] = [
   { id: 'chat', topic: 'soin', say: 'Mon chat croque tout. Une plante sans danger pour lui ?', fits: (sp) => sp.pets === 'ok', no: (sp) => (sp.pets === 'toxique' ? `${nm(sp)} est toxique pour les chats et les chiens.` : `Rien ne dit que ${nm(sp)} soit sans danger pour un chat.`) },
   { id: 'ombre', topic: 'soin', say: 'Mon entrée est bien sombre. Qu\'est-ce qui s\'y plairait ?', fits: (sp) => sp.light === 1, no: (sp) => `${nm(sp)} a besoin de plus de lumière.` },
@@ -265,7 +270,7 @@ export const WISHES: Wish[] = [
   { id: 'tisane', topic: 'usage', say: 'Le soir, je bois toujours une infusion.', fits: (_sp, b) => b.use === 'tisane', no: (sp) => `Pas de tisane avec ${nm(sp)} !` },
   { id: 'parfum', topic: 'usage', say: 'Je compose un parfum. Qu\'avez-vous pour mon nez ?', fits: (_sp, b) => b.use === 'parfum', no: (sp) => `${nm(sp)} ne sert pas en parfumerie.` },
   { id: 'couleur', topic: 'usage', say: 'Je teins mes laines moi-même. Une plante à couleur ?', fits: (_sp, b) => b.use === 'teinture', no: (sp) => `On ne teint pas avec ${nm(sp)}.` },
-  { id: 'drapeau', topic: 'usage', say: 'Une plante qui soit l\'emblème d\'un pays ou d\'une ville.', fits: (_sp, b) => /fleurs? nationales?|emblème|drapeau|pièce autrichienne/.test(b.useText), no: (sp) => `${nm(sp)} n'est l'emblème d'aucun pays, que je sache.` },
+  { id: 'drapeau', topic: 'usage', say: 'Une plante qui soit l\'emblème d\'un pays ou d\'une ville.', fits: (sp, b) => sp.id in EMBLEM || /fleurs? nationales?|emblème|drapeau|pièce autrichienne/.test(b.useText), no: (sp) => `Je ne connais ni pays ni ville qui ait choisi ${nm(sp)}.` },
 ];
 /** Une fois sur deux, un client demande justement l'usage qu'il reste à découvrir d'une plante de l'étal. */
 export function useWish(s: State, ids: string[], rng: Rng = Math.random, asked = new Set<string>()): Wish | null {
@@ -299,6 +304,7 @@ const SURE: Record<string, string> = {
 export function because(w: Wish, id: string): string {
   const b = BOTANY[id], sp = SPECIES_BY_ID[id];
   if (w.parts) return w.parts.map((p) => because(p, id)).join(' ');
+  if (w.id === 'drapeau' && EMBLEM[id]) return EMBLEM[id];
   if (SURE[w.id]) return SURE[w.id];
   if (w.topic === 'fleur') return b.flowerText;
   if (w.topic === 'milieu') return /^Nulle/.test(b.wild) ? `Son origine : ${sp.origin}.` : b.wild;
