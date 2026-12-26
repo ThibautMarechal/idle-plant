@@ -70,6 +70,8 @@ export class Stall {
   private nextIn = 1;
   private ended = 0;
   private count = 0;
+  /** Les descriptions déjà entendues aujourd'hui : on n'en répète pas. */
+  private asked = new Set<string>();
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(TOP + 0.5));
 
@@ -227,11 +229,18 @@ export class Stall {
     // Une description se lit et se réfléchit : on laisse plus de temps.
     let wish = this.wishOf(left);
     // Deux clients voisins ne demandent pas la même chose.
-    for (let n = 0; n < 6 && wish && this.clients.some((c) => (c.state === 'in' || c.state === 'wait') && c.wish === wish); n++) wish = this.wishOf(left);
-    const max = wish && typeof wish === 'object' ? hurry * 2.2 : hurry;
+    for (let n = 0; n < 6 && wish && (typeof wish === 'object' ? this.asked.has(wish.id) : this.clients.some((c) => (c.state === 'in' || c.state === 'wait') && c.wish === wish)); n++) wish = this.wishOf(left);
+    const max = wish && typeof wish === 'object' ? hurry * 3 : hurry;
+    if (wish && typeof wish === 'object') this.asked.add(wish.id);
     this.clients.push({ seat, wish, patience: max, max, state: 'in', root, x: SEATS[seat], shake: 0, hop: 0, dir });
     this.count++;
     this.queue--;
+  }
+
+  /** La plante attendue vient de partir avec un autre : le client change d'envie, plutôt que d'attendre l'impossible. */
+  private rethink(): void {
+    const left = this.items.filter((i) => !i.sold);
+    for (const c of this.clients) if (c.state === 'wait' && c.wish && left.length && !left.some((i) => this.fits(c, i))) c.wish = null;
   }
 
   // ---------- lecture pour l'interface ----------
@@ -314,6 +323,7 @@ export class Stall {
       if (this.fits(c, it)) {
         const gain = this.onSale(it.h, c.wish, c.patience / c.max, this.combo);
         it.sold = true;
+        this.rethink();
         this.earned += gain;
         this.served++;
         this.combo++;
@@ -369,7 +379,8 @@ export class Stall {
         r.rotation.y = Math.abs(c.x - r.position.x) > 0.1 ? -c.dir * 1.2 : 0;
         if (Math.abs(c.x - r.position.x) < 0.02) { c.state = 'wait'; r.rotation.y = 0; this.onChange(); }
       } else if (c.state === 'wait') {
-        c.patience -= dt;
+        // Pendant qu'on tient une plante, on réfléchit : le client patiente.
+        c.patience -= dt * (this.held >= 0 ? 0.3 : 1);
         c.shake = Math.max(0, c.shake - dt * 2.5);
         r.position.x = c.x + Math.sin(c.shake * 22) * 0.07 * c.shake;
         r.position.y = Math.sin(t * 2 + c.seat) * 0.015;

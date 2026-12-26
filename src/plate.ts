@@ -2,7 +2,7 @@
  * La planche botanique : la feuille et la fleur de chaque espèce, dessinées à l'encre à partir de leurs vrais traits.
  * Ce qu'on voit ici est ce qu'il faut savoir lire : la forme, le bord, les nervures, le nombre de pièces.
  */
-import { BOTANY, square } from './botany';
+import { BOTANY, PEARLS, square, UNDER } from './botany';
 import type { Bloom, Botany, FlowerForm } from './botany';
 import { SPECIES_BY_ID } from './data';
 import { SEEDS } from './seeds';
@@ -89,13 +89,14 @@ function skin(c: C, touch: Botany['leaf'][3]): void {
 }
 
 /** Quelques plantes ont un trait à elles, que la forme générale ne montre pas. */
+const idOf = (b: Botany): string => Object.keys(BOTANY).find((id) => BOTANY[id] === b) ?? '';
 const is = (b: Botany, ...ids: string[]): boolean => ids.some((id) => BOTANY[id] === b);
 
 export function drawLeaf(c: C, b: Botany, color: number): void {
   const [form, edge, vein, touch] = b.leaf, base = hex(color), dark = hex(color, -0.42), pale = hex(color, 0.45), stem = hex(color, -0.18);
   const full = (prof: (t: number) => number) => { blade(c, prof, edge); c.fillStyle = base; c.fill(); skin(c, touch); veins(c, vein, prof, dark, pale); if (touch === 'duvet') fringe(c, prof); blade(c, prof, edge); ink(c, null); };
   if (square(b)) squareStem(c, base, pale, stem);
-  if (form === 'ovale' || form === 'lance') { line(c, [0, 1.0, 0, 0.75], stem, 0.07); full(PROFILE[form]); if (touch === 'cire') beads(c, form === 'lance' ? 0.5 : 1); return; }
+  if (form === 'ovale' || form === 'lance') { line(c, [0, 1.0, 0, 0.75], stem, 0.07); full(PROFILE[form]); if (PEARLS.has(idOf(b))) beads(c, form === 'lance' ? 0.5 : 1); return; }
   if (is(b, 'thym')) {
     // Un brin dur comme du bois, ses feuilles minuscules deux par deux, et l'une d'elles vue de près.
     line(c, [0.42, 0.3, 0.46, -0.3, 0.4, -0.95], '#8a6040', 0.045);
@@ -115,9 +116,17 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     const path = () => { c.beginPath(); c.moveTo(0, 0.42); for (const [x, y] of rim) c.lineTo(x, y); for (const [x, y] of [...rim].reverse()) c.lineTo(-x, y); c.closePath(); };
     line(c, [0, 1.0, 0.04, 0.7, 0, 0.42], stem, 0.07);
     path(); c.fillStyle = base; c.fill(); skin(c, touch);
-    line(c, [0, 0.42, 0, -0.8], pale, 0.04);
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) line(c, [0, 0.38 - i * 0.18, s * (0.3 - i * 0.045), 0.3 - i * 0.2, s * (0.6 - i * 0.105), 0.22 - i * 0.2 + (i ? 0 : 0.12)], dark, 0.018);
-    path(); ink(c, null); if (touch === 'cire') beads(c, 1); return;
+    line(c, [0, 0.42, 0, -0.8], pale, vein === 'eventail' ? 0.055 : 0.04);
+    if (vein === 'eventail') {
+      // Trois grosses nervures sortent ensemble du pétiole : c'est la feuille du tournesol.
+      for (const s of [-1, 1]) {
+        line(c, [0, 0.42, s * 0.2, 0.2, s * 0.42, -0.02, s * 0.44, -0.36], pale, 0.055);
+        line(c, [0, 0.42, s * 0.3, 0.4, s * 0.58, 0.3], pale, 0.04);
+        for (const [x, y, X, Y] of [[0.19, 0.18, 0.56, 0.06], [0.35, 0, 0.62, -0.1]]) line(c, [s * x, y, s * X, Y], dark, 0.018);
+        for (let i = 0; i < 3; i++) line(c, [0, -0.12 - i * 0.18, s * (0.24 - i * 0.05), -0.32 - i * 0.18], dark, 0.018);
+      }
+    } else for (let i = 0; i < 5; i++) for (const s of [-1, 1]) line(c, [0, 0.38 - i * 0.18, s * (0.3 - i * 0.045), 0.3 - i * 0.2, s * (0.6 - i * 0.105), 0.22 - i * 0.2 + (i ? 0 : 0.12)], dark, 0.018);
+    path(); ink(c, null); return;
   }
   if (form === 'rond' || form === 'pelte') {
     const R = 0.68, n = 16, path = () => { c.beginPath(); for (let i = 0; i <= 96; i++) { const a = (i / 96) * TAU, r = R + (edge === 'ondule' ? Math.sin(a * 11) * 0.035 : edge === 'dente' ? Math.abs(Math.sin(a * n / 2)) * 0.07 : 0); if (i) c.lineTo(Math.sin(a) * r, -0.1 - Math.cos(a) * r); else c.moveTo(0, -0.1 - r); } c.closePath(); };
@@ -166,6 +175,19 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
   if (is(b, 'autruche')) {
     line(c, [0, 1.0, 0, -0.85], stem, 0.05);
     for (let i = 0; i < 17; i++) { const t = i / 16, y = 0.82 - t * 1.62, L = 0.1 + 0.58 * Math.pow(Math.sin(Math.PI * Math.pow(t, 1.9) * 0.93 + 0.12), 0.9); for (const s of [-1, 1]) spin(c, 0, y, s * 1.1, 1, () => { c.beginPath(); c.moveTo(-0.045, 0); c.quadraticCurveTo(-0.06, -L * 0.6, 0, -L); c.quadraticCurveTo(0.06, -L * 0.6, 0.045, 0); c.closePath(); ink(c, base, 0.022); }); }
+    return;
+  }
+  // L'osmonde royale : deux fois divisée, avec de vraies petites feuilles larges et espacées.
+  if (is(b, 'osmonde')) {
+    line(c, [0, 1.0, 0, -0.7], stem, 0.05);
+    const twig = (x: number, y: number, a: number, L: number) => spin(c, x, y, a, 1, () => {
+      line(c, [0, 0, 0, -L], stem, 0.026);
+      const n = L > 0.45 ? 4 : 3;
+      for (let j = 1; j <= n; j++) for (const u of [-1, 1]) spin(c, 0, -L * (j / (n + 0.6)), u * 1.15, 1, () => { c.beginPath(); c.ellipse(0, -0.115, 0.05, 0.115, 0, 0, TAU); ink(c, base, 0.018); });
+      c.beginPath(); c.ellipse(0, -L - 0.05, 0.05, 0.115, 0, 0, TAU); ink(c, base, 0.018);
+    });
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) twig(0, 0.62 - i * 0.38, s * 1.0, 0.66 - i * 0.11);
+    twig(0, -0.62, 0, 0.26);
     return;
   }
   // Le cosmos : une feuille réduite à des fils verts.
@@ -306,7 +328,15 @@ function floret(c: C, form: FlowerForm, n: number, col: number, leafCol: number,
       c.beginPath(); c.moveTo(-0.1, -0.66); c.bezierCurveTo(-0.12, -0.45, -0.2, -0.35, -0.2, -0.18); c.lineTo(0.2, -0.18); c.bezierCurveTo(0.2, -0.35, 0.12, -0.45, 0.1, -0.66); c.closePath(); ink(c, f); break;
     }
     { c.beginPath(); c.moveTo(-0.16, -0.72); c.bezierCurveTo(-0.62, -0.6, -0.5, 0.1, -0.68, 0.46); const k = Math.max(3, Math.ceil((n || 5) / 2) + 1); for (let i = 0; i < k; i++) { const a = -0.68 + (i / k) * 1.36, b2 = a + 1.36 / k; c.quadraticCurveTo((a + b2) / 2, 0.78, b2, 0.46); } c.bezierCurveTo(0.5, 0.1, 0.62, -0.6, 0.16, -0.72); c.closePath(); ink(c, f); line(c, [-0.3, -0.45, -0.36, 0, -0.42, 0.36], light, 0.06); line(c, [0, 0.56, 0, 0.86], gold, 0.05); dot(c, 0, 0.88, 0.06, gold); c.beginPath(); c.ellipse(0, -0.74, 0.2, 0.1, 0, 0, TAU); ink(c, green); line(c, [0, -0.82, 0, -1.0], green, 0.06); break; }
-    case 'trompette': petals(c, n || 14, 0.95, n ? Math.min(0.62, 2.4 / n) : 0.17, f, n ? 1.25 : 0.7); dot(c, 0, 0, 0.26, dark, 0); dot(c, 0, 0, 0.15, hex(col, -0.55), 0);
+    case 'trompette': if (b && is(b, 'capucine')) {
+      // L'éperon dépasse derrière la fleur : c'est lui qui la signe.
+      line(c, [0.05, 0, 0.4, 0.5, 0.62, 0.72, 0.98, 0.98], INK, 0.23); line(c, [0.05, 0, 0.4, 0.5, 0.62, 0.72, 0.98, 0.98], '#f2a03a', 0.16); dot(c, 0.98, 0.98, 0.06, '#c84a1e', 0.02);
+      petals(c, 5, 0.86, 0.46, f, 1.25);
+      for (let i = 0; i < 5; i++) spin(c, 0, 0, (i / 5) * TAU, 1, () => { for (const x of [-0.1, 0, 0.1]) line(c, [x * 0.5, -0.16, x * 1.5, -0.46], '#8a2a14', 0.024); });
+      dot(c, 0, 0, 0.14, '#8a2a14', 0.02); for (let i = 0; i < 5; i++) dot(c, Math.sin(i * 1.257) * 0.08, Math.cos(i * 1.257) * 0.08, 0.035, gold, 0.01);
+      break;
+    }
+    petals(c, n || 14, 0.95, n ? Math.min(0.62, 2.4 / n) : 0.17, f, n ? 1.25 : 0.7); dot(c, 0, 0, 0.26, dark, 0); dot(c, 0, 0, 0.15, hex(col, -0.55), 0);
       // La longue colonne qui porte le pollen : la marque de l'hibiscus. Les autres trompettes ont des étamines libres.
       if (b && is(b, 'hibiscus')) { line(c, [0, 0, 0.12, 0.2, 0.3, 0.3], '#fff2b8', 0.07); for (let i = 0; i < 5; i++) dot(c, 0.2 + i * 0.05, 0.23 + (i % 2) * 0.08 + i * 0.02, 0.04, gold, 0.012); }
       else {
@@ -394,7 +424,11 @@ export function drawFlower(c: C, b: Botany, col: number, leafCol: number): void 
   c.save(); c.translate(0.52, 0.05);
   // Muguet, freesia : toutes les fleurs regardent du même côté.
   if (is(b, 'muguet', 'freesia')) { line(c, [-0.15, 0.95, -0.2, -0.6, 0.3, -0.8], green, 0.045); for (let i = 0; i < 7; i++) { const y = 0.3 - i * 0.17, x = -0.14 + Math.pow(i / 6, 3) * 0.24; line(c, [x, y - 0.06, x + 0.2, y], green, 0.025); tiny(x + 0.23, y + 0.03, 0.07); } }
-  else PORTS[port](c, green, tiny);
+  // Le dendrobium fleurit sur ses vieilles cannes : deux ou trois fleurs à chaque nœud.
+  else if (is(b, 'dendrobium')) {
+    line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], INK, 0.15); line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], green, 0.1);
+    for (let i = 0; i < 5; i++) { const y = 0.66 - i * 0.34, x = 0.05 * Math.sin(i) - 0.02 + i * 0.015; line(c, [x - 0.06, y, x + 0.06, y - 0.01], INK, 0.025); if (i) for (const [u, v] of i % 2 ? [[0.17, -0.07], [0.25, 0.07]] : [[-0.17, -0.09], [-0.26, 0.03], [-0.15, 0.1]]) { line(c, [x, y, x + u, y + v], green, 0.022); tiny(x + u, y + v, 0.075); } }
+  } else PORTS[port](c, green, tiny);
   c.restore();
   small(-0.4, -0.12, 0.56);
 }
@@ -449,7 +483,7 @@ const BLOOM: Record<string, number> = { olivier: 0xfbf6e0, citronnier: 0xfdfaf0,
 
 /** Une planche prête à poser dans la page : la feuille ou la fleur d'une espèce. */
 const cache = new Map<string, HTMLCanvasElement>();
-export type Part = 'feuille' | 'fleur' | 'graine';
+export type Part = 'feuille' | 'fleur' | 'graine' | 'dessous';
 export function plate(id: string, part: Part, size = 260): HTMLCanvasElement {
   const key = `${id}:${part}:${size}`, old = cache.get(key);
   if (old) return old;
@@ -458,6 +492,7 @@ export function plate(id: string, part: Part, size = 260): HTMLCanvasElement {
   const c = el.getContext('2d')!;
   c.translate(size / 2, size / 2); c.scale(size * 0.45, size * 0.45);
   if (part === 'graine') drawSeed(c, SEEDS[id], sp.leaf);
+  else if (part === 'dessous') drawLeaf(c, BOTANY[id], UNDER[id]?.color ?? sp.leaf);
   else if (part === 'feuille') drawLeaf(c, BOTANY[id], sp.leaf); else drawFlower(c, BOTANY[id], BLOOM[id] ?? sp.flower, sp.leaf);
   if (cache.size > 90) cache.clear();
   cache.set(key, el);

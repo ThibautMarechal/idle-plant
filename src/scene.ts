@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TIER_FIRST, SOILS, ZONES, BASE_SLOTS, GARDEN_FIRST, GARDEN_INDEX, POT_SIZES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES_BY_ID } from './data';
 import { buildPlant, buildPot, mat, POT_TOP } from './plants3d';
-import { fitOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } from './sim';
+import { fitOf, lookOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfSlot } from './sim';
 import type { State } from './sim';
 import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { potModel } from './pots';
@@ -422,7 +422,7 @@ export class Scene3D {
       if (p) {
         const sp = SPECIES_BY_ID[p.sp];
         const fit = fitOf(sp, zoneClimate(s, zoneOfSlot(i)));
-        const health = Math.min(fit, p.water > 0 ? 1 : 0.75) * (p.pests > 0 ? 0.8 : 1);
+        const health = lookOf(p, fit);
         const st = stageOf(p.prog);
         // La plante grandit par petits pas : quatre modèles par étape.
         const fine = st >= 4 ? 4 : Math.max(st, Math.min(st + 0.99, Math.floor(p.prog * 16) / 4));
@@ -481,9 +481,18 @@ export class Scene3D {
   /** Où se placer et où regarder pour voir le pot `i` de près, un peu au-dessus du plateau d'outils. */
   private closeUp(i: number): { at: THREE.Vector3; yaw: number; pitch: number } {
     const v = this.slots[i], [sx, , sz] = this.theme.fp.spots[this.spot], b = v.base;
-    const k = v.pot?.scale.x ?? 1, d = 1.72 + (k - 1) * 1.6, dx = sx - b.x, dz = sz - b.z, n = Math.hypot(dx, dz) || 1;
-    const at = new THREE.Vector3(b.x + (dx / n) * d, b.y + 1.05 * k, b.z + (dz / n) * d);
-    return { at, yaw: this.near(Math.atan2(b.x - at.x, -(b.z - at.z))), pitch: Math.atan2(b.y + 0.28 * k - at.y, d) };
+    // Une grande plante fait reculer d'un pas et lever les yeux : sa fleur reste sous l'étiquette.
+    const k = v.pot?.scale.x ?? 1, tall = Math.max(0, this.heightOf(i) - 1.1 * k), d = 1.72 + (k - 1) * 1.6 + tall * 0.7, dx = sx - b.x, dz = sz - b.z, n = Math.hypot(dx, dz) || 1;
+    const at = new THREE.Vector3(b.x + (dx / n) * d, b.y + 1.05 * k + tall * 0.2, b.z + (dz / n) * d);
+    return { at, yaw: this.near(Math.atan2(b.x - at.x, -(b.z - at.z))), pitch: Math.atan2(b.y + 0.28 * k + tall * 0.55 - at.y, d) };
+  }
+
+  private sized: { of: THREE.Object3D | null; h: number } = { of: null, h: 0 };
+  /** Hauteur de la plante au-dessus de son plateau, mesurée une fois par modèle. */
+  private heightOf(i: number): number {
+    const v = this.slots[i], p = v.plant ?? null;
+    if (p !== this.sized.of) this.sized = { of: p, h: p && !this.carried ? new THREE.Box3().setFromObject(p).max.y - v.base.y : 0 };
+    return this.sized.h;
   }
 
   /** Plante cueillie du doigt : elle quitte son pot et suit, à la distance où on la voyait. Null pour la reposer. */

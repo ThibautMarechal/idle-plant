@@ -37,6 +37,7 @@ export class SeedLab {
   private tool: Wake | '' = '';
   private ghost: HTMLElement | null = null;
   private at = { x: 0, y: 0 };
+  private laid = false;
   /** Avancement du bon geste, puis de la germination. */
   private k = 0;
   private grown = 0;
@@ -67,7 +68,7 @@ export class SeedLab {
       if (b && this.id && !this.grown) this.grab(b.dataset.tool as Wake, e);
     });
     el.addEventListener('pointermove', (e) => this.move(e));
-    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => this.drop());
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { if (!this.laid) this.release(); });
   }
   get active(): boolean { return $('wake').className !== ''; }
   close(): void {
@@ -130,6 +131,7 @@ export class SeedLab {
 
   private grab(t: Wake, e: PointerEvent): void {
     if (LIVE.mushrooms && t === 'mycelium' && !this.host.state().cave?.total) { this.say('Fais d\'abord pousser un champignon dans un bac de la cave : ses vieux terreaux nourrissent ce petit monde.'); play('tap'); return; }
+    this.drop();
     $('wake').setPointerCapture(e.pointerId);
     this.tool = t; this.stay = this.cut = 0;
     this.at = this.local(e);
@@ -142,7 +144,7 @@ export class SeedLab {
   }
   private place(): void { if (this.ghost) { this.ghost.style.left = this.at.x + 'px'; this.ghost.style.top = this.at.y + 'px'; this.ghost.classList.toggle('over', this.inside()); } }
   private move(e: PointerEvent): void {
-    if (!this.tool) return;
+    if (!this.tool || this.laid) return;
     const p = this.local(e), d = Math.hypot(p.x - this.at.x, p.y - this.at.y), was = this.inside();
     this.at = p;
     this.place();
@@ -152,7 +154,15 @@ export class SeedLab {
     if (need) { this.k = Math.min(1, this.k + d / need); this.spray(d); }
     if (this.tool === 'couteau') { this.cut += d; if (this.cut > this.dish.r * 0.9) this.k = 1; }
   }
+  /** Le doigt se lève : un outil qui n'a pas besoin de la main reste posé et travaille seul. */
+  private release(): void {
+    const t = this.tool;
+    if (t && this.id && !this.grown && this.inside() && !RUB[t] && t !== 'couteau') { this.laid = true; return; }
+    if (t && this.id && !this.grown && this.k > 0 && t === SEEDS[this.id].wake) this.say(t === 'couteau' ? 'Reprends le couteau et coupe d\'un trait, de haut en bas.' : `Pas encore fini. Reprends l'outil, puis va et viens sur elle sans lever le doigt.`, 'ok');
+    this.drop();
+  }
   private drop(): void {
+    this.laid = false;
     // Relâché loin de la graine sans avoir servi : on rappelle le geste.
     if (this.tool && !this.inside() && !this.k && !this.stay) this.say('Glisse-le sur la graine et garde le doigt dessus.');
     this.tool = '';
@@ -241,6 +251,13 @@ export class SeedLab {
     if (this.grown) this.sprout(c, x, y, r, Math.min(1, this.grown / 1.3));
     // Avancement du geste, autour de la soucoupe.
     if (k > 0 && !this.grown) { c.lineCap = 'round'; c.lineWidth = 11; c.strokeStyle = INK; c.beginPath(); c.arc(x, y, r * 1.03, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); c.lineWidth = 6; c.strokeStyle = '#7ed35a'; c.stroke(); }
+    // Un va-et-vient fantôme montre le geste, tant que le doigt n'a pas pris le pli.
+    if (RUB[w] && k > 0 && k < 0.35 && !this.grown) {
+      const u = Math.sin(t * 5) * r * 0.55, by = y + r * 0.62;
+      c.lineCap = c.lineJoin = 'round';
+      for (const [wd, col] of [[13, INK], [7, '#ffd84d']] as const) { c.lineWidth = wd; c.strokeStyle = col; c.beginPath(); c.moveTo(x - r * 0.5, by); c.lineTo(x + r * 0.5, by); for (const e of [-1, 1]) { c.moveTo(x + e * r * 0.36, by - r * 0.1); c.lineTo(x + e * r * 0.5, by); c.lineTo(x + e * r * 0.36, by + r * 0.1); } c.stroke(); }
+      c.beginPath(); c.arc(x + u, by, r * 0.1, 0, TAU); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = INK; c.stroke();
+    }
     this.bits = this.bits.filter((b) => { b.life -= dt * 1.5; b.x += b.vx * dt; b.y += b.vy * dt; if (w !== 'fumee' && w !== 'froid') b.vy += 420 * dt; c.globalAlpha = Math.max(0, b.life) * 0.85; c.fillStyle = b.c; c.beginPath(); c.arc(b.x, b.y, b.r * (w === 'fumee' ? 2 - b.life : 1), 0, TAU); c.fill(); c.globalAlpha = 1; return b.life > 0; });
   }
   /** Ce qui sort vraiment : une lame verte chez les fougères, une perle chez les orchidées, une ou deux premières feuilles ailleurs. */

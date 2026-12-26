@@ -612,3 +612,9 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.01s
 .ln-two.one { grid-template-columns: 200px; justify-content: center; }
 #toast.undo { pointer-events: auto; } #toast button { margin-left: 8px; padding: 3px 12px 5px; border: 2.5px solid var(--ink); border-radius: 10px; background: #ffd95c; font: 400 15px/1.2 var(--title); color: var(--ink); }
 #app:has(#modal.on) #toast { top: auto; bottom: calc(14px + var(--safe-b)); }
+/* Dehors : la plante tourne sous le doigt, et ses pages sont ouvertes dessous. */
+.ln-turn { position: relative; touch-action: none; cursor: grab; border: 2.5px solid #d8b373; border-radius: 12px; background: radial-gradient(circle at 50% 42%, #fff, #e6f2d8); } .ln-turn canvas { width: 100%; display: block; }
+.ln-turn::after { content: '↺'; position: absolute; right: 9px; bottom: 4px; font: 30px/1 var(--title); color: #b98f4c; } .ln-turn.held::after { opacity: 0.25; } .ln-two.turn { grid-template-columns: 214px; } .again .ln-turn { border-color: var(--ink); }
+.ln-pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } .ln-names { display: flex; flex-direction: column; gap: 9px; } .again .ln-pages { grid-template-columns: 1fr 1fr; }
+.ln-who.page { align-items: center; justify-content: flex-start; gap: 4px; padding: 5px 5px 10px; text-align: center; } .ln-who.page .plate { width: 82px; } .ln-who.page .plate + .plate { border-top: 2px dashed #e2c992; padding-top: 3px; } .ln-who.page b { font-size: 14.5px; margin: auto 0; min-height: 2.1em; display: grid; place-items: center; overflow-wrap: anywhere; }
+.ln-names .ln-who { text-align: center; padding: 11px 12px 14px; } .plate.live canvas { touch-action: none; }

@@ -324,16 +324,17 @@ let SNAP: Snap | null = null;
  * Photographie un objet 3D vu de trois quarts face, sur fond transparent (le personnage et son équipement).
  * Renvoie null si le moteur n'est pas prêt : l'appelant garde alors son dessin.
  */
-export function photo(obj: THREE.Object3D, size = 240): HTMLCanvasElement | null {
+export function photo(obj: THREE.Object3D, size = 240, yaw = 0): HTMLCanvasElement | null {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xe8e6ff, 0xd8bcd0, 1.9));
   const sun = new THREE.DirectionalLight(0xfff1d0, 2.1);
-  sun.position.set(2, 4, -3);
+  const up = new THREE.Vector3(0, 1, 0);
+  sun.position.set(2, 4, -3).applyAxisAngle(up, yaw);
   scene.add(sun, obj);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
   const box = new THREE.Box3().setFromObject(obj), mid = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
   const r = Math.max(dim.x, dim.y, dim.z) * 0.5 * 1.27, d = r / Math.tan((cam.fov * Math.PI) / 360);
-  cam.position.set(mid.x + d * 0.45, mid.y + d * 0.28, mid.z - d * 0.85);
+  cam.position.set(d * 0.45, d * 0.28, -d * 0.85).applyAxisAngle(up, yaw).add(mid);
   cam.lookAt(mid);
   const c = develop(scene, cam, size, size);
   scene.remove(obj);

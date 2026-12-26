@@ -8,7 +8,8 @@ import * as know from './knowledge';
 import type { Learned, Mark } from './knowledge';
 import { hit, rubbing, touchOf } from './gaze';
 import type { Touch } from './gaze';
-import { fillPlates } from './plate';
+import { fillPlates, plate } from './plate';
+import { flipping, turntable } from './turn';
 import { SEEDS, WAKES } from './seeds';
 import type { State } from './sim';
 import { play } from './sound';
@@ -75,10 +76,11 @@ export class Learn {
     card.classList.add('rubbing');
     rubbing(host, (ms) => this.host.buzz(ms), () => {
       if (this.look !== q) return;
-      card.classList.remove('rubbing');
-      card.querySelector('.ln-ask')!.textContent = q.ask;
       play('good'); this.host.buzz(20);
-      this.shownAt = performance.now();
+      const ask = () => { card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask; this.shownAt = performance.now(); };
+      if (!q.flip) { ask(); return; }
+      card.querySelector('.ln-ask')!.textContent = 'Pousse-la sur le côté pour voir son dessous.';
+      flipping(host, plate(id, 'dessous'), () => { if (this.look === q) { play('page'); this.host.buzz(15); ask(); } });
     });
   }
   /** Le doigt se pose sur la fleur. */
@@ -149,8 +151,10 @@ export class Learn {
         this.missed = true;
         play('bad'); this.host.buzz(50);
         const other = BOTANY[a], part = w.tell === 'feuille' ? 'La feuille' : 'La fleur';
-        card.querySelector('.ln-two')!.classList.remove('one');
-        card.querySelector('.ln-two')!.innerHTML = `<div>${big(this.id, w.tell)}<b>Celle-ci</b></div><div>${big(a, w.tell)}<b>${esc(SPECIES_BY_ID[a].name)}</b></div>`;
+        card.querySelector('.ln-two')!.classList.remove('one', 'turn');
+        const turn = card.querySelector('.ln-turn');
+        card.querySelector('.ln-two')!.innerHTML = `<div class="mine">${turn ? '' : big(this.id, w.tell)}<b>Celle-ci</b></div><div>${big(a, w.tell)}<b>${esc(SPECIES_BY_ID[a].name)}</b></div>`;
+        if (turn) card.querySelector('.mine')!.prepend(turn);
         card.querySelector('.ln-ask')!.innerHTML = `<b class="no">Ce n'est pas elle.</b> ${part} de ${esc(SPECIES_BY_ID[a].name)} : <span class="ln-note">${esc(w.tell === 'feuille' ? other.leafText : other.flowerText)}</span>`;
         card.querySelector(`[data-learn="${act}"]`)!.remove();
         card.classList.add('again');
@@ -165,8 +169,10 @@ export class Learn {
       play(ok ? 'rare' : 'tap'); this.host.buzz(ok ? 30 : 50);
       const out = document.createElement('div');
       card.classList.remove('again');
+      card.querySelector('.ln-turn')?.remove();
+      card.querySelector('.ln-two')!.classList.remove('one', 'turn');
       card.querySelector('.ln-two')!.innerHTML = big(this.id, 'feuille') + big(this.id, 'fleur');
-      card.querySelectorAll('.ln-who').forEach((el) => el.remove());
+      card.querySelectorAll('.ln-who, .ln-pages, .ln-names').forEach((el) => el.remove());
       card.querySelector('.ln-ask')!.remove();
       card.querySelector('h2')!.textContent = sp.name;
       out.className = 'ln-out';
@@ -203,11 +209,14 @@ export class Learn {
   /** Une plante sauvage sans étiquette : trois pages du carnet, une seule est la sienne. */
   identify(id: string, pick: (ok: boolean) => void): void {
     this.id = id; this.look = null; this.done = () => {};
-    const s = this.host.state(), ids = know.suspects(id, Math.random, s), tell = know.telling(id, ids), organ = tell === 'feuille' ? 'la feuille' : 'la fleur';
+    const s = this.host.state(), ids = know.suspects(id, Math.random, s), tell = know.telling(id, ids);
     this.wild = { ids, pick, tell };
-    // Ce qu'on a déjà étudié n'est plus redit : c'est là que la mémoire sert.
-    const say = (x: string) => (know.known(s, x, tell) || (know.totals(s).marks >= 60 && s.disc[x]?.seen) ? `<span class="mem">${pic('book')} ${know.known(s, x, tell) ? 'Dans ton carnet. T\'en souviens-tu ?' : 'Tu l\'as déjà croisée.'}</span>` : `<span>${esc(tell === 'feuille' ? BOTANY[x].leafText : BOTANY[x].flowerText)}</span>`);
-    this.show(`<h2>Qui est cette plante ?</h2><div class="ln-two">${big(id, 'feuille')}${big(id, 'fleur')}</div><p class="ln-ask">Regarde bien ${organ}.</p>${ids.map((x) => `<button class="ln-who" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b>${say(x)}</button>`).join('')}`, 'wild');
+    // Trois plantes déjà étudiées : plus de dessin pour aider, on répond de mémoire. Sinon les trois pages sont ouvertes.
+    const old = know.totals(s).marks >= 60, memory = ids.every((x) => know.known(s, x, tell) || (old && s.disc[x]?.seen));
+    const page = (x: string) => `<button class="ln-who${memory ? '' : ' page'}" data-learn="who:${x}">${memory ? '' : big(x, 'feuille') + big(x, 'fleur')}<b>${esc(SPECIES_BY_ID[x].name)}</b></button>`;
+    this.show(`<h2>Qui est cette plante\u00a0?</h2><div class="ln-two one turn"><div class="ln-turn"></div></div><p class="ln-ask">${memory ? 'Tu as déjà étudié les trois. De mémoire ?' : 'Fais-la tourner, puis trouve sa page.'}</p><div class="${memory ? 'ln-names' : 'ln-pages'}">${ids.map(page).join('')}</div>`, 'wild');
+    const box = $('learn').querySelector<HTMLElement>('.ln-turn')!;
+    if (!turntable(box, id)) { box.closest('.ln-two')!.classList.remove('one', 'turn'); box.closest('.ln-two')!.innerHTML = big(id, 'feuille') + big(id, 'fleur'); fillPlates($('learn')); }
     play('page');
   }
 }
@@ -230,5 +239,5 @@ export function lessonsHtml(s: State): string {
   const eg = (n: know.Notion) => Object.keys(s.know ?? {}).find((id) => SPECIES_BY_ID[id] && know.known(s, id, n.of) && know.notionsOf(id, n.of).includes(n));
   return `<p class="sub">${got.length ? 'Ce que tes plantes t\'ont appris, et qui vaut pour toutes les autres, même dehors.' : 'Passe la loupe sur une plante : chacune t\'apprend quelque chose qui vaut pour toutes les autres.'}</p>
     ${got.map((n) => { const id = eg(n); return `<div class="notion row2">${id ? big(id, n.of) : ''}<div><b>${esc(n.title)}</b><p>${esc(n.text)}</p></div></div>`; }).join('')}
-    ${left ? `<p class="sub center">Encore ${left} leçon${left > 1 ? 's' : ''} à trouver.</p>` : ''}`;
+    ${left ? `<p class="sub center">Encore ${left} leçon${left > 1 ? 's' : ''} à trouver, sous la loupe et dans la cave.</p>` : ''}`;
 }

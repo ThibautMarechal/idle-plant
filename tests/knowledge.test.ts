@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOTANY } from '../src/botany';
+import { BOTANY, PEARLS, UNDER } from '../src/botany';
 import { SPECIES, ZONES } from '../src/data';
 import * as k from '../src/knowledge';
 import { hit, touchOf } from '../src/gaze';
@@ -139,5 +139,24 @@ describe('savoir', () => {
     expect(sim.whyNot(s, 9)).toBe('');
     Object.assign(s.slots[9].plant, { q: 60, dry: 0.9 });
     expect(sim.whyNot(s, 9)).toMatch(/eau/);
+  });
+  it('dehors, les trois pages proposées se distinguent à l\'œil nu', () => {
+    const rng = seq(9);
+    for (const id of Object.keys(BOTANY)) {
+      const ids = k.suspects(id, rng);
+      expect(new Set(ids).size, id).toBe(3);
+      expect(ids, id).toContain(id);
+      const look = (x: string) => [BOTANY[x].leaf[0], BOTANY[x].flower[0], BOTANY[x].flower[2]].join();
+      expect(new Set(ids.map(look)).size, id).toBe(3);
+    }
+  });
+  it('une feuille à deux visages se retourne, et l\'eau ne perle que sur les vraies feuilles cireuses', () => {
+    for (const id of Object.keys(UNDER)) { const q = k.lookAt(id, 'feuille', seq(2)); expect(q.flip, id).toBe(true); expect(q.options[q.right]).toBe(UNDER[id].name); }
+    for (const id of Object.keys(BOTANY)) for (let i = 0; i < 6; i++) if (/l'eau/.test(k.lookAt(id, 'feuille', seq(i + 1)).ask)) expect(PEARLS.has(id), id).toBe(true);
+  });
+  it('une plante mûre garde sa mine, une plante assoiffée la perd', () => {
+    const p = { sp: 'olivier', prog: 1, water: 0, pests: 0, q: 90, vr: 0 };
+    expect(sim.lookOf(p, 0.3)).toBe(1);
+    expect(sim.lookOf({ ...p, prog: 0.5 }, 1)).toBeLessThan(0.8);
   });
 });

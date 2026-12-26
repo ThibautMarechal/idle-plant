@@ -307,6 +307,12 @@ export function qualityWord(q: number): string {
   return 'Chétif';
 }
 
+/** L'air d'une plante, de 0 (jaunie) à 1 (bien verte). Une plante mûre garde la mine de sa qualité : elle ne jaunit plus en attendant. */
+export function lookOf(p: Plant, fit: number): number {
+  const bug = p.pests > 0 ? 0.85 : 1;
+  return p.prog >= 1 ? Math.min(1, 0.55 + (p.q / 100) * 0.55) * bug : Math.min(1, 0.25 + fit * 0.75, p.water > 0 ? 1 : 0.7) * bug;
+}
+
 /** Ce qui a manqué à une plante pour être plus belle : une seule raison, la plus lourde. Vide si rien n'a manqué. */
 export function whyNot(s: State, i: number): string {
   const p = s.slots[i].plant;

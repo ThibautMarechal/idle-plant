@@ -3,7 +3,7 @@
  * la feuille et la fleur à la loupe, la graine à la cave, le milieu en expédition, l'usage au contact des clients.
  * Savoir rapporte : on vend mieux ce qu'on connaît, et l'on comprend les clients qui décrivent sans nommer.
  */
-import { BOTANY, square } from './botany';
+import { BOTANY, square, PEARLS, UNDER } from './botany';
 import type { Botany } from './botany';
 import { rarityRank, SPECIES, SPECIES_BY_ID } from './data';
 import type { Species } from './data';
@@ -87,13 +87,14 @@ export const NOTIONS: Notion[] = [
   { id: 'carree', of: 'feuille', title: 'La tige carrée', text: 'Fais rouler la tige entre tes doigts : si elle est carrée, avec des feuilles face à face et une bonne odeur, c\'est sans doute une cousine de la menthe.', on: (b) => square(b) },
   { id: 'paralleles', of: 'feuille', title: 'Les nervures parallèles', text: 'Des nervures qui courent côte à côte sans se croiser : c\'est le signe des monocotylédones, comme l\'herbe, le lis, l\'iris ou le palmier.', on: (b, sp) => b.leaf[2] === 'paralleles' && sp.id !== 'zinnia' && sp.id !== 'nepenthes' && sp.id !== 'heliamphora' },
   { id: 'duvet', of: 'feuille', title: 'Le duvet', text: 'Les poils blancs d\'une feuille renvoient le soleil et retiennent un peu d\'air humide. C\'est un manteau contre la sécheresse, le vent et le froid.', on: (b) => b.leaf[3] === 'duvet' },
-  { id: 'cire', of: 'feuille', title: 'La cire', text: 'Ce voile bleuté est une fine couche de cire. Elle empêche l\'eau de s\'échapper, et les gouttes y roulent en emportant la poussière.', on: (b) => b.leaf[3] === 'cire' },
+  { id: 'cire', of: 'feuille', title: 'La cire', text: 'Ce voile bleuté est une fine couche de cire. Elle empêche l\'eau de s\'échapper, et les gouttes y roulent en emportant la poussière.', on: (_b, sp) => PEARLS.has(sp.id) },
+  { id: 'dessous', of: 'feuille', title: 'Le dessous de la feuille', text: 'La plupart des feuilles respirent par-dessous, par des milliers de bouches minuscules. Des poils, des écailles ou de la cire à cet endroit retiennent l\'humidité.', on: (_b, sp) => !!UNDER[sp.id] },
   { id: 'aiguille', of: 'feuille', title: 'L\'aiguille', text: 'Une feuille étroite perd peu d\'eau et ne retient ni la neige ni le vent. On trouve des aiguilles là où il fait très froid ou très sec.', on: (b) => b.leaf[0] === 'aiguille' },
   { id: 'eventail', of: 'feuille', title: 'Les nervures en éventail', text: 'Plusieurs grosses nervures partent du même point, comme les doigts de la main. On dit que la feuille est palmée.', on: (b) => b.leaf[2] === 'eventail' },
   { id: 'dents', of: 'feuille', title: 'Regarder le bord', text: 'Lisse, denté, en vagues ou épineux : le bord de la feuille est l\'un des premiers signes que regarde un botaniste.', on: (b) => b.leaf[1] === 'dente' },
   { id: 'pennees', of: 'feuille', title: 'Les nervures en plume', text: 'Une grande nervure au milieu, et des petites qui en partent de chaque côté. C\'est la plus courante des dispositions chez les arbres et les fleurs.', on: (b) => b.leaf[2] === 'pennees' },
-  { id: 'spores', of: 'fleur', title: 'Ni fleur, ni graine', text: 'Les fougères sont bien plus anciennes que les fleurs. Elles sèment des spores, fines comme de la poussière, rangées en paquets sous leurs frondes.', on: (b) => b.flower[0] === 'spores' },
-  { id: 'capitule', of: 'fleur', title: 'Le capitule', text: 'Une marguerite n\'est pas une fleur mais un bouquet. Le cœur est fait de dizaines de fleurs minuscules, et chaque « pétale » est lui aussi une fleur entière.', on: (b) => b.flower[0] === 'capitule' },
+  { id: 'spores', of: 'fleur', title: 'Ni fleur, ni graine', text: 'Les fougères sont bien plus anciennes que les fleurs. Elles sèment des spores, fines comme de la poussière, le plus souvent rangées en paquets sous leurs frondes.', on: (b) => b.flower[0] === 'spores' },
+  { id: 'capitule', of: 'fleur', title: 'Le capitule', text: 'Une marguerite n\'est pas une fleur mais un bouquet. Le cœur est fait de dizaines, parfois de centaines de fleurs minuscules, et chaque « pétale » est lui aussi une fleur entière.', on: (b) => b.flower[0] === 'capitule' },
   { id: 'spathe', of: 'fleur', title: 'La spathe', text: 'Le grand « pétale » est une feuille transformée, la spathe. Les vraies fleurs, minuscules, sont serrées sur la colonne du milieu. C\'est la marque des arums.', on: (b) => b.flower[0] === 'spathe' },
   { id: 'bractee', of: 'fleur', title: 'La bractée', text: 'Certaines plantes colorent les feuilles qui entourent leurs fleurs. Ces faux pétales s\'appellent des bractées, et durent bien plus longtemps que la fleur.', on: (b, sp) => falsePetals(b, sp) },
   { id: 'labelle', of: 'fleur', title: 'Le labelle', text: 'Une orchidée a trois sépales et trois pétales. L\'un d\'eux, le labelle, est différent : c\'est la piste d\'atterrissage des insectes.', on: (b) => b.flower[0] === 'orchidee' },
@@ -124,9 +125,9 @@ export function notionsOf(id: string, m: Mark): Notion[] { const b = BOTANY[id],
 // ---------- la loupe : une question dont la réponse est sous les yeux ----------
 
 /** `about` : les leçons qui répondent à cette question. */
-export interface Look { ask: string; options: string[]; right: number; why: string; about: string[] }
+export interface Look { ask: string; options: string[]; right: number; why: string; about: string[]; /** Il faut d'abord retourner la feuille. */ flip?: boolean }
 /** Les leçons qui ne se donnent qu'après leur propre question. */
-const ASKED = new Set(['pelte', 'piege', 'tige-plate', 'charnue', 'composee', 'carree', 'paralleles', 'duvet', 'cire', 'aiguille', 'eventail', 'dents', 'pennees', 'spores', 'capitule', 'spathe', 'bractee', 'labelle', 'levres', 'cone', 'vent', 'ombelle', 'trois', 'epi', 'cinq']);
+const ASKED = new Set(['dessous', 'pelte', 'piege', 'tige-plate', 'charnue', 'composee', 'carree', 'paralleles', 'duvet', 'cire', 'aiguille', 'eventail', 'dents', 'pennees', 'spores', 'capitule', 'spathe', 'bractee', 'labelle', 'levres', 'cone', 'vent', 'ombelle', 'trois', 'epi', 'cinq']);
 /** Les feuilles dont la planche montre bien la surface. */
 const SKIN = ['ovale', 'lance', 'ruban', 'rond', 'coeur'];
 type Rng = () => number;
@@ -160,8 +161,9 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (flat) list.push(choose('Regarde le bord. Il est…', EDGE[edge], Object.values(EDGE), `Le bord est ${EDGE[edge].toLowerCase()}.`, rng, 'dents'));
     if (square(b)) list.push(choose('Regarde la tige coupée. Elle est…', 'Carrée', ['Ronde', 'Plate'], 'Quatre faces, quatre arêtes.', rng, 'carree'));
     if (SKIN.includes(form) && b.leaf[3] === 'duvet') list.push(choose('Qu\'y a-t-il sur cette feuille ?', 'Des poils', ['Des épines', 'Des gouttes de colle'], 'De petits poils, serrés comme un velours.', rng, 'duvet'));
-    if (SKIN.includes(form) && b.leaf[3] === 'cire') list.push(choose('Que fait l\'eau sur cette feuille ?', 'Elle perle en gouttes', ['Elle s\'étale', 'Elle est bue'], 'Les gouttes restent rondes et roulent.', rng, 'cire'));
-    if (vein !== 'cachees' && vein !== 'fourchues' && !['folioles', 'dentelle', 'percee'].includes(form)) list.push(choose('Suis les nervures. Elles vont…', VEIN[vein], Object.values(VEIN), VEIN_WHY[vein], rng, vein));
+    if (UNDER[id]) return { ...choose('De quelle couleur est son dessous ?', UNDER[id].name, ['Violet', 'Du même vert', 'Rouge vif'], UNDER[id].why, rng, 'dessous'), flip: true };
+    if (PEARLS.has(id)) list.push(choose('Que fait l\'eau sur cette feuille ?', 'Elle perle en gouttes', ['Elle s\'étale', 'Elle est bue'], 'Les gouttes restent rondes et roulent.', rng, 'cire'));
+    if (vein !== 'cachees' && vein !== 'fourchues' && !(form === 'main' && vein !== 'eventail') && !['folioles', 'dentelle', 'percee'].includes(form)) list.push(choose('Suis les nervures. Elles vont…', VEIN[vein], Object.values(VEIN), VEIN_WHY[vein], rng, vein));
     if (form === 'ruban' && !list.length) list.push(choose('Ces feuilles sont…', 'Étroites et longues', ['Rondes', 'En forme de cœur'], b.leafText, rng));
     if (!list.length) list.push(choose('Cette feuille est…', 'D\'une seule pièce', ['Divisée en folioles', 'Percée de trous'], b.leafText, rng));
   } else {
@@ -185,7 +187,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
 }
 const WHERE: Record<string, string> = {
   dents: 'Longe le contour de la feuille, de la tige à la pointe.', paralleles: 'Pars de la tige et suis une ligne : croise-t-elle les autres ?', pennees: 'Pars de la grande ligne du milieu : que font les petites ?', eventail: 'Regarde l\'endroit où la tige touche la feuille : combien de lignes en partent ?',
-  carree: 'Regarde la petite coupe dessinée à côté de la feuille.', duvet: 'Regarde ce qui dépasse à la surface.', cire: 'Regarde les gouttes posées dessus.', pelte: 'Cherche le point où la tige rejoint la feuille.', piege: 'Regarde ce que la feuille est devenue : un puits, une mâchoire ou un piège collant ?',
+  carree: 'Regarde la petite coupe dessinée à côté de la feuille.', duvet: 'Regarde ce qui dépasse à la surface.', cire: 'Regarde les gouttes posées dessus.', dessous: 'Regarde la feuille : tu viens de la retourner.', pelte: 'Cherche le point où la tige rejoint la feuille.', piege: 'Regarde ce que la feuille est devenue : un puits, une mâchoire ou un piège collant ?',
   composee: 'Une même tige porte-t-elle un seul morceau, ou plusieurs ?', charnue: 'Regarde son épaisseur.', epi: 'Regarde la petite tige dessinée à droite : les fleurs y touchent-elles ?', ombelle: 'Regarde d\'où partent les petites queues, à droite.', boule: 'Regarde la silhouette dessinée à droite.', 'tige-plate': 'Cherche des feuilles. En vois-tu ?',
 };
 /** Où regarder, après une réponse à côté. */
@@ -202,11 +204,13 @@ const unlike = (a: string, z: string): number => {
   const p = BOTANY[a], q = BOTANY[z];
   return (p.leaf[0] !== q.leaf[0] ? 2 : 0) + (p.leaf[1] !== q.leaf[1] ? 1 : 0) + (p.flower[0] !== q.flower[0] ? 2 : 0) + (p.flower[1] !== q.flower[1] ? 1 : 0) + (p.flower[2] !== q.flower[2] ? 1 : 0);
 };
+/** Deux plantes que l'œil peut séparer sans loupe : autre forme de feuille, de fleur, ou autre port. */
+const apart = (a: string, z: string): boolean => { const p = BOTANY[a], q = BOTANY[z]; return p.leaf[0] !== q.leaf[0] || p.flower[0] !== q.flower[0] || p.flower[2] !== q.flower[2]; };
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
 export function suspects(id: string, rng: Rng = Math.random, s?: State): string[] {
   const sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3 : 0) - (s && marks(s, x.id) ? 1.8 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
-  const a = pool[0].id, b = pool.find((x) => x.id !== a && unlike(a, x.id) >= 1)!.id;
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && apart(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const a = pool[0].id, b = pool.find((x) => x.id !== a && apart(a, x.id))!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }
 

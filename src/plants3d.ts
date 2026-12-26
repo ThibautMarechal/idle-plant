@@ -36,7 +36,7 @@ type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } 
   | { form: 'antler'; n: number; len: number }
   | { form: 'strap'; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
   | { form: 'blades'; n: number; h: number; size: number; blade: Blade; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number; stiff?: boolean }
-  | { form: 'tree'; h: number; crown: number; clumps: number; flat?: number; lean?: number; bark?: number; leaves: Blade | 'small' | 'lance' | 'thick' | 'none'; leafSize?: number; r?: number; twist?: number; fat?: number; solid?: boolean }
+  | { form: 'tree'; h: number; crown: number; clumps: number; flat?: number; lean?: number; bark?: number; leaves: Blade | 'small' | 'lance' | 'thick' | 'coin' | 'silver' | 'none'; leafSize?: number; r?: number; twist?: number; fat?: number; solid?: boolean }
   | { form: 'conifer'; h: number }
   | { form: 'shrub'; clumps: number; r: number; h: number; leaf: number; round?: boolean }
   | { form: 'vine'; h: number; leaf: number; blade?: Blade; thick?: boolean }
@@ -60,7 +60,7 @@ const LOOKS: Record<string, Look> = {
   agave: { form: 'rosette', n: 22, len: 0.66, w: 0.17, shape: 'ovate', tip: 0x6a4a3a, thick: 0.4, bend: -0.25, open: 1.15, upright: 0.1, fold: 0.5, fl: { kind: 'candle', size: 0.36, heart: 0xf6e8a0, scape: { n: 1, h: 0.75, r: 0.03, color: 0x8a9a7a } } },
   sabre: { k: 0.88, form: 'rosette', n: 40, len: 0.7, w: 0.06, shape: 'spike', thick: 0.4, bend: -0.2, open: 1.35, upright: 0.05, fl: { kind: 'cluster', size: 0.26, heart: 0xf6d04a, scape: { n: 1, h: 0.85, r: 0.035, color: 0x9a5a6a } } },
   joubarbe: { k: 1.15, form: 'rosette', n: 34, len: 0.19, w: 0.09, shape: 'ovate', tip: 0x9a3f4f, thick: 0.4, clones: 4, fl: { kind: 'star', size: 0.12, heart: 0xf6e0a0, scape: { n: 3, h: 0.36, lean: 0.3, color: 0xc98a7a } } },
-  crassula: { form: 'tree', h: 0.42, crown: 0.3, clumps: 7, bark: 0xb09a7a, leaves: 'thick', leafSize: 0.13, fat: 1.5, fl: { kind: 'star', size: 0.075, heart: 0xf6b0c0, n: 9 } },
+  crassula: { form: 'tree', h: 0.42, crown: 0.3, clumps: 7, bark: 0xb09a7a, leaves: 'coin', leafSize: 0.12, fat: 1.5, fl: { kind: 'star', size: 0.075, heart: 0xf6b0c0, n: 9 } },
   sedum: { form: 'stems', n: 15, h: 0.72, spread: 1.0, nodes: 11, len: 0.085, w: 0.05, shape: 'spoon', whorl: 4, curve: 2.0, tip: 0xc6e8d0, fl: { kind: 'cluster', size: 0.075, heart: 0xf6c0cc, n: 7 } },
   adenium: { form: 'tree', h: 0.5, crown: 0.26, clumps: 5, bark: 0xb8a68a, leaves: 'lance', leafSize: 0.2, fat: 3.2, twist: 0.5, solid: false, fl: { kind: 'five', size: 0.15, heart: 0xfff0e0, n: 9 } },
   // Aromatiques
@@ -147,7 +147,7 @@ const LOOKS: Record<string, Look> = {
   utriculaire: { k: 1.2, form: 'bladder', fl: { kind: 'pansy', size: 0.075, heart: 0xf6d04a, scape: { n: 10, h: 0.36, lean: 0.4 }, face: 1.0 } },
   // Arbustes et arbres
   figuier: { k: 1.1, form: 'tree', h: 0.62, crown: 0.34, clumps: 7, bark: 0x9a8a78, leaves: 'palm', leafSize: 0.17, solid: false, fl: { kind: 'berry', size: 0.13, n: 9 } },
-  olivier: { form: 'tree', h: 0.56, crown: 0.4, clumps: 8, bark: 0x8a7f70, leaves: 'lance', leafSize: 0.13, fat: 1.7, twist: 0.7, fl: { kind: 'berry', size: 0.075, n: 14 } },
+  olivier: { form: 'tree', h: 0.56, crown: 0.4, clumps: 8, bark: 0x8a7f70, leaves: 'silver', leafSize: 0.115, fat: 1.7, twist: 0.7, fl: { kind: 'berry', size: 0.075, n: 14 } },
   citronnier: { form: 'tree', h: 0.6, crown: 0.38, clumps: 8, leaves: 'small', leafSize: 0.12, fl: { kind: 'berry', size: 0.15, n: 9 } },
   erable: { form: 'tree', h: 0.62, crown: 0.5, clumps: 9, flat: 0.45, bark: 0x5a4038, leaves: 'maple', leafSize: 0.14, twist: 0.4, fl: { kind: 'berry', size: 0.05, n: 8 } },
   bonsai: { form: 'tree', h: 0.46, crown: 0.42, clumps: 6, flat: 0.42, lean: 0.7, bark: 0x8a5a3c, leaves: 'small', leafSize: 0.06, fat: 1.9, twist: 1.3, fl: { kind: 'dot', size: 0.06, n: 14 } },
@@ -400,6 +400,8 @@ function leafy(G: Grower, c: THREE.Vector3, r: THREE.Vector3, n: number, kind: s
     const p = c.clone().add(d.clone().multiply(r).multiplyScalar(0.92)), ry = Math.atan2(d.x, d.z), tilt = Math.acos(clamp(d.y, -1, 1)) * 0.8 + 0.85 + G.sag, k = size * (0.8 + 0.45 * G.r(id * 50 + i, 9));
     s.place(p.x, p.y, p.z, ry, tilt, (G.r(id * 50 + i, 10) - 0.5) * 0.7, 1, () => {
       if (kind === 'lance') s.leaf({ len: k * 1.25, w: k * 0.36, shape: 'lance', bend: 0.3, paint: G.paint(id * 50 + i), seg: 3 });
+      else if (kind === 'silver') s.leaf({ len: k * 1.15, w: k * 0.3, shape: 'lance', bend: 0.1, paint: i % 3 ? G.paint(id * 50 + i) : 0xd3dbd0, seg: 3 });
+      else if (kind === 'coin') s.leaf({ len: k * 0.86, w: k * 0.8, shape: 'spoon', bend: -0.15, thick: 0.6, paint: (u, v) => new THREE.Color(mix(shade(G.hi, 0.12), 0xd8604a, u > 0.8 && v > 0.5 ? 0.4 : 0)), seg: 5 });
       else if (kind === 'small') s.leaf({ len: k, w: k * 0.62, shape: 'oval', bend: 0.3, paint: G.paint(id * 50 + i), seg: 3 });
       else if (kind === 'thick') s.leaf({ len: k, w: k * 0.75, shape: 'spoon', bend: -0.3, thick: 0.45, paint: G.paint(id * 50 + i, mix(G.hi, 0xd86a5a, 0.35)), seg: 4 });
       else G.blade(kind as Blade, k * 0.8, G.paint(id * 50 + i), 0.12, true);
@@ -432,7 +434,7 @@ function tree(G: Grower, L: Look & { form: 'tree' }): void {
     const R = L.crown * (0.42 + 0.12 * G.r(i, 1)) * (0.45 + 0.55 * g), r = new THREE.Vector3(R, R * flat, R);
     const solid = L.solid !== false;
     if (solid) clump(G, c, r, i);
-    if (L.leaves !== 'none') leafy(G, c, solid ? r : r.clone().multiplyScalar(0.55), solid ? (OUTLINE[L.leaves as Blade] ? 13 : 18) : 10, L.leaves, (L.leafSize ?? 0.1) * (solid ? 1.25 : 1) * (0.5 + 0.5 * g), i);
+    if (L.leaves !== 'none') leafy(G, c, solid ? r : r.clone().multiplyScalar(0.55), solid ? (OUTLINE[L.leaves as Blade] ? 13 : L.leaves === 'silver' ? 34 : L.leaves === 'coin' ? 24 : 18) : 10, L.leaves, (L.leafSize ?? 0.1) * (solid ? 1.25 : 1) * (0.5 + 0.5 * g), i);
     for (let k = 0; k < 3; k++) {
       const b = a + (k - 1) * 1.25 + (i === 0 ? 1.2 : 0), hang = G.look.fl?.kind === 'berry';
       G.tips.push({ p: new THREE.Vector3(c.x + Math.cos(b) * R * 0.86, c.y + (hang ? -R * flat * 0.25 : R * flat * (0.62 - k * 0.1)), c.z + Math.sin(b) * R * 0.86), ry: Math.atan2(Math.cos(b), Math.sin(b)), tilt: 0.7 });
@@ -652,7 +654,7 @@ export function buildPlant(sp: Species, stage: number, health: number, variant =
   if (VAR_FLOWER[variant]) sp = { ...sp, flower: VAR_FLOWER[variant] };
   const g = new THREE.Group();
   const vl = VAR_LEAF[variant];
-  const leaf = mix(vl && vl[1] ? mix(sp.leaf, vl[0], vl[1]) : sp.leaf, 0xc9a94e, (1 - health) * 0.75);
+  const leaf = mix(vl && vl[1] ? mix(sp.leaf, vl[0], vl[1]) : sp.leaf, 0xc9a94e, (1 - health) * 0.7);
   if (stage < 1) {
     // Une graine qui lève : une crosse pâle, puis deux cotylédons.
     const s = new Sculpt(), h = 0.04 + 0.12 * stage, green = mix(0xa8d46a, leaf, 0.3);

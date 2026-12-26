@@ -1007,7 +1007,7 @@ export class UI {
         const sp = SPECIES_BY_ID[p.sp];
         const stage = sim.stageOf(p.prog);
         const fit = sim.fitOf(sp, sim.zoneClimate(s, sim.zoneOfSlot(this.viewSlot)));
-        const health = Math.min(fit, p.water > 0 ? 1 : 0.75) * (p.pests > 0 ? 0.8 : 1);
+        const health = sim.lookOf(p, fit);
         plant = finish(buildPlant(sp, stage, health, stage >= 2 ? p.vr : 0));
         scale = (0.82 + 0.18 * (stage >= 4 ? 1 : p.prog * 4 - stage)) * [1, 1.1, 1.2][(sp.size ?? 1) - 1];
       }

@@ -483,7 +483,8 @@ export class Planet {
       const inner = new THREE.Group();
       const plant = buildPlant(SPECIES_BY_ID[f.id], 4, 1, 0);
       plant.scale.setScalar(1.25);
-      inner.add(plant, part(G.base, 0x6b4a34, 0, 0.03, 0, 1, 1, 1, false));
+      // Une plaque de terre à peine bombée : dehors, rien ne pousse en pot.
+      inner.add(plant, part(G.base, 0x7a5c3a, 0, 0.004, 0, 1.25, 0.3, 1.05, false));
       let cover: THREE.Group | null = null;
       if (f.hidden) {
         cover = new THREE.Group();
