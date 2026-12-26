@@ -55,7 +55,7 @@ export function rewrite(s: State, id: string, first: boolean): Recalled {
   const n = first ? Math.min(HEART, was + 1) : was;
   (s.memory ??= {})[id] = { n, t: now(s) - (first ? 0 : Math.max(0, WAIT[Math.min(HEART, was)] - WAIT[1])) };
   if (s.blank) s.blank = s.blank.filter((x) => x !== id);
-  const heart = n === HEART && was < HEART, coins = (first ? RECALL_COINS * (was + 1) : RECALL_COINS / 2) + (heart ? 100 : 0);
+  const heart = n === HEART && was < HEART, coins = ((first ? RECALL_COINS * (was + 1) : RECALL_COINS / 2) + (heart ? 100 : 0)) * (1 + Math.floor((s.level ?? 1) / 5));
   s.coins += coins;
   return { coins, n, heart };
 }

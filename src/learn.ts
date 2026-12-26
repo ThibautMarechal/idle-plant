@@ -20,7 +20,7 @@ import { $, esc, fillPics, fmt, of, pic } from './uikit';
 interface Host { state: () => State; toast: (t: string) => void; buzz: (ms: number) => void; refresh: () => void }
 const big = (id: string, part: string) => `<span class="plate" data-plate="${id}:${part}"></span>`;
 /** Ce que rapporte une découverte, en une ligne. */
-const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span>' : ''}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
+const gain = (l: Learned) => `<div class="chips center"><span class="chip ok">+${fmt(l.coins)} 🪙</span>${l.full ? '<span class="chip ok">Page complète : +2 graines, vente +25 %</span><span class="chip ok">Ta prochaine graine donnera une variante</span>' : ''}${l.rank ? `<span class="chip ok">🎓 ${l.rank} : +${fmt(l.prize ?? 0)} 🪙 et un sachet</span>` : ''}</div>`;
 const lesson = (l: Learned) => (l.notion ? `<div class="notion"><b>${esc(l.notion.title)}</b><p>${esc(l.notion.text)}</p></div>` : '');
 
 /** Quand la plante du pot n'a pas la couleur de son espèce, la planche le dit. */
@@ -51,7 +51,7 @@ export class Learn {
 
   private show(html: string, cls: string): void {
     const el = $('learn');
-    el.innerHTML = `<div class="ln-card">${html}</div>`;
+    el.innerHTML = `<div class="ln-card">${html.replace(/ ([!?])/g, '\u00a0$1')}</div>`;
     el.className = 'on ' + cls;
     fillPlates(el);
     fillPics(el);
@@ -265,7 +265,7 @@ export function pageHtml(s: State, id: string): string {
     const info = know.MARKS.find((x) => x.id === m)!, ok = know.known(s, id, m);
     return `<div class="obs ${ok ? 'ok' : ''}"><div class="obs-pic">${ok ? draw : pic(m === 'milieu' ? 'globe' : m === 'usage' ? 'bowl' : m === 'graine' ? 'seed' : 'search')}</div><div><b>${know.markName(id, m)}</b><p>${esc(ok ? text : info.how)}</p></div></div>`;
   };
-  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}<br>${FAMILY_OF[id]}</i><b>${know.mastered(s, id) ? 'Page complète · vente +25 %' : `${know.marks(s, id)} sur ${know.MARKS.length}${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>${heartLine(s, id)}
+  return `<div class="page"><div class="page-top"><i>${esc(sp.latin)}<br>${FAMILY_OF[id]}</i><b>${know.mastered(s, id) ? `Page complète · vente +25 %${s.gems?.includes(id) ? '<br>La prochaine sera une variante' : ''}` : `${know.marks(s, id)} sur ${know.MARKS.length}${know.marks(s, id) ? ` · vente +${know.marks(s, id) * 5} %` : ''}`}</b></div>${heartLine(s, id)}
     ${cell('feuille', b.leafText, big(id, 'feuille'))}${cell('fleur', b.flowerText, big(id, 'fleur'))}${cell('graine', SEEDS[id].text, big(id, 'graine'))}${cell('milieu', b.wild, `<span class="obs-ico">${pic('globe')}</span>`)}${cell('usage', b.useText, `<span class="obs-ico">${pic(USE_PIC[b.use])}</span>`)}</div>`;
 }
 /** Où en est la mémoire de cette plante, une fois qu'un premier rappel a eu lieu. */
@@ -281,5 +281,5 @@ export function lessonsHtml(s: State): string {
   const eg = (n: know.Notion) => Object.keys(s.know ?? {}).find((id) => SPECIES_BY_ID[id] && know.known(s, id, n.of) && know.notionsOf(id, n.of).includes(n));
   return `<p class="sub">${got.length ? 'Ce que tes plantes t\'ont appris, et qui vaut pour toutes les autres, même dehors.' : 'Passe la loupe sur une plante : chacune t\'apprend quelque chose qui vaut pour toutes les autres.'}</p>
     ${got.map((n) => { const id = eg(n); return `<div class="notion row2">${id ? big(id, n.of) : ''}<div><b>${esc(n.title)}</b><p>${esc(n.text)}</p></div></div>`; }).join('')}
-    ${left ? `<p class="sub center">Encore ${left} leçon${left > 1 ? 's' : ''} à trouver, sous la loupe et dans la cave.</p>` : ''}`;
+    ${left ? (['feuille', 'fleur', 'graine'] as const).map((m) => { const all = know.NOTIONS.filter((n) => n.of === m), n = all.filter((x) => s.notions?.includes(x.id)).length; return `<div class="todo-row"><b>${m === 'feuille' ? 'Feuilles' : m === 'fleur' ? 'Fleurs' : 'Graines'}<small>${n} sur ${all.length}, ${m === 'graine' ? 'dans la cave' : 'sous la loupe'}</small></b><p>${all.map((x) => `<i class="${s.notions?.includes(x.id) ? 'on' : ''}"></i>`).join('')}</p></div>`; }).join('') : ''}`;
 }

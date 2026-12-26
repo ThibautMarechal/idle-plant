@@ -9,7 +9,7 @@ import type { LeafSpec, Paint, Sculpt } from './sculpt';
 export type FlowerKind =
   | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'ray' | 'eight' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
-  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'cosmos' | 'flame' | 'dahlia' | 'zinnia' | 'trumpets';
+  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'cosmos' | 'flame' | 'dahlia' | 'zinnia' | 'crosse' | 'trumpets';
 
 const Y = Math.PI * 2;
 const GREEN = 0x6fa04f;
@@ -29,7 +29,7 @@ const petal = (len: number, w: number, paint: Paint, more: Partial<LeafSpec> = {
 export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number, center: number, q: number, rnd: number): void {
   const lo = shade(color, -0.22), hi = shade(color, 0.2);
   const pet = grad(mix(color, center, 0.35), hi), plain = grad(lo, hi);
-  const clustered = kind === 'cluster' || kind === 'lips' || kind === 'umbel' || kind === 'spike' || kind === 'bells' || kind === 'bell' || kind === 'thyrse' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
+  const clustered = kind === 'cluster' || kind === 'lips' || kind === 'umbel' || kind === 'spike' || kind === 'bells' || kind === 'bell' || kind === 'thyrse' || kind === 'crosse' || kind === 'candle' || kind === 'berry' || kind === 'dance' || kind === 'jade' || kind === 'claw' || kind === 'dot' || kind === 'trumpets';
   if (q < 1 && !clustered) {
     // Bouton : une goutte de couleur serrée dans ses sépales.
     const k = z * (0.18 + 0.2 * q);
@@ -177,20 +177,33 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
     case 'lips':
     case 'cluster':
       // Boule serrée de petites fleurs : hortensia, rhododendron, verveine…
-      s.ball(0, k * 0.55, 0, k * 0.72, k * 0.6, k * 0.72, grad(mix(lo, GREEN, 0.4), lo), 5);
-      for (let i = 0, n = z < 0.16 ? 10 : 20; i < n; i++) {
+      s.ball(0, k * 0.52, 0, k * 0.6, k * 0.5, k * 0.6, grad(mix(lo, GREEN, 0.65), shade(lo, -0.18)), 5);
+      for (let i = 0, n = z < 0.16 ? 13 : 32; i < n; i++) {
         const y = 1 - (i / n) * 1.45, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4 + rnd * 6, d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-        s.along(d.clone().multiplyScalar(k * 0.68).add(new THREE.Vector3(0, k * 0.5, 0)), d, i, () => {
+        s.along(d.clone().multiplyScalar(k * (i % 2 ? 0.68 : 0.6)).add(new THREE.Vector3(0, k * 0.5, 0)), d, i, () => {
           if (q < 1) s.ball(0, 0, 0, k * 0.13, k * 0.13, k * 0.13, color, 3);
           else {
             // Une petite fleur découpée d'une pièce : quatre lobes ronds, ou deux lèvres dont celle du bas est la plus large.
             const lobes = kind === 'lips' ? (t: number) => (Math.cos(t) < 0 ? 0.72 + 0.28 * Math.abs(Math.cos(1.5 * (t - Math.PI))) : 0.3 + 0.35 * Math.cos(t) ** 2) : (t: number) => 0.26 + 0.74 * Math.abs(Math.cos(2 * t)) ** 0.8;
-            s.place(0, z * 0.05, 0, 0, 1.45, 0, 1, () => s.blade(z * (z < 0.16 ? 0.36 : 0.27), lobes, i % 3 ? plain : grad(color, shade(color, 0.4)), 16, -0.12));
+            s.place(0, z * 0.05, 0, 0, 1.45, 0, 1, () => s.blade(z * (z < 0.16 ? 0.4 : 0.29), lobes, i % 3 ? plain : grad(color, shade(color, 0.4)), 16, -0.12));
             s.ball(0, z * 0.04, 0, z * 0.05, z * 0.05, z * 0.05, center, 3);
           }
         });
       }
       break;
+    case 'crosse': {
+      // Myosotis : une tige qui se déroule comme une crosse de fougère. Les fleurs ouvertes suivent la courbe, les boutons attendent au creux.
+      const p = (t: number) => { const a = t * 5.2, r = k * 0.62 * (1 - 0.72 * t); return new THREE.Vector3(0, k * 1.1 + Math.sin(a) * r - (1 - t) * k * 0.2, k * 0.62 - Math.cos(a) * r - k * 0.5); };
+      s.tube([new THREE.Vector3(0, 0, 0), ...[0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1].map(p)], k * 0.05, k * 0.03, GREEN, 4);
+      for (let i = 0; i < 11; i++) {
+        const t = i / 10, at = p(t), c = p(1), d = at.clone().sub(c).setX((i % 2 ? 1 : -1) * k * 0.3).normalize();
+        s.along(at, d, i, () => {
+          if (i > 6 || q < 1) { s.ball(0, k * 0.05, 0, k * 0.09, k * 0.13, k * 0.09, grad(GREEN, mix(color, 0xf0a8c8, 0.5)), 3); return; }
+          s.place(0, z * 0.1, 0, 0, 0, 0, 1, () => { for (let j = 0; j < 5; j++) s.place(0, 0, 0, (j / 5) * Y, 1.4, 0, 1, () => s.leaf({ len: z * 0.34, w: z * 0.32, shape: 'spoon', paint: plain, seg: 3, thick: 0.1 })); s.ball(0, z * 0.03, 0, z * 0.07, z * 0.05, z * 0.07, center, 3); });
+        });
+      }
+      break;
+    }
     case 'pompon':
       for (let i = 0; i < 26; i++) {
         const y = 1 - (i / 26) * 1.9, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4, d = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);

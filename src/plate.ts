@@ -150,6 +150,7 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     if (form === 'rond') line(c, [0, 1.0, 0.04, 0.8, 0, 0.5], stem, 0.07);
     path(); c.fillStyle = base; c.fill(); skin(c, touch);
     const cy = form === 'pelte' ? -0.02 : 0.52;
+    if (is(b, 'calathea')) { c.save(); path(); c.clip(); for (let i = 0; i < 7; i++) for (const s of [-1, 1]) line(c, [0, 0.46 - i * 0.18, s * 0.34, 0.34 - i * 0.18, s * 0.75, 0.12 - i * 0.18], '#cfe3cb', 0.075); c.restore(); }
     if (vein === 'pennees') { line(c, [0, 0.55, 0, -0.7], pale, 0.04); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) line(c, [0, 0.4 - i * 0.18, s * 0.3, 0.32 - i * 0.18, s * (i < 1 ? 0.4 : 0.6 - Math.max(0, i - 2) * 0.09), 0.18 - i * 0.18], dark, 0.018); }
     else if (vein === 'paralleles') for (const k of [-0.75, -0.4, 0, 0.4, 0.75]) line(c, [0, 0.55, k * 1.15, 0, k * 0.5, -0.66 + Math.abs(k) * 0.12], dark, 0.018);
     else for (let i = 0; i < (form === 'pelte' ? 9 : 7); i++) { const a = form === 'pelte' ? (i / 9) * TAU : (i / 6 - 0.5) * 2.3, l = form === 'pelte' ? 0.6 : 1.12 - Math.abs(a) * 0.36; line(c, [0, cy, Math.sin(a) * l, cy - Math.cos(a) * l], pale, 0.026); }
@@ -479,6 +480,12 @@ export function drawFlower(c: C, b: Botany, col: number, leafCol: number): void 
   else if (is(b, 'dendrobium')) {
     line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], INK, 0.15); line(c, [0, 0.95, -0.06, 0, 0.12, -0.9], green, 0.1);
     for (let i = 0; i < 5; i++) { const y = 0.66 - i * 0.34, x = 0.05 * Math.sin(i) - 0.02 + i * 0.015; line(c, [x - 0.06, y, x + 0.06, y - 0.01], INK, 0.025); if (i) for (const [u, v] of i % 2 ? [[0.17, -0.07], [0.25, 0.07]] : [[-0.17, -0.09], [-0.26, 0.03], [-0.15, 0.1]]) { line(c, [x, y, x + u, y + v], green, 0.022); tiny(x + u, y + v, 0.075); } }
+  } else if (is(b, 'myosotis')) {
+    // La crosse qui se déroule : fleurs ouvertes en bas, boutons serrés au creux.
+    const p = (t: number) => { const a = t * 6, r = 0.4 * (1 - 0.78 * t); return [0.02 - Math.cos(a) * r, -0.42 - Math.sin(a) * r] as const; };
+    line(c, [-0.3, 0.95, -0.4, 0.2, ...p(0)], green, 0.045);
+    for (let i = 0; i < 30; i++) line(c, [...p(i / 30), ...p((i + 1) / 30)], green, 0.04);
+    for (let i = 0; i < 14; i++) { const t = i / 13, [x, y] = p(t), [u, v] = p(1), l = Math.hypot(x - u, y - v) || 1, o = i < 8 ? 0.08 : 0.02; tiny(x + ((x - u) / l) * o, y + ((y - v) / l) * o, 0.088 - t * 0.05); }
   } else PORTS[port](c, green, tiny);
   c.restore();
   small(-0.4, -0.12, 0.56);

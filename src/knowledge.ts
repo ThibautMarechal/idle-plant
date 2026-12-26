@@ -57,12 +57,13 @@ export function learn(s: State, id: string, m: Mark, about: string[] = []): Lear
   const before = rank(s).name, had = known(s, id, m), k = (s.know ??= {});
   if (had) return { fresh: false, coins: 0, full: false, seeds: 0 };
   k[id] = (k[id] ?? 0) | BIT[m];
-  const sp = SPECIES_BY_ID[id], full = k[id] === FULL, coins = (full ? 60 : 15) * (1 + rarityRank(sp.rarity)), after = rank(s).name;
+  const sp = SPECIES_BY_ID[id], full = k[id] === FULL, coins = (full ? 60 : 15) * (1 + rarityRank(sp.rarity)) * (1 + Math.floor((s.level ?? 1) / 5)), after = rank(s).name;
   s.coins += coins;
   // Monter de rang : une bourse et un sachet, connus d'avance.
   const prize = after === before ? 0 : 100 * RANKS.findIndex((r) => r.name === after);
   if (prize) { s.coins += prize; s.packets++; }
-  if (full) s.seeds[id] = (s.seeds[id] ?? 0) + 2;
+  // Une page complète est la clé d'une variante : la prochaine graine semée en sera une, à coup sûr.
+  if (full) { s.seeds[id] = (s.seeds[id] ?? 0) + 2; (s.gems ??= []).push(id); }
   // La leçon parle de ce qu'on vient de regarder. Celles qui ont leur propre question attendent qu'on la pose.
   const left = fresh(s, id, m), notion = left.find((n) => about.includes(n.id)) ?? left.find((n) => !ASKED.has(n.id));
   if (notion) (s.notions ??= []).push(notion.id);
@@ -222,8 +223,8 @@ const apartBy = (a: string, z: string, by: 'feuille' | 'fleur'): boolean => { co
 const tint = (a: number, z: number): number => Math.max(0, 1 - Math.hypot((a >> 16) - (z >> 16), ((a >> 8) & 255) - ((z >> 8) & 255), (a & 255) - (z & 255)) / 160);
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
 export function suspects(id: string, rng: Rng = Math.random, s?: State, by?: 'feuille' | 'fleur'): string[] {
-  const split = (a: string, z: string) => (by ? apartBy(a, z, by) : apart(a, z)), sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - 3.5 * tint(sp.flower, x.flower) - (FAMILY_OF[x.id] === FAMILY_OF[id] ? 1.5 : 0) - (s && marks(s, x.id) ? 1.5 : s?.disc[x.id]?.seen ? 0.7 : 0) + rng() * 1.8 })).sort((a, b) => a.w - b.w);
+  const split = (a: string, z: string) => (by ? apartBy(a, z, by) : apart(a, z)), sp = SPECIES_BY_ID[id], sly = s && totals(s).marks >= 40 ? 1.8 : 1;
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - sly * ((x.family === sp.family ? 3.5 : 0) + 3.5 * tint(sp.flower, x.flower) + (FAMILY_OF[x.id] === FAMILY_OF[id] ? 1.5 : 0)) - (s && marks(s, x.id) ? 1.5 : s?.disc[x.id]?.seen ? 0.7 : 0) + rng() * 1.8 })).sort((a, b) => a.w - b.w);
   const a = pool[0].id, b = pool.find((x) => x.id !== a && split(a, x.id))!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }

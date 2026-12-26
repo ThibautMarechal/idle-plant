@@ -249,3 +249,25 @@ describe('savoir', () => {
     expect(twice).toBeGreaterThan(10);
   });
 });
+
+describe('ce qui ne se perd pas', () => {
+  it('une page complète donne une variante au semis suivant, une seule fois', () => {
+    const s = sim.newState(0);
+    for (const m of ['feuille', 'fleur', 'graine', 'milieu', 'usage'] as const) k.learn(s, 'menthe', m);
+    expect(s.gems).toContain('menthe');
+    const at = s.slots.findIndex((sl) => sl.pot && !sl.plant);
+    sim.plantSeed(s, at, 'menthe', () => 0.99);
+    expect(s.slots[at].plant!.vr).toBeGreaterThan(0);
+    s.slots[at].plant = null;
+    sim.plantSeed(s, at, 'menthe', () => 0.99);
+    expect(s.slots[at].plant!.vr).toBe(0);
+  });
+  it('le panier d\'une sortie interrompue rentre une fois, et une seule', () => {
+    const s = sim.newState(0), coins = s.coins;
+    s.out = { ids: ['capucine'], bonus: [], loot: { clay: 1, coins: 15 } };
+    expect(sim.trekBack(s)?.got.map((g) => g.id)).toEqual(['capucine']);
+    expect(s.coins).toBe(coins + 15);
+    expect(s.seeds.capucine).toBeGreaterThan(0);
+    expect(sim.trekBack(s)).toBeNull();
+  });
+});

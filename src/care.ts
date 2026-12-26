@@ -26,7 +26,7 @@ export class Care {
   private tray = '';
   private plate = '';
   /** Outil au bout du doigt, avec ce qu'il a déjà versé. */
-  private held: { id: string; el: HTMLElement; x: number; y: number; sx: number; sy: number; level: number; from: number; poured: boolean; /** Doigt posé sans bouger : l'arrosoir va tout seul au-dessus du pot. */ since: number; hover?: boolean } | null = null;
+  private held: { id: string; el: HTMLElement; x: number; y: number; sx: number; sy: number; level: number; from: number; poured: boolean; /** Doigt posé sans bouger : l'arrosoir va tout seul au-dessus du pot. */ since: number; hover?: boolean; told?: boolean } | null = null;
   /** Fleur au bout du doigt. */
   private flower: { x: number; y: number; sx: number; sy: number; on: boolean; target: string } | null = null;
   private swipe: { x: number; y: number } | null = null;
@@ -37,7 +37,7 @@ export class Care {
   private all = false;
 
   constructor(private ui: UI) {
-    $('care').innerHTML = '<div class="cr-zone"></div><div class="cr-plate"></div><div class="cr-say"></div><button class="cr-bug" aria-label="Chasser la chenille"></button><div class="cr-tube"><i></i><b></b></div><div class="cr-tray"></div><button class="round cr-back" data-act="close" aria-label="Reculer">✕</button>';
+    $('care').innerHTML = '<div class="cr-zone"></div><div class="cr-plate"></div><div class="cr-say"></div><button class="cr-bug" aria-label="Chasser la chenille"></button><div class="cr-tube"><i></i><b></b></div><p class="cr-pour"></p><div class="cr-tray"></div><button class="round cr-back" data-act="close" aria-label="Reculer">✕</button>';
     const el = $('care');
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -93,6 +93,8 @@ export class Care {
     if (tray !== this.tray) { this.tray = tray; const el = this.q('.cr-tray'); el.innerHTML = tray; fillPics(el); }
   }
 
+  /** Dernier verre de trop : la plante s'en plaint un moment. */
+  private wetAt = 0;
   private seedPlate(): string {
     const s = this.ui.s, z = sim.zoneOfSlot(this.slot);
     return `<h2>Que semer ici ?</h2><p>${z.icon} ${esc(this.ui.zname(sim.zoneIndexOfSlot(this.slot)))} · ${SOILS[sim.soilOf(s.slots[this.slot])].name.toLowerCase()} <button class="linkb" data-act="soins">Changer</button></p>`;
@@ -112,6 +114,7 @@ export class Care {
   private mood(p: sim.Plant): string {
     const s = this.ui.s, sp = SPECIES_BY_ID[p.sp], slot = s.slots[this.slot], c = sim.zoneClimate(s, sim.zoneOfSlot(this.slot)), soil = sim.soilOf(slot);
     if (p.pests > 0) return 'Une chenille me grignote !';
+    if (Date.now() - this.wetAt < 9000) return 'Ouh, j\'ai les pieds dans l\'eau !';
     if (p.water <= 0) return 'Ma terre est toute sèche…';
     if (p.water < 0.5 && !sim.drowns(s, this.slot)) return 'J\'ai soif !';
     if (c.light > sp.light) return 'Trop de soleil pour moi.';
@@ -399,19 +402,19 @@ export class Care {
   private autoPour(): void {
     const s = this.ui.s, i = this.slot, p = s.slots[i].plant;
     if (!p) return;
-    if (p.water > 0.68) { this.ui.float(i, 'Assez d\'eau'); return; }
+    if (p.water >= 0.6) { this.ui.float(i, 'Sa terre est encore humide'); return; }
     if (sim.drowns(s, i)) { this.ui.toast('Sa terre est encore humide : attends un peu.'); return; }
     if (!sim.water(s, i, 0.7)) return;
     play('water');
     this.ui.scene.pop(i);
     this.ui.burst(i, 'eau');
     const h = (s.hints ??= {});
-    if (!h.pour) { h.pour = true; this.ui.toast('Arrosée à peu près. Garde le doigt sur l\'arrosoir et vise la zone verte : elle pousse plus vite et devient plus belle.'); }
+    if (!h.pour) { h.pour = true; this.ui.toast('Arrosée à peu près. La prochaine fois, garde le doigt appuyé et relâche dans le vert : elle poussera plus vite.'); }
   }
   private poured(level: number): void {
     const s = this.ui.s, i = this.slot, r = sim.pour(s, i, level);
     if (r === 'parfait') { play('good'); this.ui.buzz(30); this.ui.float(i, 'Bien dosé !', 'win'); this.ui.burst(i, 'or'); }
-    else if (r === 'trop') { play('bad'); this.ui.buzz(60); this.ui.float(i, 'Trop d\'eau !', 'lose'); this.ui.burst(i, 'eau'); }
+    else if (r === 'trop') { this.wetAt = Date.now(); play('bad'); this.ui.buzz(60); this.ui.float(i, 'Trop d\'eau !', 'lose'); this.ui.burst(i, 'eau'); }
     else if (r === 'court') this.ui.float(i, level >= sim.POUR_GOOD ? 'Elle n\'avait pas très soif' : 'Encore un peu ?');
     else this.ui.float(i, 'Elle a déjà assez bu');
     this.ui.scene.pop(i);
@@ -438,7 +441,9 @@ export class Care {
       h.el.style.left = h.x + 'px';
       h.el.style.top = h.y + 'px';
       h.el.classList.toggle('over', over);
-      if (can && over && p && Math.hypot(h.x - h.sx, h.y - h.sy) > 14) {
+      // Une terre encore humide refuse l'eau : on ne punit pas un geste, on dit d'attendre.
+      if (can && over && p && p.water >= 0.6 && !h.poured) { if (!h.told) { h.told = true; this.ui.float(this.slot, 'Sa terre est encore humide'); } }
+      else if (can && over && p && Math.hypot(h.x - h.sx, h.y - h.sy) > 14) {
         h.poured = true;
         h.level = Math.min(1.3, h.level + dt * POUR_RATE);
         this.dripAt -= dt;
@@ -458,6 +463,9 @@ export class Care {
     const tube = this.q('.cr-tube'), shown = this.mode === 'plant' && !!p, level = h?.id === 'can' ? h.level : p?.water ?? 0;
     tube.classList.toggle('on', shown);
     tube.classList.toggle('live', h?.id === 'can');
+    // Pendant qu'on verse, un mot à côté de la jauge dit quand lâcher.
+    const word = this.q('.cr-pour'), tell = !shown || h?.id !== 'can' || !h.poured ? '' : level > sim.POUR_MAX ? 'Trop !' : level >= sim.POUR_GOOD ? 'Relâche !' : 'Verse jusqu\'au vert…';
+    if (word.textContent !== tell) { word.textContent = tell; word.className = `cr-pour${tell ? ' on' : ''}${level > sim.POUR_MAX ? ' bad' : level >= sim.POUR_GOOD ? ' good' : ''}`; }
     tube.classList.toggle('over', level > sim.POUR_MAX);
     if (shown) (tube.firstElementChild as HTMLElement).style.height = Math.min(100, (level / 1.2) * 100) + '%';
   }

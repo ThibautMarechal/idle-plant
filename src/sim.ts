@@ -4,7 +4,7 @@ import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledg
 import type { Wish } from './knowledge';
 import { LIVE } from './focus';
 import { REGULARS, REGULAR_IDS } from './story';
-import { growsIn, TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, AT_HOME, CLIENTS, PLACES, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
+import { rarityRank, growsIn, TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, AT_HOME, CLIENTS, PLACES, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
 
 /** `vr` : variante, 0 normale, 1 panachée, 2 dorée. */
@@ -67,6 +67,10 @@ export interface State {
   /** Dernier jour (AAAA-MM-JJ) où le cadeau quotidien a été reçu, et jours d'affilée. */
   day?: string;
   streak?: number;
+  /** Panier de la sortie en cours : si le jeu se ferme dehors, il rentre quand même. */
+  out?: { ids: string[]; bonus: string[]; loot: { clay: number; coins: number } };
+  /** Espèces dont la page vient d'être complétée : leur prochain semis donnera une variante. */
+  gems?: string[];
   /** Expérience et niveau de jardinier. */
   /** Suspensions achetées, une par zone. */
   extra?: boolean[];
@@ -719,7 +723,7 @@ export function crossSeed(s: State, from: string, rng: Rng = Math.random): { id:
 }
 
 /** Cadeau du jour : une fois par jour calendaire, plus généreux quand les jours s'enchaînent. */
-export function claimDaily(s: State, today: string, yesterday: string): { streak: number; coins: number; clay: number; fert: number } | null {
+export function claimDaily(s: State, today: string, yesterday: string): { streak: number; coins: number; clay: number; fert: number; packet: boolean; next: number } | null {
   if (s.day === today) return null;
   // Un jour manqué ne fait rien perdre : la série attend, elle n'avance juste pas.
   const streak = s.day === yesterday ? (s.streak ?? 0) + 1 : Math.max(1, s.streak ?? 0);
@@ -727,11 +731,12 @@ export function claimDaily(s: State, today: string, yesterday: string): { streak
   s.day = today;
   s.streak = streak;
   if (first) return null; // toute première partie : on laisse le tutoriel tranquille
-  const gift = { streak, coins: 20 * Math.min(streak, 7), clay: 2, fert: streak % 3 === 0 ? 1 : 0 };
+  // Cinq sachets d'avance suffisent : au-delà, le cadeau devient des pièces.
+  const packet = s.packets < 5, gift = { streak, coins: 20 * Math.min(streak, 7) + (packet ? 0 : 30), clay: 2, fert: streak % 3 === 0 ? 1 : 0, packet, next: 20 * Math.min(streak + 1, 7) };
   s.coins += gift.coins;
   s.clay += gift.clay;
   s.fert += gift.fert;
-  if (s.packets < 5) s.packets += 1;
+  if (packet) s.packets += 1;
   return gift;
 }
 
@@ -1157,6 +1162,14 @@ export function trekEnd(s: State, ids: string[], bonus: string[] = [], loot: { c
   return grant(s, [...kept, ...bonus.filter((id) => kept.includes(id)).slice(0, kept.length)]);
 }
 
+/** Le jeu s'est fermé pendant une sortie : le panier est rentré tout seul. Rend ce qu'il contenait. */
+export function trekBack(s: State): { got: { id: string; isNew: boolean }[]; clay: number; coins: number } | null {
+  const o = s.out;
+  delete s.out;
+  if (!o || !(o.ids.length || o.loot.clay || o.loot.coins)) return null;
+  return { got: trekEnd(s, o.ids, o.bonus, o.loot), ...o.loot };
+}
+
 /** Aucun pot moyen ni grand, ni dans la serre ni sur l'étagère. */
 const onlySmallPots = (s: State): boolean => !s.slots.some((sl) => potSize(sl) > 1) && !s.shelf.some((p) => p.size > 1);
 export function openFreePacket(s: State, rng: Rng = Math.random) {
@@ -1200,6 +1213,11 @@ export function buyPrestige(s: State, rng: Rng = Math.random) {
   return grant(s, rollSeeds(s, rng, undefined, true));
 }
 
+/** La variante la moins rare que l'on n'a pas encore vue de cette espèce. */
+export function nextVariant(s: State, id: string): number {
+  const seen = s.disc[id]?.vars ?? [], all = VARIANT_RARITY.map((r, k) => ({ k, r: rarityRank(r) })).slice(1).sort((a, b) => a.r - b.r || a.k - b.k);
+  return (all.find((v) => !seen[v.k]) ?? all[0]).k;
+}
 /** L'avance d'une graine que l'on sait réveiller. */
 export const AWAKE = 0.2;
 export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.random): boolean {
@@ -1209,7 +1227,8 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   s.seeds[id]--;
   if (s.seeds[id] === 0) delete s.seeds[id];
   // Une variante n'étonne que si l'on connaît déjà la plante ordinaire : pas avant trois espèces.
-  const roll = rollVariant(rng() / (1 + 0.2 * root(s, 'chance'))), vr = collection(s).bloomed < 3 ? 0 : roll;
+  const roll = rollVariant(rng() / (1 + 0.2 * root(s, 'chance'))), gem = !!s.gems?.includes(id), vr = gem ? nextVariant(s, id) : collection(s).bloomed < 3 ? 0 : roll;
+  if (gem) s.gems = s.gems!.filter((x) => x !== id);
   // On sait réveiller cette graine : elle part avec de l'avance, et plus belle.
   const awake = known(s, id, 'graine');
   slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: 1, pests: 0, q: awake ? 60 : 50, vr };

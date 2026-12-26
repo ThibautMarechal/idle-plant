@@ -34,8 +34,8 @@ type Look = { fl?: Bloom; stem?: number; /** Taille d'ensemble. */ k?: number } 
   | { form: 'stems'; n: number; h: number; spread: number; nodes: number; len: number; w: number; shape?: LeafSpec['shape']; whorl?: number; curve?: number; tip?: number; crown?: boolean; wave?: number; wood?: boolean; blade?: Blade; r?: number; droop?: number; /** feuillage de plusieurs couleurs */ motley?: number[]; /** feuille divisée : nombre de folioles */ split?: number }
   | { form: 'fern'; n: number; len: number; pin: number; curve?: number; gap?: number; trunk?: number; plumes?: number; upright?: number; fan?: boolean }
   | { form: 'antler'; n: number; len: number }
-  | { form: 'strap'; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
-  | { form: 'blades'; n: number; h: number; size: number; blade: Blade; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number; stiff?: boolean }
+  | { form: 'strap'; /** Épiphyte montée sur une branche. */ log?: boolean; n: number; len: number; w: number; bend: number; lean: number; edge?: number; babies?: boolean; dew?: number; fan?: boolean; wave?: number; rib?: number }
+  | { form: 'blades'; n: number; h: number; size: number; blade: Blade; /** Largeur d'une feuille ronde, en part de sa longueur. */ broad?: number; rib?: number; paint?: 'stripes' | 'veins' | 'splash'; lean?: number; float?: boolean; cup?: number; stiff?: boolean }
   | { form: 'tree'; h: number; crown: number; clumps: number; flat?: number; lean?: number; bark?: number; leaves: Blade | 'small' | 'lance' | 'thick' | 'coin' | 'silver' | 'none'; leafSize?: number; r?: number; twist?: number; fat?: number; solid?: boolean }
   | { form: 'conifer'; h: number }
   | { form: 'shrub'; clumps: number; r: number; h: number; leaf: number; round?: boolean }
@@ -87,7 +87,7 @@ const LOOKS: Record<string, Look> = {
   // Orchidées
   phalaenopsis: { form: 'strap', n: 5, len: 0.36, w: 0.19, bend: 1.1, lean: 1.0, rib: 0x2f6f45, fl: { kind: 'orchid', size: 0.15, heart: 0xd6408f, scape: { n: 1, h: 1.0, lean: 0.12, curve: 1.5, along: 6 } } },
   paphiopedilum: { form: 'strap', n: 7, len: 0.42, w: 0.11, bend: 1.0, lean: 0.85, rib: 0x9ac07a, fl: { kind: 'slipper', size: 0.2, heart: 0x8a3f4f, scape: { n: 1, h: 0.62, lean: 0.05 }, face: 1.1 } },
-  fantome: { form: 'strap', n: 10, len: 0.5, w: 0.04, bend: 1.5, lean: 1.2, fl: { kind: 'ghost', size: 0.24, heart: 0xdff5e0, scape: { n: 1, h: 0.8, lean: 0.1, curve: 0.8, along: 2 } } },
+  fantome: { form: 'strap', log: true, n: 14, len: 0.42, w: 0.04, bend: 0.5, lean: 1.2, fl: { kind: 'ghost', size: 0.24, heart: 0xdff5e0, scape: { n: 1, h: 0.8, lean: 0.1, curve: 0.8, along: 2 } } },
   cattleya: { form: 'strap', n: 6, len: 0.5, w: 0.12, bend: 0.35, lean: 0.45, rib: 0x3a7040, fl: { kind: 'orchid', size: 0.23, heart: 0x9a1f8a, scape: { n: 2, h: 0.62, lean: 0.25 }, face: 1.0 } },
   dendrobium: { form: 'stems', n: 5, h: 0.72, spread: 0.45, nodes: 6, len: 0.2, w: 0.075, shape: 'lance', whorl: 1, r: 0.024, curve: 0.5, fl: { kind: 'orchid', size: 0.11, heart: 0x9a3fa0, n: 9, face: 0.8 } },
   vanille: { k: 0.9, form: 'vine', h: 0.95, leaf: 0.21, thick: true, fl: { kind: 'orchid', size: 0.13, heart: 0xf2d04a, n: 4, face: 0.9 } },
@@ -117,7 +117,7 @@ const LOOKS: Record<string, Look> = {
   souci: { k: 1.15, form: 'stems', n: 6, h: 0.38, spread: 0.5, nodes: 4, len: 0.21, w: 0.08, shape: 'spoon', fl: { kind: 'sun', size: 0.15, heart: 0xb85a1a, n: 5, face: 0.6 } },
   capucine: { k: 1.15, form: 'blades', n: 20, h: 0.44, size: 0.088, blade: 'shield', rib: 0xe4f6c0, lean: 0.75, fl: { kind: 'nasturtium', size: 0.14, heart: 0xf6c23a, scape: { n: 5, h: 0.4, lean: 0.6 }, face: 0.8 } },
   zinnia: { form: 'stems', n: 5, h: 0.56, spread: 0.35, nodes: 4, len: 0.19, w: 0.1, shape: 'ovate', fl: { kind: 'zinnia', size: 0.17, heart: 0xf6c23a, n: 5, face: 1.0 } },
-  myosotis: { k: 1.15, form: 'stems', n: 11, h: 0.3, spread: 0.65, nodes: 3, len: 0.15, w: 0.055, shape: 'lance', fl: { kind: 'cluster', size: 0.115, heart: 0xf6d84a, n: 9 } },
+  myosotis: { k: 1.15, form: 'stems', n: 11, h: 0.3, spread: 0.65, nodes: 3, len: 0.15, w: 0.055, shape: 'lance', fl: { kind: 'crosse', size: 0.17, heart: 0xf6d84a, n: 9 } },
   iris: { form: 'strap', n: 9, len: 0.72, w: 0.075, bend: 0.25, lean: 0.3, fan: true, fl: { kind: 'iris', size: 0.19, heart: 0xf6c84a, scape: { n: 2, h: 0.76, lean: 0.12 } } },
   clematite: { k: 0.88, form: 'vine', h: 1.0, leaf: 0.13, fl: { kind: 'cross', size: 0.17, heart: 0xf2e6c0, n: 6, face: 0.9 } },
   gerbera: { form: 'strap', n: 12, len: 0.4, w: 0.13, bend: 0.9, lean: 0.85, wave: 0.25, fl: { kind: 'daisy', size: 0.18, heart: 0xf6d86a, scape: { n: 4, h: 0.62, lean: 0.28 }, face: 0.8 } },
@@ -127,7 +127,7 @@ const LOOKS: Record<string, Look> = {
   jade: { k: 0.88, form: 'vine', h: 1.0, leaf: 0.17, fl: { kind: 'jade', size: 0.2, n: 3 } },
   // Tropicales
   monstera: { form: 'blades', n: 8, h: 0.62, size: 0.3, blade: 'monstera', rib: 0x7fc89a, lean: 0.5, fl: { kind: 'spathe', size: 0.17, heart: 0xe8dca0, scape: { n: 1, h: 0.6, lean: 0.25 } } },
-  calathea: { form: 'blades', n: 10, h: 0.42, size: 0.21, blade: 'long', paint: 'stripes', rib: 0xd8f0c8, lean: 0.45, stem: 0x8a4a6a, fl: { kind: 'crocus', size: 0.12, heart: 0xf6d04a, scape: { n: 2, h: 0.35, lean: 0.2 } } },
+  calathea: { form: 'blades', n: 10, h: 0.42, size: 0.2, blade: 'long', broad: 1.75, paint: 'stripes', rib: 0xd8f0c8, lean: 0.45, stem: 0x8a4a6a, fl: { kind: 'crocus', size: 0.12, heart: 0xf6d04a, scape: { n: 2, h: 0.35, lean: 0.2 } } },
   pilea: { k: 1.15, form: 'blades', n: 20, h: 0.4, size: 0.115, blade: 'round', rib: 0xe0f6d0, lean: 0.85, stem: 0xa8c87a, fl: { kind: 'cluster', size: 0.07, scape: { n: 3, h: 0.5, lean: 0.4 } } },
   chlorophytum: { form: 'strap', n: 30, len: 0.68, w: 0.042, bend: 1.7, lean: 0.55, rib: 0xf8f8d8, babies: true, fl: { kind: 'star', size: 0.06, heart: 0xf6d04a, scape: { n: 4, h: 0.62, lean: 0.8, curve: 1.2 } } },
   anthurium: { form: 'blades', n: 8, h: 0.38, size: 0.21, blade: 'heart', rib: 0x7fc08a, lean: 0.55, fl: { kind: 'spathe', size: 0.17, heart: 0xf6d86a, scape: { n: 3, h: 0.64, lean: 0.3 } } },
@@ -353,6 +353,16 @@ function antler(G: Grower, L: Look & { form: 'antler' }): void {
 
 function strap(G: Grower, L: Look & { form: 'strap' }): void {
   const { s } = G;
+  if (L.log) {
+    // Elle ne vit pas en terre : une branche moussue, et ses racines plaquées en étoile sur l'écorce.
+    s.tube([new THREE.Vector3(0.02, -0.04, 0), new THREE.Vector3(-0.02, 0.3, 0), new THREE.Vector3(0.03, 0.72, 0)], 0.1, 0.075, (t) => new THREE.Color(Math.sin(t * 50) > 0.55 ? 0x5d4332 : 0x8a6a4e), 8);
+    s.ball(0.03, 0.72, 0, 0.075, 0.02, 0.075, 0xd8b98a, 5);
+    for (let i = 0; i < L.n; i++) {
+      const g = G.g(i, L.n), a = Math.PI + (G.r(i) - 0.5) * 2.6, up = i % 2 ? 1 : -1;
+      if (g > 0.05) s.place(Math.sin(a) * 0.09, 0.36, Math.cos(a) * 0.09, a, up > 0 ? 0.05 : Math.PI - 0.05, ((i % 7) / 6 - 0.5) * 1.5, 1, () => s.leaf({ len: L.len * g * (0.6 + 0.4 * G.r(i, 1)), w: L.w * 0.8, shape: 'spike', bend: -0.15, wave: 0.1, thick: 0.6, seg: 5, paint: grad(0xa8c0a0, 0xdfe8d4) }));
+    }
+    return;
+  }
   for (let i = 0; i < L.n; i++) {
     const g = G.g(i, L.n);
     if (g < 0.05) continue;
@@ -388,9 +398,9 @@ function blades(G: Grower, L: Look & { form: 'blades' }): void {
       if (L.blade === 'long') {
         const rib = L.rib ?? shade(G.hi, 0.3), dark = G.lo, light = G.hi;
         const cr = new THREE.Color(rib), cd = new THREE.Color(dark), cl = new THREE.Color(light);
-        const paint: Paint = L.paint === 'stripes' ? (t, side) => (side < 0.1 ? cr : Math.sin(t * 30) > 0.1 ? cr.clone().lerp(cl, 0.35) : cd)
+        const paint: Paint = L.paint === 'stripes' ? (t, side) => (side < 0.1 ? cr : Math.sin(t * (L.broad ? 53 : 30)) > 0.1 ? cr.clone().lerp(cl, 0.35) : cd)
           : L.paint === 'veins' ? (t) => (Math.sin(t * 22) < -0.5 ? cd : cl) : G.paint(i, undefined, rib);
-        s.leaf({ len: size * 2, w: size * 0.92, shape: 'oval', bend: (L.stiff ? 0.25 : 0.8) + G.sag, fold: 0.22, thick: 0.07, paint, seg: L.paint ? 14 : 7, wave: 0.05 });
+        s.leaf({ len: size * 2, w: size * (L.broad ?? 0.92), shape: 'oval', bend: (L.stiff ? 0.25 : 0.8) + G.sag, fold: 0.22, thick: 0.07, paint, seg: L.broad ? 18 : L.paint ? 14 : 7, wave: 0.05 });
         // Une seule nervure rouge, fine, posée sur le vert.
         if (L.paint === 'veins') s.place(0, 0, -0.014, 0, 0, 0, 1, () => s.leaf({ len: size * 1.92, w: size * 0.1, shape: 'strap', bend: 0.8 + G.sag, thick: 0.2, paint: rib, seg: 10 }));
       } else {

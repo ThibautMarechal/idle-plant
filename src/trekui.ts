@@ -34,7 +34,7 @@ export class TrekUI {
   private woke = false;
 
   constructor(readonly scene: Scene3D, private on: Host) {
-    $('trek').innerHTML = `<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr">${needle('#f2b51f')}</b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow">${needle('#e2342c')}</b><span id="tr-dist"></span></span></div><div class="tr-row"><span class="pill" id="tr-seek">🔍<b id="tr-karr">${needle('#5aa83a')}</b><span id="tr-kd"></span></span><span class="pill" id="tr-story">🌫️<b id="tr-sarr">${needle('#8a6fd0')}</b><span id="tr-sd"></span></span></div></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><div id="tr-dig"><i></i></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>`;
+    $('trek').innerHTML = `<canvas id="trgl"></canvas><div id="tr-night"></div><div class="tr-top"><div class="tr-time"><i id="tr-bar"></i></div><div class="tr-row"><span class="pill" id="tr-basket"></span><span class="pill" id="tr-rare">🧭<b id="tr-rarr">${needle('#f2b51f')}</b><span id="tr-rd"></span></span><span class="pill" id="tr-camp"><b id="tr-arrow">${needle('#e2342c')}</b><span id="tr-dist"></span></span></div><div class="tr-row"><span class="pill" id="tr-seek">🔍<b id="tr-karr">${needle('#5aa83a')}</b><span id="tr-kd"></span></span><span class="pill" id="tr-story">🌫️<b id="tr-sarr">${needle('#8a6fd0')}</b><span id="tr-sd"></span></span></div></div><div id="tr-way"><svg viewBox="0 0 40 34" width="40" height="34"><path d="M20 3L37 30L20 23L3 30Z" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/></svg></div><div id="tr-stick"><i></i></div><div id="tr-label"></div><div id="tr-dig"><i></i></div><p id="tr-hint"></p><div id="pick"><div class="pk-card"><b id="pk-title"></b><canvas id="pkc"></canvas><p id="pk-hint"></p></div></div>`;
     this.trek = new Planet($('trgl') as HTMLCanvasElement);
     this.trek.onChange = () => this.hud();
     this.pick = new Pick($('pkc') as HTMLCanvasElement);
@@ -46,13 +46,15 @@ export class TrekUI {
     // Elle est à toi quoi qu'il arrive : la reconnaître la note au carnet, et l'adresse n'ajoute qu'une graine.
     const gather = (id: string) => {
       const sp = SPECIES_BY_ID[id], how = pickText(id);
+      this.keep(id);
       $('pick').className = 'on';
       $('pk-title').innerHTML = `${esc(sp.name)}<small>${how.title}</small>`;
       $('pk-hint').textContent = how.hint;
       play('tap');
-      this.pick.start(id, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); }, this.trek.ease, photo(buildPlant(sp, 4, 1), 420, Math.PI));
+      this.pick.start(id, EMOJI[id], rarityRank(sp.rarity), (score) => { $('pick').className = ''; this.trek.resolve(Math.max(1, score)); this.keep(); }, this.trek.ease, photo(buildPlant(sp, 4, 1), 420, Math.PI));
     };
     this.trek.onEvent = (kind, id) => {
+      if (kind === 'clay' || kind === 'coins') this.keep();
       if (kind === 'wall') { this.on.toast(id === 'lock' ? 'La brume est trop épaisse. Ravive la clairière de cette région pour qu\'elle recule.' : 'La mer de nuages : c\'est le bout du monde connu.'); return; }
       if (kind === 'dig') { play('dig'); this.on.buzz(8); return; }
       if (kind === 'region') { const b = BIOMES[this.trek.land * LAND_BIOMES + Number(id)]; this.on.toast(`${b.icon} ${b.name}`); return; }
@@ -71,6 +73,13 @@ export class TrekUI {
     this.trek.onEnd = () => this.home();
     this.trek.onBed = (ring, k) => this.plant(ring, k);
     this.trek.onWake = (ring) => this.wake(ring);
+  }
+
+  /** Le panier est noté au fur et à mesure : fermer le jeu dehors ne le perd pas. */
+  private keep(more?: string): void {
+    const s = this.on.state(), t = this.trek;
+    s.out = { ids: more ? [...t.basket, more] : [...t.basket], bonus: [...t.bonus], loot: { ...t.loot } };
+    sim.save(s);
   }
 
   /** On passe la porte : la planète se construit avec ce qui pousse aujourd'hui et l'état de ses clairières. */
@@ -170,6 +179,10 @@ export class TrekUI {
     if (seek) { ($('tr-karr') as HTMLElement).style.transform = `rotate(${seek.angle}rad)`; setText('tr-kd', `Inconnue, ${Math.round(seek.dist)} m`); }
     ($('tr-story') as HTMLElement).style.display = story && story.dist > 5 && !(t.calm && !t.basket.length) ? '' : 'none';
     if (story) { ($('tr-sarr') as HTMLElement).style.transform = `rotate(${story.angle}rad)`; setText('tr-sd', `Brume, ${Math.round(story.dist)} m`); }
+    // Une seule grande flèche tourne autour du personnage : la plante à reconnaître, sinon la brume, ou la serre quand le panier est plein.
+    const goal = t.full || t.left < 35 ? (t.atCamp || t.atStop ? null : { angle: t.campAngle, c: '#e2342c' }) : seek && seek.dist > 2.5 ? { angle: seek.angle, c: '#5cc03a' } : seek ? null : story && story.dist > 5 ? { angle: story.angle, c: '#9a7fe0' } : null, way = $('tr-way');
+    way.className = goal && !t.picking ? 'on' : '';
+    if (goal) { px(way, hs.x + Math.sin(goal.angle) * 78, hs.y - Math.cos(goal.angle) * 62); way.style.transform = `translate(-50%, -50%) rotate(${goal.angle}rad)`; way.style.color = goal.c; }
     const arrow = $('tr-arrow');
     arrow.style.transform = `rotate(${t.campAngle}rad)`;
     arrow.style.display = t.atCamp || t.atStop ? 'none' : '';
@@ -209,6 +222,7 @@ export class TrekUI {
     if (!this.trek.active) return;
     const lost = this.trek.lost;
     const loot = { ...this.trek.loot };
+    delete this.on.state().out;
     const got = sim.trekEnd(this.on.state(), this.trek.basket, this.trek.bonus, loot);
     const extra = [loot.clay ? `+${loot.clay} argile` : '', loot.coins ? `+${fmt(loot.coins)} 🪙` : ''].filter(Boolean).join(' et ');
     this.pick.stop();

@@ -35,7 +35,7 @@ import { DISCOVER } from './discover';
 import { LIVE } from './focus';
 import type { State } from './sim';
 import { dawn, erase } from './recall';
-import { night, visit } from './returns';
+import { backText, giftText, night, visit } from './returns';
 
 import type { SoilId } from './data';
 import { $, clock, delay, EMOJI, esc, fillPics, fmt, hex, pic, potLabel, rarTag, setText, SheetKind, stars, vname } from './uikit';
@@ -588,6 +588,8 @@ export class UI {
       this.saidAt = Date.now();
     m.className = 'on night place';
       play('rare');
+      // La vue se tourne vers le nouveau lieu : on le voit derrière le message, et devant soi une fois refermé.
+      if (d.deg !== undefined) this.scene.face(d.deg);
       return;
     }
   }
@@ -1179,7 +1181,7 @@ export class UI {
     return this.meetText;
   }
   /** Au retour : ce qui s'est ouvert sans nous, et la vue tournée vers la table qui a le plus à montrer. */
-  welcome(open: number[], away: number, fresh: string[] = []): void {
+  welcome(open: number[], away: number, fresh: string[] = [], gift: ReturnType<typeof sim.claimDaily> = null, back: ReturnType<typeof sim.trekBack> = null): void {
     const s = this.s, more = night(s, away), event = visit(s, away), left = sim.nextBloom(s), dry = s.slots.filter((sl) => sl.plant && sl.plant.prog < 1 && sl.plant.water <= 0 && SPECIES_BY_ID[sl.plant.sp].thirst !== 1).length;
     const blank = away < 3 * 3600 ? 0 : (erase(s, away < 20 * 3600 ? 1 : 2), s.blank?.length ?? 0);
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
@@ -1187,11 +1189,15 @@ export class UI {
     // Rien d'ouvert ? On arrive tout de même devant ses plantes, jamais devant un coin fermé.
     const busy = [0, 1, 2, 3].map((z) => (s.zonesOpen[z] ? s.slots.filter((sl, i) => sl.plant && sim.zoneIndexOfSlot(i) === z).length : -1));
     this.scene.setView(best >= 0 && best < 4 ? best : busy.indexOf(Math.max(...busy)));
-    this.foundAt = Date.now();
-    if (!open.length && !event && !more && !blank) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
+    // Un nouveau lieu attend d'être montré : on y vient dès la page refermée, plutôt que plus tard.
+    const place = DISCOVER.some((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id));
+    this.foundAt = Date.now() - (place ? 146000 : 0);
+    if (!open.length && !event && !more && !blank && !gift && !back) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
     const h = Math.floor(away / 3600), days = Math.round(away / 86400), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
-    const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, 4), m = $('modal');
-    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `${days} jours sans toi. ${s.slots.some((sl) => sl.plant) ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : ''}` : `${time} sans toi.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}<p class="paper" id="wl-note">${more ? 'Une nuit entière : un sachet de plus. ' : ''}${dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif. ` : ''}${when}</p>${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
+    const show = [...open].sort((a, b) => Number(s.slots[b].plant!.vr > 0) - Number(s.slots[a].plant!.vr > 0) || rarityRank(SPECIES_BY_ID[s.slots[b].plant!.sp].rarity) - rarityRank(SPECIES_BY_ID[s.slots[a].plant!.sp].rarity)).slice(0, [event, gift ?? back, blank].filter(Boolean).length >= 2 ? 2 : 4), m = $('modal');
+    const next = place ? 'Quelque chose de nouveau t\'attend dans la serre.' : when;
+    const note = [more ? 'Une nuit entière : un sachet de plus.' : '', dry ? `${dry} pot${dry > 1 ? 's ont' : ' a'} soif.` : '', next].filter(Boolean).join(' ');
+    m.innerHTML = `<div class="mtitle">Pendant ton absence</div><p class="sub">${days > 1 ? `Te revoilà, ${days} jours plus tard. ${s.slots.some((sl) => sl.plant) ? 'Tes plantes ont poussé une journée, puis t\'ont attendu.' : ''}` : `Te revoilà, ${time} plus tard.`} ${!open.length ? '' : open.length === 1 ? 'Une plante est à son plus beau.' : `${open.length} plantes sont à leur plus beau.`}</p><div class="opened n${show.length}">${show.map((i) => { const p = s.slots[i].plant!; return `<div data-open="${i}" data-act="fact" data-arg="${p.sp}"><b>${esc(vname(SPECIES_BY_ID[p.sp], p.vr))}</b>${p.vr ? '<span class="chip ok">Variante</span>' : fresh.includes(p.sp) ? '<span class="chip ok">Nouvelle</span>' : ''}</div>`; }).join('')}</div>${event ? `<div class="event">${event.kind === 'ama' ? `<img src="${face('ama')}" alt="">` : event.kind === 'mot' ? pic('book') : event.id ? `<span>${EMOJI[event.id]}</span>` : ''}<p>${event.title ? `<b>${esc(event.title)}</b>` : ''}${esc(event.text)}</p></div>` : ''}${gift || back ? `<div class="event gift"><span>${gift ? '🎁' : '🧺'}</span><p>${[gift ? esc(giftText(gift)) : '', back ? esc(backText(back)) : ''].filter(Boolean).join('<br>')}</p></div>` : ''}${note ? `<p class="paper" id="wl-note">${note}</p>` : ''}${blank ? `<button class="btn gold" data-act="recall">${blank > 1 ? `La brume a effacé ${blank} étiquettes` : 'La brume a effacé une étiquette'}</button>` : ''}${`<button class="btn ${blank ? 'small' : 'primary'}" data-act="closemodal">${open.length ? 'Aller les voir' : 'Entrer dans la serre'}</button>`}`;
     fillPics(m);
     for (const i of show) { const p = s.slots[i].plant!, c = photo(buildPlant(SPECIES_BY_ID[p.sp], 4, 1, p.vr), 200, Math.PI); if (c) m.querySelector(`[data-open="${i}"]`)!.prepend(c); }
     this.saidAt = Date.now();

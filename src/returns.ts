@@ -77,3 +77,13 @@ export function night(s: State, away: number): boolean {
   s.packets++;
   return true;
 }
+
+const list = (parts: string[]) => parts.filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' et $1');
+/** Le cadeau du jour en une phrase, avec celui de demain. */
+export function giftText(g: NonNullable<ReturnType<typeof sim.claimDaily>>): string {
+  return `Cadeau du jour : ${list([`${g.coins} pièces`, `${g.clay} argiles`, g.packet ? 'un sachet' : '', g.fert ? 'une dose d\'engrais' : ''])}. Demain : ${g.next} pièces.`;
+}
+/** Le panier d'une sortie interrompue. */
+export function backText(b: NonNullable<ReturnType<typeof sim.trekBack>>): string {
+  return `Ta sortie s'est arrêtée là, mais ton panier est bien rentré : ${list([...new Set(b.got.map((g) => SPECIES_BY_ID[g.id].name))].concat(b.clay ? `${b.clay} argile${b.clay > 1 ? 's' : ''}` : '', b.coins ? `${b.coins} pièces` : ''))}.`;
+}

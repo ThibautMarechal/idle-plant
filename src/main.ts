@@ -5,6 +5,7 @@ import * as extras from './extras';
 import * as journey from './journey';
 import { ALL_PAGES } from './story';
 import * as sim from './sim';
+import { backText, giftText } from './returns';
 import { UI } from './ui';
 import { installIcons } from './icons';
 import { setNight, setPlace, startMusic } from './music';
@@ -66,15 +67,17 @@ const ui = new UI(state, scene,
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); sim.save(state); setTimeout(() => location.reload(), 400); });
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function daily(): void {
+type Gift = ReturnType<typeof sim.claimDaily>;
+function daily(): Gift {
   // Le cadeau attend que l'histoire soit lancée : pas de message par-dessus la première planche.
-  if (!state.stats.opened) return;
+  if (!state.stats.opened) return null;
   const now = new Date();
-  const gift = sim.claimDaily(state, ymd(now), ymd(new Date(now.getTime() - 86400000)));
-  if (gift) setTimeout(() => ui.toast(`🎁 Cadeau du jour ${gift.streak} : +${gift.coins} 🪙, +${gift.clay} argile, un sachet${gift.fert ? ' et une dose d\'engrais' : ''}. Reviens demain pour plus !`), 2600);
+  return sim.claimDaily(state, ymd(now), ymd(new Date(now.getTime() - 86400000)));
 }
-daily();
-document.addEventListener('visibilitychange', () => { if (document.hidden) sim.save(state); else daily(); });
+/** Le cadeau du jour tient dans la page du retour ; sans elle, un message l'annonce. */
+const say = (gift: Gift) => { if (gift) setTimeout(() => ui.toast(`🎁 ${giftText(gift)}`), 2600); };
+const gift = daily(), back = sim.trekBack(state);
+document.addEventListener('visibilitychange', () => { if (document.hidden) sim.save(state); else say(daily()); });
 window.addEventListener('pagehide', () => sim.save(state));
 
 if (away > 90 && state.stats.planted) {
@@ -82,7 +85,10 @@ if (away > 90 && state.stats.planted) {
   // Les fleurs ouvertes sans nous sont toutes montrées d'un coup : le bilan est leur fête.
   const born = state.fresh.filter((k) => k.endsWith(':n')).map((k) => k.split(':')[0]);
   state.fresh = [];
-  setTimeout(() => ui.welcome(open, away, born), 700);
+  setTimeout(() => ui.welcome(open, away, born, gift, back), 700);
+} else {
+  say(gift);
+  if (back) setTimeout(() => ui.toast(backText(back)), 900);
 }
 
 let last = performance.now();

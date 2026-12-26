@@ -283,7 +283,7 @@ export function ficheHtml(ui: UI, sp: Species): string {
     ${pageHtml(s, sp.id)}
     ${bloomed ? `<div class="fact">${esc(sp.fact)}</div>` : ''}
     <h3>Ce qu'elle aime</h3>${needsChips(sp)}
-    <details class="fold"><summary>La cultiver et la trouver</summary>
+    <details class="fold" ontoggle="this.open&&this.scrollIntoView({block:'start',behavior:'smooth'})"><summary>La cultiver et la trouver</summary>
     <p class="sub">${zones.length ? `Idéal : ${zones.join(', ')}.` : 'Aucun coin parfait pour l\'instant : choisis le moins mauvais ou équipe la serre.'}</p>
     ${kv('Terre', SOILS[sp.soil ?? 'universel'].name)}
     ${kv('Arrosage', THIRST_LONG[sp.thirst ?? 2])}
