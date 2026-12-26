@@ -9,7 +9,7 @@ import type { LeafSpec, Paint, Sculpt } from './sculpt';
 export type FlowerKind =
   | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'ray' | 'eight' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
-  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'cosmos' | 'dahlia' | 'zinnia' | 'trumpets';
+  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'cosmos' | 'flame' | 'dahlia' | 'zinnia' | 'trumpets';
 
 const Y = Math.PI * 2;
 const GREEN = 0x6fa04f;
@@ -53,6 +53,13 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       ring(s, 3, 0.3, petal(z * 1.25, z * 0.95, grad(shade(color, 0.35), color), { bend: -0.55, fold: 0.45, shape: 'oval', seg: 5 }), 0, z * 0.16);
       ring(s, 3, 0.2, petal(z * 1.25, z * 0.95, grad(center, hi), { bend: -0.45, fold: 0.45, shape: 'oval', seg: 5 }), 0, z * 0.1, Y / 6);
       break;
+    case 'flame': {
+      // Tulipe « cassée » : six pièces blanches, des flammes rouges qui montent du pied jusqu'au bord.
+      const white = new THREE.Color(0xfffaf2), red = new THREE.Color(center), fire: Paint = (t, side) => (side < 0.12 || Math.sin(side * 11 + 1.2) > 0.35 + 0.5 * Math.abs(t - 0.6) ? red : white);
+      ring(s, 3, 0.3, petal(z * 1.25, z * 0.95, fire, { bend: -0.55, fold: 0.45, shape: 'oval', seg: 8 }), 0, z * 0.16);
+      ring(s, 3, 0.2, petal(z * 1.25, z * 0.95, fire, { bend: -0.45, fold: 0.45, shape: 'oval', seg: 8 }), 0, z * 0.1, Y / 6);
+      break;
+    }
     case 'double': {
       const layers = [[9, 1.4, 1], [8, 1.02, 0.86], [6, 0.66, 0.7], [5, 0.34, 0.52]];
       layers.forEach(([n, t, l], i) => ring(s, n, t, petal(z * l, z * l * 0.62, grad(shade(color, -0.3 + i * 0.05), shade(color, 0.05 + i * 0.07)), { bend: -0.5, fold: 0.35 }), i * z * 0.05, 0, i * 0.5));

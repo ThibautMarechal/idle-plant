@@ -731,7 +731,7 @@ export function claimDaily(s: State, today: string, yesterday: string): { streak
   s.coins += gift.coins;
   s.clay += gift.clay;
   s.fert += gift.fert;
-  s.packets += 1;
+  if (s.packets < 5) s.packets += 1;
   return gift;
 }
 
@@ -1594,17 +1594,22 @@ const SPARE = KEY + '-secours';
 let spared = 0;
 /** Vrai si cette partie est neuve parce que rien n'a pu être lu au chargement. */
 let unread = false;
+/** Une partie plus avancée que celle-ci est-elle réapparue, alors qu'on n'avait rien pu lire au démarrage ? */
+export function surfaced(s: State): boolean {
+  if (!unread) return false;
+  try {
+    const old = localStorage.getItem(KEY) ?? localStorage.getItem(SPARE), was = old ? parse(old, s.lastTick) : null;
+    return !!was && was.stats.opened > s.stats.opened;
+  } catch { return false; }
+}
 /**
  * Écrit la partie. Rend faux, sans rien écrire, si une partie plus avancée a refait surface dans la mémoire du téléphone :
  * une lecture manquée au démarrage ne doit jamais effacer une vraie partie.
  */
 export function save(s: State): boolean {
   try {
-    if (unread) {
-      const old = localStorage.getItem(KEY) ?? localStorage.getItem(SPARE), was = old ? parse(old, s.lastTick) : null;
-      if (was && was.stats.opened > s.stats.opened) return false;
-      unread = false;
-    }
+    if (surfaced(s)) return false;
+    unread = false;
     const raw = JSON.stringify(s);
     localStorage.setItem(KEY, raw);
     // Une copie de secours toutes les cinq minutes : si l'appli meurt en pleine écriture, on n'a presque rien perdu.

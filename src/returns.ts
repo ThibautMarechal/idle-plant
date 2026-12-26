@@ -72,6 +72,8 @@ export function visit(s: State, away: number, rng: Rng = Math.random): Visit | n
 /** Une vraie nuit d'absence rapporte plus qu'une pause : un sachet de plus, au-delà du plafond. */
 export function night(s: State, away: number): boolean {
   if (away < 8 * 3600) return false;
+  // Une pile de sachets n'est plus un cadeau.
+  if (s.packets >= 5) return false;
   s.packets++;
   return true;
 }

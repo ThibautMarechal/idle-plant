@@ -87,6 +87,7 @@ if (away > 90 && state.stats.planted) {
 
 let last = performance.now();
 let uiAcc = 0;
+let lookAcc = 0;
 let saveAcc = 0;
 function frame(nowMs: number): void {
   requestAnimationFrame(frame);
@@ -113,6 +114,8 @@ function frame(nowMs: number): void {
     setPlace(ui.place);
     setNight(sim.isNight(state));
   }
+  // Mémoire du téléphone lente à répondre au démarrage : dès que la vraie partie reparaît, on y retourne.
+  if ((lookAcc += dt) > 0.25) { lookAcc = 0; if (sim.surfaced(state)) location.reload(); }
   saveAcc += dt;
   if (saveAcc > 4) { saveAcc = 0; if (!sim.save(state)) location.reload(); }
 }

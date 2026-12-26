@@ -114,7 +114,7 @@ export const SPECIES: Species[] = [
   { id: 'strelitzia', name: 'Oiseau de paradis', latin: 'Strelitzia reginae', family: 'fleurs', rarity: 'exotique', origin: 'Afrique du Sud',
     light: 3, temp: 3, hum: 2, grow: 460, value: 140, shape: 'paradise', leaf: 0x3f8f5f, flower: 0xff8a1f,
     fact: 'Sa fleur s\'ouvre sous le poids des oiseaux qui viennent la polliniser.',
-    tip: 'Elle ne fleurit qu\'à l\'étroit : ne la rempote pas trop souvent.', height: '1 à 1,5 m', pets: 'toxique' },
+    tip: 'Un peu serrée dans son pot, elle fleurit mieux : ne la rempote pas trop souvent.', height: '1 à 1,5 m', pets: 'toxique' },
   { id: 'phalaenopsis', name: 'Orchidée papillon', latin: 'Phalaenopsis amabilis', family: 'orchidees', rarity: 'rare', origin: 'Asie du Sud-Est',
     light: 2, temp: 3, hum: 3, grow: 320, value: 60, shape: 'orchid', leaf: 0x3f8f55, flower: 0xf5e9f7,
     fact: 'Dans la nature elle vit accrochée aux arbres, les racines à l\'air libre.',
@@ -668,8 +668,8 @@ export const BIOMES: Biome[] = [
  * sous des sapins. Celles-ci vivent dans la région qui ressemble le plus à leur vrai milieu.
  */
 const WILD_AT: Record<string, string> = {
-  boston: 'marais', capillaire: 'marais', platycerium: 'marais', asplenium: 'marais', hibiscus: 'marais', gardenia: 'marais', passiflore: 'marais', jade: 'marais', strelitzia: 'marais', fuchsia: 'marais', basilic: 'marais', menthe: 'marais', verveine: 'marais',
-  figuier: 'dunes', olivier: 'dunes', citronnier: 'dunes', bougainvillee: 'dunes', pelargonium: 'dunes', gerbera: 'dunes', freesia: 'dunes', zinnia: 'dunes', dahlia: 'dunes', souci: 'dunes', cosmos: 'dunes', semper: 'dunes',
+  boston: 'marais', capillaire: 'marais', platycerium: 'marais', asplenium: 'marais', hibiscus: 'marais', gardenia: 'marais', passiflore: 'marais', jade: 'marais', fuchsia: 'marais', basilic: 'marais', menthe: 'marais', verveine: 'marais',
+  figuier: 'dunes', strelitzia: 'dunes', olivier: 'dunes', citronnier: 'dunes', bougainvillee: 'dunes', pelargonium: 'dunes', gerbera: 'dunes', freesia: 'dunes', zinnia: 'dunes', dahlia: 'dunes', souci: 'dunes', cosmos: 'dunes', semper: 'dunes',
   persil: 'foret', ciboulette: 'foret',
 };
 /** Les régions où l'on rencontre une espèce en expédition. */

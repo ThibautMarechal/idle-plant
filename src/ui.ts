@@ -114,6 +114,8 @@ export class UI {
   /** Outil tenu au doigt : arrosoir ou gant, promené au-dessus des plantes. */
   private tool = '';
   private toolEl: HTMLElement | null = null;
+  /** Où l'outil a été pris : il ne sert qu'une fois sorti de sa place. */
+  private toolFrom: { x: number; y: number } | null = null;
   private toolAt: number[] = [];
   private toolUsed = false;
   private toolCount = 0;
@@ -227,6 +229,8 @@ export class UI {
       this.toolEl.append(objectPic(b.dataset.pic!));
       $('fx').appendChild(this.toolEl);
       b.classList.add('held');
+      // Simple toucher : rien n'est arrosé par mégarde, l'outil sautille et dit comment on s'en sert.
+      this.toolFrom = { x: e.clientX, y: e.clientY };
       this.useTool(e.clientX, e.clientY);
     }));
     this.care = new Care(this);
@@ -390,6 +394,8 @@ export class UI {
     const rect = $('app').getBoundingClientRect();
     const x = cx - rect.left, y = cy - rect.top;
     if (this.toolEl) { this.toolEl.style.left = x + 'px'; this.toolEl.style.top = y + 'px'; }
+    if (this.toolFrom && Math.hypot(cx - this.toolFrom.x, cy - this.toolFrom.y) < 26) return;
+    this.toolFrom = null;
     const s = this.s;
     const now = Date.now();
     const near = (i: number, lift: number, reach: number) => {
@@ -568,7 +574,7 @@ export class UI {
   /** Un coin de la serre se découvre : on le dit une fois, en une phrase, et la vue s'y tourne. */
   private foundAt = 0;
   private discover(): void {
-    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 90000) return;
+    if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 150000) return;
     const s = this.s, h = (s.hints ??= {});
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
@@ -1178,7 +1184,9 @@ export class UI {
     const blank = away < 3 * 3600 ? 0 : (erase(s, away < 20 * 3600 ? 1 : 2), s.blank?.length ?? 0);
     const when = left ? `Prochaine fleur : ${SPECIES_BY_ID[s.slots[left.slot].plant!.sp].name}, ${soon(left.left)}.` : '';
     const zones = open.map((i) => sim.zoneIndexOfSlot(i)), best = zones.length ? zones.reduce((a, z) => (zones.filter((x) => x === z).length > zones.filter((x) => x === a).length ? z : a)) : -1;
-    if (best >= 0 && best < 4) this.scene.setView(best);
+    // Rien d'ouvert ? On arrive tout de même devant ses plantes, jamais devant un coin fermé.
+    const busy = [0, 1, 2, 3].map((z) => (s.zonesOpen[z] ? s.slots.filter((sl, i) => sl.plant && sim.zoneIndexOfSlot(i) === z).length : -1));
+    this.scene.setView(best >= 0 && best < 4 ? best : busy.indexOf(Math.max(...busy)));
     this.foundAt = Date.now();
     if (!open.length && !event && !more && !blank) { if (when) this.toast(`Rien ne s'est encore ouvert. ${when}`); return; }
     const h = Math.floor(away / 3600), days = Math.round(away / 86400), time = h ? `${h} h${away % 3600 >= 60 ? ` ${String(Math.floor((away % 3600) / 60)).padStart(2, '0')}` : ''}` : `${Math.round(away / 60)} min`;
@@ -1499,7 +1507,7 @@ export class UI {
     m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
       ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
-      : `<p class="sub">Touche-les une à une.</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
+      : `<p class="sub">${n > 1 ? 'Touche-les une à une.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
   /** Ouvre toutes les graines restantes, l'une après l'autre. */
@@ -1692,7 +1700,7 @@ export class UI {
     const calm = !$('modal').classList.contains('on') && !this.out.trek.active && !this.stall.active && !this.cave.active && !this.studio.mode && !this.comic.active;
     if (this.celebrate.length && calm && !this.learn.active && (this.kind === 'none' || this.kind === 'plant' || this.kind === 'harvest') && !this.tool) this.showBloom(this.celebrate.shift()!);
     // Un nouveau coin de la serre ne se montre qu'une fois les fleurs fêtées, et jamais coup sur coup : on laisse jouer entre deux annonces.
-    else if (!this.celebrate.length && Date.now() - this.saidAt > 20000) this.discover();
+    else if (!this.celebrate.length && Date.now() - this.saidAt > 40000) this.discover();
 
     // Ce qui attend le joueur, posé là où tombe le pouce.
     const o = s.order, who = o ? journey.regularOf(o.who) : null;

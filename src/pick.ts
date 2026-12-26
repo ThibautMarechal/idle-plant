@@ -15,14 +15,14 @@ export function pickOf(id: string): PickKind {
 export function pickText(id: string): { title: string; hint: string } {
   const kind = pickOf(id), shape = SEEDS[id].shape;
   if (kind === 'pull') return { title: shape === 'bulbe' ? 'Déterre un bulbe' : shape === 'rejet' ? 'Détache un rejet' : 'Prends un éclat de souche', hint: 'Secoue de gauche à droite pour dégager la motte, puis tire vers le haut. Le reste de la touffe repoussera.' };
-  if (kind === 'slice') return { title: 'Prélève trois rameaux', hint: 'Coupe chaque rameau d\'un coup de doigt, pile sur le repère rouge. Il fera ses propres racines.' };
+  if (kind === 'slice') return { title: 'Prélève trois rameaux', hint: 'Coupe chaque rameau d\'un coup de doigt, juste sous un nœud, là où partent les feuilles : c\'est de là que sortiront les racines.' };
   return shape === 'spore' ? { title: 'Récolte ses spores', hint: 'Les spores mûres tombent de la fronde. Glisse le panier dessous, sans les chenilles.' } : { title: 'Récolte ses graines', hint: 'Les graines mûres tombent. Glisse le panier dessous, sans les chenilles.' };
 }
 
 const TAU = Math.PI * 2;
 
 interface Drop { x: number; y: number; vx: number; vy: number; rot: number; bug: boolean; done: boolean }
-interface Stem { x: number; phase: number; speed: number; cut: number; score: number; fall: number }
+interface Stem { x: number; phase: number; speed: number; cut: number; score: number; fall: number; /** Où étaient les nœuds à la coupe. */ at?: number[] }
 
 /**
  * Le jeu de cueillette, dessiné à plat par-dessus l'expédition. Trois gestes différents selon la plante,
@@ -164,10 +164,10 @@ export class Pick {
 
   // ---------- règles ----------
 
-  /** Hauteur du repère d'une tige, entre le bas et le haut de la tige. */
-  private markY(s: Stem): number {
-    const top = this.h * 0.5, bot = this.h * 0.8;
-    return top + (bot - top) * (0.5 + 0.5 * Math.sin(this.t * s.speed + s.phase));
+  /** Hauteur des deux nœuds d'une tige : la brise fait monter et descendre le rameau, ses feuilles avec lui. */
+  private nodes(s: Stem): number[] {
+    const sway = Math.sin(this.t * s.speed + s.phase) * (0.018 + 0.008 * this.level), up = Math.sin(s.phase) * 0.03;
+    return [0.58 + up, 0.72 + up].map((y) => (y + sway) * this.h);
   }
   /** Le doigt vient de passer de (x0,y0) à (x1,y1) : quelles tiges a-t-il tranchées, et à quelle hauteur ? */
   private cross(x0: number, y0: number, x1: number, y1: number): void {
@@ -175,9 +175,11 @@ export class Pick {
       if (s.cut >= 0 || (x0 - s.x) * (x1 - s.x) > 0 || x0 === x1) continue;
       const y = y0 + ((s.x - x0) / (x1 - x0)) * (y1 - y0);
       if (y < this.h * 0.4 || y > this.h * 0.86) continue;
-      const off = Math.abs(y - this.markY(s));
+      // Sous le nœud, de près : parfait. Au milieu de la tige, il reste un bout nu qui pourrira.
+      const under = Math.min(...this.nodes(s).map((n) => (y > n - 5 ? y - n : 999)));
+      s.at = this.nodes(s);
       s.cut = y;
-      s.score = off < 13 * this.k ? 2 : off < 34 * this.k ? 1 : 0;
+      s.score = under < 24 * this.k ? 2 : under < 44 * this.k ? 1 : 0;
     }
     if (this.stems.every((s) => s.cut >= 0)) {
       const sum = this.stems.reduce((a, s) => a + s.score, 0);
@@ -364,7 +366,7 @@ export class Pick {
         c.strokeStyle = this.wood ? '#9a7350' : '#6f9a4c'; c.lineWidth = 12; c.stroke();
         // Des paires de feuilles le long du bois : on voit un rameau, pas un piquet.
         const node = (y: number, z: number) => { if (this.leaf) for (const r of [-1.1, 1.1]) { c.save(); c.translate(s.x, y); c.rotate(r); c.drawImage(this.leaf, -z / 2, -z, z, z); c.restore(); } };
-        for (const y of [0.62, 0.76]) if (!cut || h * y > cy) node(h * y, 58);
+        for (const y of cut ? s.at! : this.nodes(s)) if (!cut || y > cy) { node(y, 58); c.beginPath(); c.ellipse(s.x, y, 13, 7, 0, 0, TAU); c.fillStyle = this.wood ? '#b58a60' : '#8fbf60'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); }
         // Le haut, qui tombe une fois tranché.
         c.save();
         c.translate(s.x, cut ? s.cut + s.fall * s.fall * 500 : top);
@@ -374,13 +376,14 @@ export class Pick {
         if (this.leaf) for (const [r, z, y] of [[-0.95, 74, 30], [0.95, 74, 22], [0, 104, 6]]) { c.save(); c.translate(0, (cut ? top - s.cut : 0) + y); c.rotate(r); c.drawImage(this.leaf, -z / 2, -z, z, z); c.restore(); }
         c.restore();
         if (!cut) {
-          // Le trait où couper, et le repère qui monte et descend.
-          const my = this.markY(s);
+          // Le premier rameau montre où couper ; les autres, c'est au joueur de trouver le nœud.
+          if (s !== this.stems[0]) continue;
+          const my = this.nodes(s)[0] + 13 * this.k;
           c.beginPath(); c.moveTo(s.x - 30, my); c.lineTo(s.x + 30, my);
           c.strokeStyle = '#fff'; c.lineWidth = 10; c.stroke();
           c.strokeStyle = '#ff3b2a'; c.lineWidth = 5; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
           drawIcon(c, '✂️', s.x + 40, my, 28);
-        } else this.text(s.score === 2 ? 'Net !' : s.score === 1 ? 'Bien' : 'Raté', s.x, s.cut - 24 - Math.min(20, s.fall * 60), 24, s.score ? '#b6f08a' : '#ff8d79');
+        } else this.text(s.score === 2 ? 'Sous le nœud !' : s.score === 1 ? 'Un peu bas' : 'Loin du nœud', s.x, s.cut - 24 - Math.min(20, s.fall * 60), 19, s.score ? '#b6f08a' : '#ff8d79');
       }
       // La trace du doigt.
       const tr = this.trail.filter((p) => this.t - p.t < 0.18);

@@ -154,12 +154,12 @@ export class Learn {
         // Une première erreur s'explique : les deux dessins côte à côte, sur l'organe qui les sépare, puis on choisit encore.
         this.missed = true;
         play('bad'); this.host.buzz(50);
-        const other = BOTANY[a], part = w.tell === 'feuille' ? 'La feuille' : 'La fleur';
+        const other = BOTANY[a], part = w.tell === 'feuille' ? 'Sa feuille' : 'Sa fleur';
         card.querySelector('.ln-two')!.classList.remove('one', 'turn');
         const turn = card.querySelector('.ln-turn');
         card.querySelector('.ln-two')!.innerHTML = `<div class="mine">${turn ? '' : big(this.id, w.tell)}<b>Celle-ci</b></div><div>${big(a, w.tell)}<b>${esc(SPECIES_BY_ID[a].name)}</b></div>`;
         if (turn) card.querySelector('.mine')!.prepend(turn);
-        card.querySelector('.ln-ask')!.innerHTML = `<b class="no">Ce n'est pas elle.</b> ${part} ${esc(of(SPECIES_BY_ID[a].name))} : <span class="ln-note">${esc(w.tell === 'feuille' ? other.leafText : other.flowerText)}</span>`;
+        card.querySelector('.ln-ask')!.innerHTML = `<b class="no">Ce n'est pas elle.</b> Tu as choisi ${esc(SPECIES_BY_ID[a].name)}. ${part} : <span class="ln-note">${esc(w.tell === 'feuille' ? other.leafText : other.flowerText)}</span>`;
         card.querySelector(`[data-learn="${act}"]`)!.remove();
         card.classList.add('again');
         fillPlates(card);
@@ -249,8 +249,9 @@ export class Learn {
     this.wild = { ids, pick, tell };
     // Trois plantes déjà étudiées : plus de dessin pour aider, on répond de mémoire. Sinon les trois pages sont ouvertes.
     const old = know.totals(s).marks >= 60, memory = ids.every((x) => know.known(s, x, tell) || (old && s.disc[x]?.seen));
-    const page = (x: string) => `<button class="ln-who${memory ? '' : ' page'}" data-learn="who:${x}">${memory ? '' : big(x, 'feuille') + big(x, 'fleur')}<b>${esc(SPECIES_BY_ID[x].name)}</b></button>`;
-    this.show(`<h2>Qui est cette plante\u00a0?</h2><div class="ln-two one turn"><div class="ln-turn"></div></div><p class="ln-ask">${memory ? 'Tu as déjà étudié les trois. De mémoire ?' : 'Fais-la tourner, puis trouve sa page.'}</p><div class="${memory ? 'ln-names' : 'ln-pages'}">${ids.map(page).join('')}</div>`, 'wild');
+    const key = !memory && know.totals(s).marks >= 40;
+    const page = (x: string) => key ? `<button class="ln-who key" data-learn="who:${x}"><b>${esc(SPECIES_BY_ID[x].name)}</b><small>${esc(tell === 'feuille' ? BOTANY[x].leafText : BOTANY[x].flowerText)}</small></button>` : `<button class="ln-who${memory ? '' : ' page'}" data-learn="who:${x}">${memory ? '' : big(x, 'feuille') + big(x, 'fleur')}<b>${esc(SPECIES_BY_ID[x].name)}</b></button>`;
+    this.show(`<h2>Qui est cette plante\u00a0?</h2><div class="ln-two one turn"><div class="ln-turn"></div></div><p class="ln-ask">${memory ? 'Tu as déjà étudié les trois. De mémoire ?' : key ? 'Fais-la tourner, puis trouve la description qui lui va.' : 'Fais-la tourner, puis trouve sa page.'}</p><div class="${memory || key ? 'ln-names' : 'ln-pages'}">${ids.map(page).join('')}</div>`, 'wild');
     const box = $('learn').querySelector<HTMLElement>('.ln-turn')!;
     if (!turntable(box, id)) { box.closest('.ln-two')!.classList.remove('one', 'turn'); box.closest('.ln-two')!.innerHTML = big(id, 'feuille') + big(id, 'fleur'); fillPlates($('learn')); }
     play('page');

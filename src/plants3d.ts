@@ -99,7 +99,7 @@ const LOOKS: Record<string, Look> = {
   strelitzia: { form: 'blades', n: 7, h: 0.55, size: 0.24, blade: 'long', lean: 0.16, stiff: true, rib: 0xa8c8a0, fl: { kind: 'bird', size: 0.22, scape: { n: 2, h: 0.86, lean: 0.12 } } },
   tournesol: { k: 0.88, form: 'stems', n: 1, h: 0.98, spread: 0.0, nodes: 5, len: 0.3, w: 0.22, shape: 'ovate', whorl: 1, r: 0.034, droop: 0.5, fl: { kind: 'sun', size: 0.27, heart: 0x7a4a26, n: 1, face: 1.05 } },
   tulipe: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, fl: { kind: 'cup', size: 0.16, heart: 0xd0283a, scape: { n: 3, h: 0.62, lean: 0.2 } } },
-  semper: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, wave: 0.1, fl: { kind: 'cup', size: 0.19, heart: 0xc8203a, scape: { n: 1, h: 0.72, lean: 0.05 } } },
+  semper: { form: 'strap', n: 6, len: 0.52, w: 0.12, bend: 0.4, lean: 0.35, wave: 0.1, fl: { kind: 'flame', size: 0.19, heart: 0xc8203a, scape: { n: 1, h: 0.72, lean: 0.05 } } },
   hibiscus: { form: 'stems', n: 7, h: 0.6, spread: 0.5, nodes: 5, len: 0.19, w: 0.14, shape: 'ovate', whorl: 2, wood: true, wave: 0.1, fl: { kind: 'trumpet', size: 0.2, heart: 0x8a1238, n: 4, face: 0.9 } },
   dahlia: { form: 'stems', n: 5, h: 0.56, spread: 0.4, nodes: 4, len: 0.21, w: 0.12, shape: 'ovate', split: 3, fl: { kind: 'dahlia', size: 0.19, heart: 0xf6c23a, n: 4, face: 1.15 } },
   muguet: { k: 1.15, form: 'strap', n: 6, len: 0.52, w: 0.17, bend: 0.45, lean: 0.3, rib: 0x3a8a48, fl: { kind: 'bell', size: 0.082, scape: { n: 3, h: 0.72, lean: 0.3, curve: 1.25, along: 7, color: 0x6fae5a } } },
@@ -481,7 +481,7 @@ function shrub(G: Grower, L: Look & { form: 'shrub' }): void {
     const a = i * 2.39996 + 0.3, q = n === 1 ? 0 : i === 0 ? 0 : L.r * (0.55 + 0.35 * G.r(i)) * f, R = (n === 1 ? L.r : L.r * 0.72) * (0.4 + 0.6 * g);
     const c = new THREE.Vector3(Math.sin(a) * q, (i === 0 ? L.h * 1.05 : L.h * (0.62 + 0.3 * G.r(i, 1))) * (0.4 + 0.6 * f), Math.cos(a) * q), r = new THREE.Vector3(R, R * 0.9, R);
     clump(G, c, r, i);
-    leafy(G, c, r, n === 1 ? 90 : 18, 'small', L.leaf * 1.2 * (0.5 + 0.5 * g), i);
+    leafy(G, c, r, n === 1 ? (L.leaf < 0.06 ? 260 : 90) : 18, 'small', L.leaf * (L.leaf < 0.06 ? 1.7 : 1.2) * (0.5 + 0.5 * g), i);
     const m = n === 1 ? 18 : 4;
     for (let k = 0; k < m; k++) {
       const b = (n === 1 ? k * 2.4 : a + (k - 1.5) * 0.95), y = n === 1 ? 0.8 - (k / m) * 1.2 : 0.62 - 0.25 * (k % 2), w = Math.sqrt(1 - y * y);

@@ -174,6 +174,7 @@ export function lookAt(id: string, m: 'feuille' | 'fleur', rng: Rng = Math.rando
     if (id === 'edelweiss') return choose('Que sont ces « pétales » blancs ?', 'Des feuilles de feutre', ['De vrais pétales', 'Des graines'], b.flowerText, rng);
     if (id === 'osmonde' || id === 'autruche') return choose('Que porte cette plume brune ?', 'Des spores', ['Des graines', 'Des fleurs fanées'], b.flowerText, rng, 'spores');
     if (id === 'calathea') return choose('Où se cachent les vraies fleurs ?', 'Entre des écailles vertes', ['Sous les feuilles', 'Dans une coque blanche'], b.flowerText, rng);
+    if (id === 'buis') return choose('Où sont ses pétales ?', 'Elle n\'en a pas', ['Cachés sous les étamines', 'Tombés avant la floraison'], b.flowerText, rng);
     if (form === 'spores') return choose('Que vois-tu sous la fronde ?', 'Des paquets de spores', ['Des œufs d\'insectes', 'Des graines'], 'Chaque tache contient des milliers de spores.', rng, 'spores');
     if (form === 'cone' || form === 'chaton' || form === 'pompon' && !n) return choose('Est-ce une fleur à pétales ?', 'Non', ['Oui'], b.flowerText, rng, 'cone', 'vent');
     if (form === 'passion') return choose('Que vois-tu autour du cœur ?', 'Une couronne de fils', ['Des épines', 'Des clochettes'], b.flowerText, rng);
@@ -222,7 +223,7 @@ const tint = (a: number, z: number): number => Math.max(0, 1 - Math.hypot((a >> 
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
 export function suspects(id: string, rng: Rng = Math.random, s?: State, by?: 'feuille' | 'fleur'): string[] {
   const split = (a: string, z: string) => (by ? apartBy(a, z, by) : apart(a, z)), sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - 1.5 * tint(sp.flower, x.flower) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - 3.5 * tint(sp.flower, x.flower) - (FAMILY_OF[x.id] === FAMILY_OF[id] ? 1.5 : 0) - (s && marks(s, x.id) ? 1.5 : s?.disc[x.id]?.seen ? 0.7 : 0) + rng() * 1.8 })).sort((a, b) => a.w - b.w);
   const a = pool[0].id, b = pool.find((x) => x.id !== a && split(a, x.id))!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }

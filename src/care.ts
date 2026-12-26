@@ -138,8 +138,8 @@ export class Care {
     const place = (sp: Species) => { const z = PLACE.findIndex((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1); return z < 0 ? why(sp) : PLACE[z]; };
     return list.map((id) => {
       const sp = SPECIES_BY_ID[id], big = sim.sizeOf(sp) > size, fit = sim.fitOf(sp, c), fresh = !s.disc[id]?.bloomed;
-      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit >= 0.8 && fit < 1 && !PLACE.some((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1) ? 'Elle s\'y fera' : fit < 1 ? place(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin';
-      return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}</small><u>×${s.seeds[id]}</u></button>`;
+      const word = big ? `Il faut un ${POT_SIZES[sim.sizeOf(sp) - 1].name.toLowerCase()}` : fit >= 0.8 && fit < 1 && !PLACE.some((_, k) => s.zonesOpen[k] && sim.fitOf(sp, sim.zoneClimate(s, ZONES[k])) >= 1) ? 'Elle s\'y fera' : fit < 1 ? place(sp) : !sp.soil || sp.soil === soil ? 'Parfait ici' : 'Bon coin', wait = sp.grow < 1500 ? '' : ` · ${sp.grow < 5400 ? `${Math.round(sp.grow / 60)} min` : `${Math.round(sp.grow / 3600)} h`}`;
+      return `<button class="seedcard ${big ? 'big' : fit >= 1 ? 'top' : fit >= 0.8 ? '' : 'bad'}" data-seed="${id}" style="--rar:${RARITIES[sp.rarity].color}">${fresh ? '<i class="new">Nouveau</i>' : ''}<span class="e">${EMOJI[id]}</span><b>${esc(sp.name)}</b><small>${word}${wait}</small><u>×${s.seeds[id]}</u></button>`;
     }).join('') + (more > 0 ? `<button class="seedcard more"><b>Tout voir</b><small>${more} autre${more > 1 ? 's' : ''}</small></button>` : '');
   }
 
