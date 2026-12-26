@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { BOTANY, PEARLS, UNDER } from '../src/botany';
+import { SPECIES, ZONES } from '../src/data';
+import * as k from '../src/knowledge';
+import { hit, touchOf } from '../src/gaze';
+import { clue, SEEDS, WAKES } from '../src/seeds';
+import { night, visit } from '../src/returns';
+import * as sim from '../src/sim';
+
+const seq = (n: number) => () => { n = (n * 48271 + 11) % 2147483647; return (n % 100003) / 100003; };
+
+describe('savoir', () => {
+  it('chaque espèce a sa fiche, et des phrases qui tiennent dans une planche', () => {
+    for (const sp of SPECIES) {
+      const b = BOTANY[sp.id];
+      expect(b, sp.id).toBeTruthy();
+      for (const t of [b.leafText, b.flowerText, b.wild, b.useText]) { expect(t.length, `${sp.id} : ${t}`).toBeGreaterThan(10); expect(t.length, `${sp.id} : ${t}`).toBeLessThan(165); expect(t.endsWith('.'), t).toBe(true); }
+    }
+    expect(Object.keys(BOTANY).length).toBe(SPECIES.length);
+  });
+  it('chaque espèce a sa graine, et chaque outil réveille au moins trois espèces', () => {
+    const used: Record<string, number> = {};
+    for (const sp of SPECIES) {
+      const d = SEEDS[sp.id];
+      expect(d, sp.id).toBeTruthy();
+      expect(d.text.length, sp.id).toBeGreaterThan(20); expect(d.text.length, `${sp.id} : ${d.text}`).toBeLessThan(165); expect(/[.»]$/.test(d.text), d.text).toBe(true);
+      expect(clue(sp.id).length).toBeGreaterThan(20);
+      used[d.wake] = (used[d.wake] ?? 0) + 1;
+    }
+    expect(Object.keys(SEEDS).length).toBe(SPECIES.length);
+    for (const w of Object.keys(WAKES)) expect(used[w], w).toBeGreaterThan(2);
+  });
+  it('une graine que l\'on sait réveiller part en avance', () => {
+    const s = sim.newState(0), i = s.slots.findIndex((x) => x.pot);
+    s.seeds = { basilic: 2 };
+    k.learn(s, 'basilic', 'graine');
+    expect(sim.plantSeed(s, i, 'basilic')).toBe(true);
+    expect(s.slots[i].plant!.prog).toBe(sim.AWAKE);
+  });
+  it('la loupe pose toujours une question à réponse unique', () => {
+    const rng = seq(5);
+    for (const sp of SPECIES) for (const m of ['feuille', 'fleur'] as const) for (let i = 0; i < 6; i++) {
+      const q = k.lookAt(sp.id, m, rng);
+      expect(q.options.length, `${sp.id} ${q.ask}`).toBeGreaterThan(1);
+      expect(new Set(q.options).size).toBe(q.options.length);
+      expect(q.options[q.right], `${sp.id} ${q.ask}`).toBeTruthy();
+    }
+  });
+  it('en expédition, les trois suspects se distinguent', () => {
+    const rng = seq(9);
+    for (const sp of SPECIES) { const l = k.suspects(sp.id, rng); expect(new Set(l).size).toBe(3); expect(l).toContain(sp.id); }
+  });
+  it('chaque envie de client a au moins deux réponses, et toute plante répond à une envie', () => {
+    for (const w of k.WISHES) expect(SPECIES.filter((sp) => k.grants(w, sp.id)).length, w.id).toBeGreaterThan(1);
+    for (const sp of SPECIES) expect(k.WISHES.some((w) => k.grants(w, sp.id)), sp.id).toBe(true);
+  });
+  it('chaque notion s\'apprend quelque part', () => {
+    for (const n of k.NOTIONS) expect(SPECIES.some((sp) => k.notionsOf(sp.id, n.of).includes(n)), n.id).toBe(true);
+  });
+  it('noter une découverte paie une fois, et une page complète rend des graines', () => {
+    const s = sim.newState(0), c = s.coins;
+    const q = k.lookAt('basilic', 'feuille', Math.random, k.fresh(s, 'basilic', 'feuille').map((n) => n.id));
+    const a = k.learn(s, 'basilic', 'feuille', q.about);
+    expect(a.fresh && a.coins > 0 && !!a.notion).toBe(true);
+    expect(s.coins).toBe(c + a.coins);
+    expect(k.learn(s, 'basilic', 'feuille').fresh).toBe(false);
+    const seeds = s.seeds.basilic ?? 0, before = sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 });
+    k.learn(s, 'basilic', 'fleur'); k.learn(s, 'basilic', 'milieu');
+    expect(k.learn(s, 'basilic', 'usage').full).toBe(false);
+    expect(k.learn(s, 'basilic', 'graine').full).toBe(true);
+    expect(s.seeds.basilic).toBe(seeds + 2);
+    expect(sim.saleValue(s, { sp: 'basilic', q: 80, vr: 0 })).toBeGreaterThan(before);
+  });
+  it('la leçon répond toujours à la question posée, et chaque leçon peut être donnée', () => {
+    const given = new Set<string>();
+    for (const sp of SPECIES) for (const m of ['feuille', 'fleur'] as const) {
+      for (const n of k.notionsOf(sp.id, m)) {
+        const q = k.lookAt(sp.id, m, () => 0.3, [n.id]), s = sim.newState(0);
+        const got = k.learn(s, sp.id, m, q.about).notion;
+        if (got) given.add(got.id);
+        // Une leçon qui a sa question ne tombe jamais à côté d'une autre.
+        if (got && !q.about.includes(got.id)) expect(['fronde', 'figue']).toContain(got.id);
+      }
+    }
+    expect(k.NOTIONS.filter((n) => (n.of === 'feuille' || n.of === 'fleur') && !given.has(n.id)).map((n) => n.id)).toEqual([]);
+  });
+  it('sur la fleur, chaque endroit touché répond pour lui-même, et la bonne réponse reste atteignable', () => {
+    let seen = 0;
+    for (const sp of SPECIES) for (let n = 1; n < 6; n++) {
+      const t = touchOf(sp.id, k.lookAt(sp.id, 'fleur', seq(n * 131)));
+      if (!t) continue;
+      seen++;
+      expect(t.parts.some((p) => p.ok), sp.id).toBe(true);
+      t.parts.forEach((p) => {
+        expect(p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1, sp.id).toBe(true);
+        const got = t.parts[hit(t, p.x, p.y)];
+        expect(got.ok, `${sp.id} ${p.x} ${p.y}`).toBe(p.ok);
+        if (!p.ok) expect(p.why.length).toBeGreaterThan(10);
+      });
+      if (t.count) expect(t.parts.length).toBe(BOTANY[sp.id].flower[1]);
+    }
+    expect(seen).toBeGreaterThan(200);
+  });
+  it('les suspects sont d\'abord des plantes déjà étudiées', () => {
+    const s = sim.newState(0);
+    for (const id of ['sauge', 'lavande', 'basilic', 'romarin']) (s.know ??= {})[id] = 3;
+    let met = 0;
+    for (let n = 1; n < 30; n++) met += k.suspects('menthe', seq(n * 77), s).filter((x) => s.know![x]).length;
+    expect(met).toBeGreaterThan(29);
+  });
+  it('les premiers sachets donnent toujours une plante nouvelle qui se plaît sur une table ouverte', () => {
+    for (let n = 1; n < 40; n++) {
+      const s = sim.newState(0), rng = seq(n * 97);
+      s.packets = 4;
+      sim.openFreePacket(s, rng);
+      for (let j = 0; j < 3; j++) {
+        const got = sim.openFreePacket(s, rng)!;
+        expect(got.some(({ id }) => ZONES.some((z, i) => s.zonesOpen[i] && sim.fitOf(SPECIES.find((x) => x.id === id)!, sim.zoneClimate(s, z)) >= 1))).toBe(true);
+      }
+    }
+  });
+  it('chaque retour apporte autre chose, et une nuit entière un sachet de plus', () => {
+    const s = sim.newState(0), rng = seq(5);
+    expect(visit(s, 7200, rng)).toBeNull();
+    for (const id of ['sauge', 'lavande', 'basilic', 'zinnia']) { sim.discOf(s, id).bloomed = true; (s.know ??= {})[id] = 3; }
+    s.slots[9].plant = { sp: 'sauge', prog: 1, water: 1, pests: 0, q: 80, vr: 0 };
+    expect(visit(s, 600, rng)).toBeNull();
+    const got = [0, 1, 2, 3].map(() => visit(s, 7200, rng)!);
+    expect(got.map((v) => v.kind)).toEqual(['vent', 'riddle', 'abeille', 'riddle']);
+    expect(got[1].ids).toContain(got[1].id);
+    expect(s.seeds.sauge).toBe(2);
+    const n = s.packets;
+    expect(night(s, 3600) || s.packets !== n).toBe(false);
+    expect(night(s, 9 * 3600) && s.packets === n + 1).toBe(true);
+  });
+  it('une plante dit ce qui lui a manqué, et rien quand elle a tout eu', () => {
+    const s = sim.newState(0);
+    s.slots[9].plant = { sp: 'zinnia', prog: 1, water: 1, pests: 0, q: 95, vr: 0 };
+    expect(sim.whyNot(s, 9)).toBe('');
+    Object.assign(s.slots[9].plant, { q: 60, dry: 0.9 });
+    expect(sim.whyNot(s, 9)).toMatch(/eau/);
+  });
+  it('dehors, les trois pages proposées se distinguent à l\'œil nu', () => {
+    const rng = seq(9);
+    for (const id of Object.keys(BOTANY)) {
+      const ids = k.suspects(id, rng);
+      expect(new Set(ids).size, id).toBe(3);
+      expect(ids, id).toContain(id);
+      const look = (x: string) => [BOTANY[x].leaf[0], BOTANY[x].flower[0], BOTANY[x].flower[2]].join();
+      expect(new Set(ids.map(look)).size, id).toBe(3);
+    }
+  });
+  it('une feuille à deux visages se retourne, et l\'eau ne perle que sur les vraies feuilles cireuses', () => {
+    for (const id of Object.keys(UNDER)) { const q = k.lookAt(id, 'feuille', seq(2)); expect(q.flip, id).toBe(true); expect(q.options[q.right]).toBe(UNDER[id].name); }
+    for (const id of Object.keys(BOTANY)) for (let i = 0; i < 6; i++) if (/l'eau/.test(k.lookAt(id, 'feuille', seq(i + 1)).ask)) expect(PEARLS.has(id), id).toBe(true);
+  });
+  it('une plante mûre garde sa mine, une plante assoiffée la perd', () => {
+    const p = { sp: 'olivier', prog: 1, water: 0, pests: 0, q: 90, vr: 0 };
+    expect(sim.lookOf(p, 0.3)).toBe(1);
+    expect(sim.lookOf({ ...p, prog: 0.5 }, 1)).toBeLessThan(0.8);
+  });
+});
