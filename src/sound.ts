@@ -2,6 +2,8 @@
  * Tous les sons sont synthétisés : aucun fichier audio. Un petit mélangeur (sons, musique, ambiance) passe par
  * une réverbération commune. Rien ne démarre avant le premier geste du joueur, et tout se tait quand l'appli est cachée.
  */
+import { fragile } from './watch';
+
 export type Kind = 'tap' | 'coin' | 'water' | 'bloom' | 'card' | 'rare' | 'craft' | 'level' | 'plant' | 'dig' | 'wake' | 'page' | 'snip' | 'bug' | 'good' | 'bad' | 'door' | 'catch';
 
 export interface Bus { ctx: AudioContext; music: GainNode; ambient: GainNode; wet: GainNode }
@@ -107,6 +109,9 @@ export function chime(n: number): void {
 }
 export function play(kind: Kind): void {
   if (muted || !ctx || ctx.state !== 'running' || vol.sfx <= 0) return;
+  fragile('son', () => ring(kind));
+}
+function ring(kind: Kind): void {
   try {
     switch (kind) {
       case 'tap': note(vary(620), 0, 0.06, 0.07, { type: 'triangle', slide: 0.8 }); break;

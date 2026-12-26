@@ -9,7 +9,8 @@ import { backText, giftText } from './returns';
 import { UI } from './ui';
 import { installIcons } from './icons';
 import { setNight, setPlace, startMusic } from './music';
-import { loadPrefs, prefs, savePrefs } from './prefs';
+import { listen, pulse } from './watch';
+import { cut, loadPrefs, prefs, savePrefs } from './prefs';
 import { measure, qualityLevel } from './quality';
 
 /**
@@ -43,6 +44,8 @@ const t0 = Date.now();
 const clock = () => t0 + (Date.now() - t0) * speed;
 
 loadPrefs();
+listen((f) => { if (!cut) setTimeout(() => ui.toast(`Le jeu s'est figé la dernière fois (étape : ${f.stage}).`), 3000); });
+if (cut) setTimeout(() => ui.toast(cut === 'son' ? 'Le son figeait le jeu sur ce téléphone : il est coupé.' : 'La vibration figeait le jeu sur ce téléphone : elle est coupée.'), 3000);
 let state = sim.load(clock());
 const growing = state.slots.map((sl) => !!sl.plant && sl.plant.prog < 1);
 /** Le vrai temps écoulé, même quand la pousse s'arrête au bout d'une journée. */
@@ -102,13 +105,16 @@ function frame(nowMs: number): void {
   const passed = sim.advance(state, clock());
   extras.stepNursery(state, passed);
   journey.stepFog(state);
+  pulse(ui.away ? 'repos' : 'monde');
   // Quand une autre scène occupe l'écran, la serre se repose : le téléphone chauffe deux fois moins.
   if (!ui.away) {
     scene.sync(state);
     const light = sim.daylight(state);
     scene.setDaylight(light);
     if (light !== shown) { shown = light; night.style.opacity = String(1 - light); }
+    pulse('image');
     scene.render(nowMs / 1000, dt);
+    pulse('interface');
     ui.layout();
     ui.tick(dt);
   }

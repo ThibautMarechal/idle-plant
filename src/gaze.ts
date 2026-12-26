@@ -81,9 +81,8 @@ export function rubbing(host: HTMLElement, buzz: (ms: number) => void, done: () 
   paper.className = 'rub';
   c.fillStyle = '#fdf6e2'; c.fillRect(0, 0, size, size);
   // Le relief se devine sous le papier.
-  c.globalAlpha = 0.13; c.filter = 'grayscale(1)'; c.drawImage(ink, 0, 0); c.filter = 'none'; c.globalAlpha = 1;
+  c.globalAlpha = 0.13; c.drawImage(ink, 0, 0); c.globalAlpha = 1;
   c.globalCompositeOperation = 'destination-out'; c.lineCap = 'round'; c.lineJoin = 'round';
-  ink.classList.add('pencil');
   host.append(paper);
   // On ne compte que les cases où il y a du dessin : frotter la marge ne sert à rien.
   const px = ink.getContext('2d')!.getImageData(0, 0, size, size).data, todo = new Set<number>();
@@ -100,7 +99,7 @@ export function rubbing(host: HTMLElement, buzz: (ms: number) => void, done: () 
     if (++ticks % 5 === 0) buzz(5);
     if (over || todo.size / all > 0.22) return;
     over = true;
-    paper.classList.add('off'); ink.classList.remove('pencil');
+    paper.classList.add('off');
     // La suite n'attend pas la fin du fondu : un minuteur en retard laisserait la fiche sans question.
     paper.style.pointerEvents = 'none';
     setTimeout(() => paper.remove(), 380);

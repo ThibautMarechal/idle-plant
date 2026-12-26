@@ -1,3 +1,4 @@
+import { fragile } from './watch';
 import { SOILS, GEAR, GEAR_IDS, BIOMES, LAND_BIOMES, LANDS, GARDEN_EXT, GARDEN_INDEX, SEASONS, FAMILIES, FAMILY_IDS, GLAZES, PAINTS, POT_SIZES, RARITIES, rarityRank, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, STAGES, ZONES } from './data';
 import type { Family } from './data';
 import type { Scene3D } from './scene';
@@ -1251,7 +1252,7 @@ export class UI {
 
   buzz(ms: number): void {
     if (!prefs.haptics) return;
-    try { navigator.vibrate?.(ms); } catch { /* pas de vibreur */ }
+    fragile('vibration', () => { navigator.vibrate?.(ms); });
   }
 
   /** Message arrivé pendant une planche : il attend qu'elle se referme. */

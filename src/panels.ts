@@ -1,4 +1,5 @@
 /** Panneaux de la version 3 : carnet, marché, expédition, boutique, réglages, transmission. */
+import { freezes } from './watch';
 import { BASKETS, BIOMES, FAMILIES, FAMILY_IDS, GEAR, growsIn, GEAR_IDS, LAND_BIOMES, LANDS, RARITIES, SEASONS, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { Family, Species } from './data';
 import * as extras from './extras';
@@ -14,7 +15,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.17.1';
+export const VERSION = '3.18';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -246,5 +247,6 @@ export function settingsHtml(ui: UI): string {
     ${sim.collection(s).bloomed >= 20 || s.legacy ? '<button class="btn wide" data-act="nav" data-arg="legs">🌱 Transmettre la serre</button>' : ''}
     <button class="set" data-act="testmode"><span>Mode test<small>Pièces, argile et engrais illimités, pour essayer</small></span><i class="switch ${s.test ? 'on' : ''}"></i></button>
     <button class="linkb" data-act="reset">${ui.resetAsked ? 'Touche encore une fois pour tout effacer' : 'Recommencer la partie'}</button>
+    ${freezes().length ? `<p class="sub center">Blocages notés : ${freezes().map((f) => `${esc(f.stage)} (${new Date(f.at).toLocaleString('fr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})`).join(', ')}</p>` : ''}
     <p class="sub center">Le Grainier ${VERSION}<br>Images, sons et musique créés pour le jeu. Moteur 3D : three.js. Polices Lilita One, Nunito et Patrick Hand (licence OFL).</p></div>`;
 }

@@ -15,6 +15,7 @@ import { SEEDS, WAKES } from './seeds';
 import type { State } from './sim';
 import { byHeart, HEART, memoryOf, rewrite, shown } from './recall';
 import { play } from './sound';
+import { pulse } from './watch';
 import { $, esc, fillPics, fmt, of, pic } from './uikit';
 
 interface Host { state: () => State; toast: (t: string) => void; buzz: (ms: number) => void; refresh: () => void }
@@ -86,11 +87,12 @@ export class Learn {
       asked = true;
       this.skip = null;
       this.look = q;
-      host.querySelector('.rub')?.remove(); host.querySelector('.pencil')?.classList.remove('pencil'); card.querySelector('.ln-skip')?.remove();
+      host.querySelector('.rub')?.remove(); card.querySelector('.ln-skip')?.remove();
       card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now();
     };
     this.skip = ask;
     const rubbed = () => {
+      pulse('feuille frottée');
       play('good'); this.host.buzz(20);
       if (!q.flip) { ask(); return; }
       card.querySelector('.ln-ask')!.textContent = 'Pousse-la sur le côté pour voir son dessous.';
@@ -147,6 +149,7 @@ export class Learn {
   }
 
   private tap(act: string): void {
+    pulse('leçon ' + act.split(':')[0]);
     const [k, a] = act.split(':'), s = this.host.state();
     if (k === 'close') { this.close(); return; }
     if (k === 'skip') {
