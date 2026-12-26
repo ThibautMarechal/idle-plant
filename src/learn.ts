@@ -47,6 +47,8 @@ export class Learn {
   /** La question se répond du doigt, sur le dessin. */
   private touch: Touch | null = null;
   private counted = new Set<number>();
+  /** Passer le geste en cours et aller droit à la question. */
+  private skip: (() => void) | null = null;
   private wild: { ids: string[]; pick: (ok: boolean) => void; tell: 'feuille' | 'fleur'; recall?: boolean } | null = null;
 
   private show(html: string, cls: string): void {
@@ -68,24 +70,34 @@ export class Learn {
 
   /** La loupe vient de trouver : on fait sortir la feuille au crayon, ou l'on touche la fleur. La question vient après le geste. */
   study(id: string, mark: 'feuille' | 'fleur', done: () => void, vr = 0): void {
-    this.id = id; this.mark = mark; this.done = done; this.wild = null; this.counted.clear();
+    this.id = id; this.mark = mark; this.done = done; this.wild = null; this.skip = null; this.counted.clear();
     const s = this.host.state(), want = know.fresh(s, id, mark).map((n) => n.id), q = (this.look = (mark === 'fleur' && !want.length ? know.cousin(s, id) : null) ?? know.lookAt(id, mark, Math.random, want)), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null);
     const opts = `<div class="ln-opts">${q.options.map((o, k) => `<button class="btn" data-learn="opt:${k}">${esc(o)}</button>`).join('')}</div>`;
-    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)} · ${FAMILY_OF[id]}</i>${big(id, mark)}${mark === 'fleur' && ODD[vr] ? `<p class="ln-odd">${ODD[vr]}</p>` : ''}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}`, 'study');
+    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)} · ${FAMILY_OF[id]}</i>${big(id, mark)}${mark === 'fleur' && ODD[vr] ? `<p class="ln-odd">${ODD[vr]}</p>` : ''}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}${t || mark === 'feuille' ? '<button class="btn ln-skip" data-learn="skip">Montre-moi</button>' : ''}`, 'study');
     play('page');
     const el = $('learn'), host = el.querySelector<HTMLElement>('.plate')!;
     if (t) { host.classList.add('live'); host.addEventListener('pointerdown', (e) => { if (performance.now() - this.shownAt > 450) this.poke(host, e); }); return; }
     if (mark !== 'feuille') return;
     const card = el.querySelector('.ln-card')!;
     card.classList.add('rubbing');
-    rubbing(host, (ms) => this.host.buzz(ms), () => {
-      if (this.look !== q) return;
+    let asked = false;
+    const ask = () => {
+      if (asked) return;
+      asked = true;
+      this.skip = null;
+      this.look = q;
+      host.querySelector('.rub')?.remove(); host.querySelector('.pencil')?.classList.remove('pencil'); card.querySelector('.ln-skip')?.remove();
+      card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now();
+    };
+    this.skip = ask;
+    const rubbed = () => {
       play('good'); this.host.buzz(20);
-      const ask = () => { card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now(); };
       if (!q.flip) { ask(); return; }
       card.querySelector('.ln-ask')!.textContent = 'Pousse-la sur le côté pour voir son dessous.';
-      flipping(host, plate(id, 'dessous'), () => { if (this.look === q) { play('page'); this.host.buzz(15); ask(); } });
-    });
+      flipping(host, plate(id, 'dessous'), () => { play('page'); this.host.buzz(15); ask(); });
+    };
+    // Quoi qu'il arrive au papier, la question finit par venir.
+    try { rubbing(host, (ms) => this.host.buzz(ms), rubbed); } catch { ask(); }
   }
   /** Le doigt se pose sur la fleur. */
   private poke(host: HTMLElement, e: PointerEvent): void {
@@ -117,6 +129,7 @@ export class Learn {
   private success(q: know.Look, answer: string, ask: string, why: string): void {
     const s = this.host.state(), b = BOTANY[this.id], ok = !this.missed, note = this.mark === 'feuille' ? b.leafText : b.flowerText;
     this.look = null; this.touch = null;
+    $('learn').querySelector('.ln-skip')?.remove();
     $('learn').querySelector('.plate')?.classList.remove('close');
     const l = know.learn(s, this.id, this.mark, q.about);
     // Trouver du premier coup double la récompense ; essayer au hasard n'y gagne rien.
@@ -136,6 +149,13 @@ export class Learn {
   private tap(act: string): void {
     const [k, a] = act.split(':'), s = this.host.state();
     if (k === 'close') { this.close(); return; }
+    if (k === 'skip') {
+      // Le geste ne passe pas : la feuille se montre, la fleur donne sa réponse.
+      const q = this.look;
+      if (this.skip) this.skip();
+      else if (q) { this.missed = true; $('learn').querySelector('.plate')?.classList.remove('live'); this.success(q, `${q.options[q.right]}.`, q.ask, q.why); }
+      return;
+    }
     if (k === 'opt' && this.look) {
       const q = this.look;
       if (Number(a) === q.right) { this.success(q, `${q.options[q.right]}.`, q.ask, q.why); return; }

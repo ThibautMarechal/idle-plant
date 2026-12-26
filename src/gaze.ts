@@ -101,7 +101,10 @@ export function rubbing(host: HTMLElement, buzz: (ms: number) => void, done: () 
     if (over || todo.size / all > 0.22) return;
     over = true;
     paper.classList.add('off'); ink.classList.remove('pencil');
-    setTimeout(() => { paper.remove(); done(); }, 380);
+    // La suite n'attend pas la fin du fondu : un minuteur en retard laisserait la fiche sans question.
+    paper.style.pointerEvents = 'none';
+    setTimeout(() => paper.remove(), 380);
+    done();
   };
   paper.addEventListener('pointerdown', (e) => { try { paper.setPointerCapture(e.pointerId); } catch { /* doigt déjà levé */ } last = null; rub(...at(e)); });
   paper.addEventListener('pointermove', (e) => { if (last) rub(...at(e)); });
