@@ -114,7 +114,7 @@ function frame(nowMs: number): void {
     setNight(sim.isNight(state));
   }
   saveAcc += dt;
-  if (saveAcc > 4) { saveAcc = 0; sim.save(state); }
+  if (saveAcc > 4) { saveAcc = 0; if (!sim.save(state)) location.reload(); }
 }
 requestAnimationFrame(frame);
 startMusic();

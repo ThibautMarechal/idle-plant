@@ -129,8 +129,8 @@ export class Care {
     const score = (sp: Species) => (sim.sizeOf(sp) > size ? -9 : 0) + sim.fitOf(sp, c) + (sp.soil === soil ? 0.1 : 0);
     const ids = Object.keys(s.seeds).filter((id) => s.seeds[id] > 0).sort((a, b) => score(SPECIES_BY_ID[b]) - score(SPECIES_BY_ID[a]));
     if (!ids.length) return `<div class="cr-none"><p>${s.stats.opened ? 'Tu n\'as plus de graines.' : 'Ouvre un sachet pour commencer.'}</p>${s.packets > 0 ? '<button class="btn gold" data-act="free">Ouvrir un sachet</button>' : `<button class="btn primary" data-act="buypacket" ${s.coins >= sim.PRICES.packet ? '' : 'disabled'}>Un sachet · ${sim.PRICES.packet} 🪙</button>`}</div>`;
-    // D'abord ce qu'on vient de tirer du sachet, puis ce qui se plaira ici. Le reste attend derrière « Tout voir ».
-    const drawn = ids.filter((id) => this.ui.drawn.includes(id)), rest = ids.filter((id) => !drawn.includes(id)), few = [...drawn, ...rest].slice(0, Math.max(5, drawn.length));
+    // D'abord ce qu'on vient de tirer du sachet et qui se plaira ici, puis le reste, du plus à l'aise au moins. Le reste attend derrière « Tout voir ».
+    const drawn = ids.filter((id) => this.ui.drawn.includes(id) && score(SPECIES_BY_ID[id]) >= 1), rest = ids.filter((id) => !drawn.includes(id)), few = [...drawn, ...rest].slice(0, Math.max(5, drawn.length));
     const list = this.all ? [...drawn, ...rest] : few, more = ids.length - list.length;
     const why = (sp: Species) => (c.light > sp.light ? 'Trop de soleil' : c.light < sp.light ? 'Trop sombre' : c.temp > sp.temp ? 'Trop chaud' : c.temp < sp.temp ? 'Trop froid' : c.hum > sp.hum ? 'Trop humide' : 'Trop sec');
     // Mal à l'aise ici ? La carte dit quelle table ouverte lui plairait.

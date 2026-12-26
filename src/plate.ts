@@ -220,6 +220,26 @@ export function drawLeaf(c: C, b: Botany, color: number): void {
     }
     return;
   }
+  // La clématite : des folioles écartées, chacune au bout de sa queue, et le pétiole qui s'enroule sur ce qu'il trouve.
+  if (is(b, 'clematite')) {
+    line(c, [0.62, 1.05, 0.62, -0.95], '#a8845e', 0.09);
+    const vine = (w: number, col: string) => { line(c, [-0.12, -0.2, -0.05, 0.4, 0.2, 0.62, 0.62, 0.5], col, w); for (const y of [0.42, 0.56]) line(c, [0.52, y + 0.05, 0.62, y + 0.12, 0.72, y - 0.02], col, w); };
+    vine(0.085, INK); vine(0.045, stem);
+    const heart = (x: number, y: number, a: number, k: number) => spin(c, x, y, a, k, () => { line(c, [0, 0, 0, -0.4], INK, 0.09); line(c, [0, 0, 0, -0.4], stem, 0.045); const p = () => { c.beginPath(); c.moveTo(0, -0.38); c.bezierCurveTo(-0.62, -0.2, -0.6, -0.85, 0, -1.5); c.bezierCurveTo(0.6, -0.85, 0.62, -0.2, 0, -0.38); c.closePath(); }; p(); c.fillStyle = base; c.fill(); for (const q of [-0.3, 0, 0.3]) line(c, [0, -0.4, q * 1.25, -0.8, q * 0.35, -1.3], pale, 0.035); p(); ink(c, null, 0.06); });
+    heart(-0.06, 0.2, -1.25, 0.46); heart(-0.04, 0.22, 0.85, 0.36); heart(-0.12, -0.18, -0.12, 0.54);
+    return;
+  }
+  // Le pavot arctique : une seule feuille basse, fendue en lobes ronds jusqu'à la nervure, toute hérissée de poils.
+  if (is(b, 'pavot')) {
+    line(c, [0, 1.0, 0, 0.5], stem, 0.07);
+    const side = [[0.06, 0.62], [0.42, 0.5], [0.46, 0.28], [0.1, 0.3], [0.6, 0.08], [0.6, -0.16], [0.1, -0.02], [0.5, -0.3], [0.44, -0.52], [0.09, -0.32], [0.24, -0.66], [0, -0.92]];
+    const p = () => { c.beginPath(); c.moveTo(0, 0.66); const all = [...side, ...side.slice(0, -1).reverse().map(([x, y]) => [-x, y]), [0, 0.66]]; for (let i = 0; i < all.length - 1; i++) { const [x, y] = all[i], [X, Y] = all[i + 1]; c.quadraticCurveTo(x, y, (x + X) / 2, (y + Y) / 2); } c.closePath(); };
+    p(); c.fillStyle = base; c.fill();
+    line(c, [0, 0.62, 0, -0.75], pale, 0.045); for (const s of [-1, 1]) for (const [y, X, Y] of [[0.46, 0.34, 0.36], [0.18, 0.46, -0.04], [-0.14, 0.38, -0.4]]) line(c, [0, y, s * X, Y], pale, 0.026);
+    p(); ink(c, null);
+    for (const s of [-1, 1]) for (const [x, y] of side) line(c, [s * x * 0.86, y, s * (x * 0.86 + 0.13), y - 0.09], INK, 0.014);
+    return;
+  }
   if (form === 'folioles' || form === 'dentelle') {
     if (is(b, 'jade')) {
       line(c, [0, 1.0, 0, 0.1], stem, 0.06);
@@ -337,7 +357,14 @@ function floret(c: C, form: FlowerForm, n: number, col: number, leafCol: number,
     }
     petals(c, n || 12, 0.92, n ? Math.min(0.55, 1.75 / n) : 0.13, f, n > 6 || !n ? 0.8 : 1.05); heart(n ? 0.17 : 0.2); break;
     case 'passion': petals(c, 10, 0.95, 0.24, '#f6f4ea', 0.9); for (let i = 0; i < 44; i++) { const a = (i / 44) * TAU; line(c, [Math.sin(a) * 0.16, Math.cos(a) * 0.16, Math.sin(a) * 0.62, Math.cos(a) * 0.62], i % 2 ? '#4a6ad0' : '#7a4ab0', 0.026); } dot(c, 0, 0, 0.16, '#dfe8a0'); for (const a of [0, 2.1, 4.2]) { line(c, [0, 0, Math.sin(a) * 0.32, -Math.cos(a) * 0.32], '#5a2a4a', 0.05); dot(c, Math.sin(a) * 0.34, -Math.cos(a) * 0.34, 0.065, '#5a2a4a'); } break;
-    case 'capitule': { const k = n || 21; petals(c, k, 0.95, n ? 0.27 : 0.13, f, n ? 1.15 : 0.95); if (!n) petals(c, 17, 0.68, 0.12, light, 0.95, 0.1); const brown = !b || is(b, 'tournesol'), eye = brown ? '#8a5a24' : is(b!, 'protea') ? '#f0d8d0' : is(b!, 'sabre') ? '#c89a3a' : '#f2b92c'; dot(c, 0, 0, 0.36, eye); for (let i = 1; i < 70; i++) { const a = i * 2.39996, r = 0.042 * Math.sqrt(i); dot(c, Math.sin(a) * r, Math.cos(a) * r, 0.022, brown ? (i % 3 ? gold : '#e09a20') : i % 3 ? '#fff0a0' : '#c07a18', 0); } break; }
+    // Un dahlia simple : huit larges languettes et leur doublure. Le zinnia, lui, empile des languettes courtes et raides.
+    case 'capitule': if (b && is(b, 'dahlia', 'zinnia')) {
+      const zin = is(b, 'zinnia');
+      if (zin) for (const [k, r, w] of [[13, 0.95, 0.2], [12, 0.78, 0.2], [10, 0.6, 0.19]] as const) petals(c, k, r, w, r > 0.9 ? dark : r > 0.7 ? f : light, 1.5, r * 5);
+      else { petals(c, 8, 0.95, 0.34, dark, 1.0, 0.39); petals(c, 8, 0.93, 0.36, f, 1.0); }
+      dot(c, 0, 0, zin ? 0.26 : 0.24, zin ? '#8a3a2a' : '#f2b92c'); for (let i = 0; i < (zin ? 9 : 26); i++) { const a = i * (zin ? TAU / 9 : 2.39996), r = zin ? 0.21 : 0.042 * Math.sqrt(i); dot(c, Math.sin(a) * r, Math.cos(a) * r, zin ? 0.05 : 0.022, zin ? '#ffd84a' : '#c07a18', zin ? 0.014 : 0); }
+      break;
+    } { const k = n || 21; petals(c, k, 0.95, n ? 0.27 : 0.13, f, n ? 1.15 : 0.95); if (!n) petals(c, 17, 0.68, 0.12, light, 0.95, 0.1); const brown = !b || is(b, 'tournesol'), eye = brown ? '#8a5a24' : is(b!, 'protea') ? '#f0d8d0' : is(b!, 'sabre') ? '#c89a3a' : '#f2b92c'; dot(c, 0, 0, 0.36, eye); for (let i = 1; i < 70; i++) { const a = i * 2.39996, r = 0.042 * Math.sqrt(i); dot(c, Math.sin(a) * r, Math.cos(a) * r, 0.022, brown ? (i % 3 ? gold : '#e09a20') : i % 3 ? '#fff0a0' : '#c07a18', 0); } break; }
     case 'double': for (const [k, r, w] of [[9, 0.95, 0.34], [8, 0.76, 0.3], [6, 0.55, 0.26], [5, 0.34, 0.2]] as const) petals(c, k, r, w, r > 0.7 ? f : light, 1.25, r * 3); heart(0.1); break;
     case 'cloche': if (b && is(b, 'fuchsia')) {
       // Quatre sépales rouges ouverts sur une jupe violette, et des étamines qui pendent.
@@ -481,6 +508,7 @@ export function drawSeed(c: C, s: Seed, leafCol: number): void {
     }
     case 'grain': put([[-0.42, -0.28, 0.4, 1], [0.38, -0.36, -0.5, 1], [0, 0.12, 0.2, 1.15], [-0.46, 0.52, -0.8, 1], [0.46, 0.5, 0.9, 1]], () => kernel(c, 0.24, 0.24, col)); break;
     case 'ovale': put([[-0.42, -0.2, -0.5, 1], [0.4, -0.3, 0.6, 1], [0.02, 0.42, 1.5, 1.1]], () => kernel(c, 0.24, 0.42, col)); break;
+    case 'plate': put([[-0.42, -0.2, -0.5, 1], [0.4, -0.3, 0.6, 1], [0.02, 0.42, 1.5, 1.1]], () => { c.beginPath(); c.moveTo(0, 0.42); c.bezierCurveTo(-0.5, 0.2, -0.5, -0.36, -0.1, -0.4); c.bezierCurveTo(0.42, -0.42, 0.52, 0.1, 0, 0.42); ink(c, hex(col, 0.18)); c.beginPath(); c.ellipse(-0.02, -0.02, 0.17, 0.24, 0.2, 0, TAU); ink(c, hex(col, -0.15), 0.02); }); break;
     case 'raye': put([[-0.46, 0.05, -0.35, 1], [0.44, -0.1, 0.4, 1], [0, 0.2, 0.05, 1.1]], () => { kernel(c, 0.3, 0.66, col); for (const x of [-0.17, 0, 0.17]) line(c, [x * 0.3, -0.5, x * 1.2, 0, x * 0.9, 0.52], '#f2ead8', 0.05); }); break;
     case 'croissant': put([[-0.4, -0.28, 0.2, 1], [0.42, -0.1, 2.4, 1], [-0.08, 0.5, 4.2, 1]], () => { c.beginPath(); c.moveTo(-0.34, 0.2); c.bezierCurveTo(-0.34, -0.42, 0.34, -0.42, 0.34, 0.2); c.bezierCurveTo(0.2, -0.08, -0.2, -0.08, -0.34, 0.2); c.closePath(); ink(c, hex(col)); for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) line(c, [Math.sin(a) * 0.24, -0.02 - Math.cos(a) * 0.2, Math.sin(a) * 0.36, -0.02 - Math.cos(a) * 0.32], INK, 0.028); }); break;
     case 'aiguille': put([[-0.5, 0, -0.35, 1], [-0.16, 0.1, 0.1, 1], [0.18, -0.06, 0.45, 1], [0.5, 0.1, 0.12, 1]], () => { kernel(c, 0.07, 0.62, col); }); break;

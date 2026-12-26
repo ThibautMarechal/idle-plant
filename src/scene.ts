@@ -263,6 +263,7 @@ export class Scene3D {
     // Début d'un geste : on retient le coin d'où l'on part.
     if (this.now - this.pannedAt > 0.25) this.panStart = Math.round(this.aim.yaw / STEP) * STEP;
     this.aim.yaw -= dx * k * (edge ? 1.6 : 1);
+    this.tilted = this.now;
     if (!edge) this.aim.pitch = Math.max(-0.3, Math.min(0.5, this.aim.pitch + dy * k));
     this.look = { ...this.aim };
     this.pannedAt = this.now;
@@ -476,6 +477,8 @@ export class Scene3D {
   }
   get focused(): number { return this.near0; }
   private near0 = -1;
+  /** Dernier moment où le doigt a penché la vue. */
+  private tilted = -9;
   private backAt = -9;
   private kept = { yaw: 0, pitch: 0, zoom: 1 };
   /** Où se placer et où regarder pour voir le pot `i` de près, un peu au-dessus du plateau d'outils. */
@@ -512,7 +515,11 @@ export class Scene3D {
     this.now = t;
     const l = this.look, a = this.aim;
     // Doigt levé, la vue se cale en douceur face au coin le plus proche.
-    if (this.near0 < 0 && t - this.pannedAt > 0.3 && !this.zoomed && this.lifted < 0) a.yaw = Math.round(a.yaw / STEP) * STEP;
+    if (this.near0 < 0 && t - this.pannedAt > 0.3 && !this.zoomed && this.lifted < 0) {
+      a.yaw = Math.round(a.yaw / STEP) * STEP;
+      // Personne ne regarde ses pieds longtemps : la vue se redresse d'elle-même.
+      if (t - this.tilted > 5) a.pitch = this.theme.fp.pitch;
+    }
     // On marche en douceur jusqu'à l'endroit choisi (serre ou jardin).
     let [px, , pz] = this.theme.fp.spots[this.spot], py = this.theme.fp.eye, pace = 3.2;
     if (this.near0 >= 0) { const c = this.closeUp(this.near0); [px, py, pz] = [c.at.x, c.at.y, c.at.z]; a.yaw = c.yaw; a.pitch = c.pitch; a.zoom = 1; this.pannedAt = t; }

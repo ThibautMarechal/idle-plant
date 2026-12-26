@@ -617,6 +617,9 @@ export const GLAZES = [
   { name: 'Or', color: 0xe2b33c, rim: 0xfff0b0, stars: 70 },
 ];
 export const PATTERNS = ['Uni', 'Bandes', 'Pois'];
+/** Les demandes de quelqu'un qui parle de chez lui : ni la mairie ni l'école n'ont de salle de bains. */
+export const AT_HOME = ['chat', 'ombre', 'buee', 'nuit', 'coeur', 'cap', 'tisane', 'mexique', 'soleil', 'froid'];
+export const PLACES = ['Le café du coin', 'L\'école du quartier', 'La mairie'];
 export const CLIENTS = ['Mme Rosier', 'M. Dubois', 'Léa la fleuriste', 'Le café du coin', 'Mamie Jeanne', 'L\'école du quartier', 'Dr Lambert', 'La mairie'];
 
 /** Saisons : chacune dure SEASON_LENGTH secondes de jeu et favorise deux familles. */

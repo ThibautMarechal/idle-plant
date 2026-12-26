@@ -210,4 +210,20 @@ describe('sauvegarde', () => {
     expect(sim.load(0).coins).toBe(777);
     delete (globalThis as Record<string, unknown>).localStorage;
   });
+  it('une lecture manquée au démarrage n\'efface jamais une vraie partie', () => {
+    const box = new Map<string, string>();
+    let down = false;
+    Object.assign(globalThis, { localStorage: { getItem: (k: string) => { if (down) throw new Error('indisponible'); return box.get(k) ?? null; }, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) } });
+    const mine = sim.newState(0); mine.stats.opened = 40; mine.coins = 777;
+    expect(sim.save(mine)).toBe(true);
+    down = true;
+    const blank = sim.load(1000);
+    expect(blank.stats.opened).toBe(0);
+    down = false;
+    expect(sim.save(blank)).toBe(false);
+    expect(sim.load(2000).coins).toBe(777);
+    // La vraie partie relue, tout s'écrit de nouveau, même une remise à zéro voulue.
+    expect(sim.save(sim.newState(0))).toBe(true);
+    delete (globalThis as Record<string, unknown>).localStorage;
+  });
 });

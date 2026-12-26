@@ -324,7 +324,8 @@ describe('simulation', () => {
     expect(sim.claimDaily(s, '2026-11-12', '2026-11-11')?.streak).toBe(1);
     expect(sim.claimDaily(s, '2026-11-12', '2026-11-11')).toBeNull();
     expect(sim.claimDaily(s, '2026-11-13', '2026-11-12')?.coins).toBe(40);
-    expect(sim.claimDaily(s, '2026-11-20', '2026-11-19')?.streak).toBe(1);
+    // Une semaine sans venir : la série attend, elle ne retombe pas.
+    expect(sim.claimDaily(s, '2026-11-20', '2026-11-19')?.streak).toBe(2);
   });
 
   it('niveau : l\'expérience fait monter de niveau et récompense', () => {

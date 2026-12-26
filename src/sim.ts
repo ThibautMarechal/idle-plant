@@ -4,7 +4,7 @@ import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledg
 import type { Wish } from './knowledge';
 import { LIVE } from './focus';
 import { REGULARS, REGULAR_IDS } from './story';
-import { growsIn, TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, CLIENTS, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
+import { growsIn, TIER_FIRST, TIER_PRICES, MUSH_BY_ID, CAVE_BEDS, MUSH_FLUSHES, SOILS, BASKETS, BIOMES, LANDS, LAND_BIOMES, DAY_LENGTH, TANKS, GARDEN_BASE, GARDEN_EXT, GEAR, TREK_TIME, GARDEN, GARDEN_CLIMATE, GARDEN_FIRST, GARDEN_INDEX, PROF_MAX, PROF_MIN, BASE_SLOTS, SEASONS, SEASON_LENGTH, AT_HOME, CLIENTS, PLACES, FAMILIES, FAMILY_IDS, GLAZES, NEWS, POT_SIZES, RARITIES, SLOT_COUNT, SLOTS_PER_ZONE, SPECIES, SPECIES_BY_ID, ZONES } from './data';
 import type { MushId, Family, GearId, Rarity, SoilId, Species, Zone } from './data';
 
 /** `vr` : variante, 0 normale, 1 panachée, 2 dorée. */
@@ -607,9 +607,10 @@ function makeOrder(s: State, rng: Rng): Order | null {
   const n = collection(s).bloomed;
   // Dès qu'on connaît quelques plantes, on nous décrit ce qu'on cherche : à nous de savoir laquelle c'est.
   const wish = n >= 3 ? wishFor(SPECIES.filter((sp) => s.disc[sp.id]?.bloomed && (!liked.length || liked.includes(sp.family))).map((sp) => sp.id), rng) : null;
+  const folk = wish && AT_HOME.includes(wish.id) ? CLIENTS.filter((c) => !PLACES.includes(c)) : CLIENTS;
   return {
     ...(wish ? { wish: wish.id } : {}),
-    who: regular && liked.length ? regular[0].toUpperCase() + regular.slice(1) : CLIENTS[Math.floor(rng() * CLIENTS.length)],
+    who: regular && liked.length ? regular[0].toUpperCase() + regular.slice(1) : folk[Math.floor(rng() * folk.length)],
     family,
     minQ: hard ? 85 : 60,
     coins: Math.round((30 + n * 6) * (hard ? 2 : 1) * (wish ? 1.4 : 1)),
@@ -720,7 +721,8 @@ export function crossSeed(s: State, from: string, rng: Rng = Math.random): { id:
 /** Cadeau du jour : une fois par jour calendaire, plus généreux quand les jours s'enchaînent. */
 export function claimDaily(s: State, today: string, yesterday: string): { streak: number; coins: number; clay: number; fert: number } | null {
   if (s.day === today) return null;
-  const streak = s.day === yesterday ? (s.streak ?? 0) + 1 : 1;
+  // Un jour manqué ne fait rien perdre : la série attend, elle n'avance juste pas.
+  const streak = s.day === yesterday ? (s.streak ?? 0) + 1 : Math.max(1, s.streak ?? 0);
   const first = s.day === undefined && s.stats.opened === 0;
   s.day = today;
   s.streak = streak;
@@ -877,6 +879,7 @@ function rollRarity(rng: Rng): Rarity {
 /** Tire les graines d'un sachet. Le contenu penche vers les familles dont le cours est haut. */
 export function rollSeeds(s: State, rng: Rng, family?: Family, prestige = false): string[] {
   const out: string[] = [];
+  let tries = 0;
   for (let i = 0; i < PACKET_SIZE; i++) {
     let pool: Species[] = [];
     let rar = rollRarity(rng);
@@ -893,6 +896,8 @@ export function rollSeeds(s: State, rng: Rng, family?: Family, prestige = false)
       r -= w[j];
       if (r < 0) { pick = pool[j]; break; }
     }
+    // Trois fois la même graine, ce n'est pas une surprise.
+    if (out.includes(pick.id) && tries++ < 12) { i--; continue; }
     out.push(pick.id);
   }
   return out;
@@ -1374,10 +1379,10 @@ export function sellStock(s: State, k: number): number {
  * L'étal du fleuriste : l'envie du prochain client. Personne ne sait nommer ce qu'il cherche : tout le monde le décrit.
  * `null` seulement quand il n'y a plus rien à vendre.
  */
-export function stallWish(left: Harvest[], rng: Rng = Math.random): Family | Wish | null {
-  if (!left.length) return null;
-  const ids = left.map((h) => h.sp);
-  return wishFor(ids, rng) ?? SPECIES_BY_ID[ids[Math.floor(rng() * ids.length)]].family;
+export function stallWish(left: Harvest[], rng: Rng = Math.random, free: Harvest[] = left, asked = new Set<string>(), two = 0): Family | Wish | null {
+  if (!left.length || !free.length) return null;
+  const ids = free.map((h) => h.sp);
+  return wishFor(left.map((h) => h.sp), rng, ids, asked, two) ?? SPECIES_BY_ID[ids[Math.floor(rng() * ids.length)]].family;
 }
 /** Ce que paie un client de l'étal, par rapport au cours : mieux s'il a ce qu'il voulait, vite, et à la suite d'autres clients ravis. */
 /** Trouver la plante qu'un client ne sait pas nommer se paie mieux que tout. */
@@ -1587,23 +1592,36 @@ export function claimQuest(s: State): number {
 const KEY = 'grainier-save-v1';
 const SPARE = KEY + '-secours';
 let spared = 0;
-export function save(s: State): void {
+/** Vrai si cette partie est neuve parce que rien n'a pu être lu au chargement. */
+let unread = false;
+/**
+ * Écrit la partie. Rend faux, sans rien écrire, si une partie plus avancée a refait surface dans la mémoire du téléphone :
+ * une lecture manquée au démarrage ne doit jamais effacer une vraie partie.
+ */
+export function save(s: State): boolean {
   try {
+    if (unread) {
+      const old = localStorage.getItem(KEY) ?? localStorage.getItem(SPARE), was = old ? parse(old, s.lastTick) : null;
+      if (was && was.stats.opened > s.stats.opened) return false;
+      unread = false;
+    }
     const raw = JSON.stringify(s);
     localStorage.setItem(KEY, raw);
     // Une copie de secours toutes les cinq minutes : si l'appli meurt en pleine écriture, on n'a presque rien perdu.
     if (Date.now() - spared > 300000) { spared = Date.now(); localStorage.setItem(SPARE, raw); }
   } catch { /* stockage plein ou indisponible */ }
+  return true;
 }
 /** Relit la partie ; si elle est abîmée, on reprend la copie de secours plutôt que de tout perdre. */
 export function load(now: number): State {
   for (const key of [KEY, SPARE]) {
     try {
       const raw = localStorage.getItem(key), s = raw ? parse(raw, now) : null;
-      if (s) return s;
+      if (s) { unread = false; return s; }
       if (raw && key === KEY) localStorage.setItem(KEY + '-abimee', raw);
     } catch { /* stockage indisponible */ }
   }
+  unread = true;
   return newState(now);
 }
 /** Remet à niveau une partie enregistrée, quelle que soit sa version. Null si le texte n'en est pas une. */

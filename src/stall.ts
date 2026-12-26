@@ -52,9 +52,10 @@ export class Stall {
   onChange: () => void = () => {};
   /** Encaisse une vente et rend son montant. */
   onSale: (h: Harvest, wish: Family | Wish | null, patience: number, combo: number) => number = () => 0;
-  onEvent: (kind: 'sale' | 'great' | 'refuse' | 'leave' | 'arrive', gain?: number, wish?: Family | Wish | null, sp?: string) => void = () => {};
+  onEvent: (kind: 'sale' | 'great' | 'refuse' | 'leave' | 'arrive', gain?: number, wish?: Family | Wish | null, sp?: string, combo?: number) => void = () => {};
   onEnd: () => void = () => {};
-  wishOf: (left: Harvest[]) => Family | Wish | null = () => null;
+  /** L'envie d'un client : elle doit convenir à l'une des plantes `free`, celles que personne d'autre n'attend. `asked` : déjà entendues. */
+  wishOf: (left: Harvest[], free: Harvest[], asked: Set<string>) => Family | Wish | null = () => null;
   /** Le joueur en sait-il assez sur cette plante pour reconnaître qu'elle convient ? */
   sureOf: (w: Wish, sp: string) => boolean = () => true;
 
@@ -91,7 +92,8 @@ export class Stall {
     this.count = 0;
     this.nextIn = 0.8;
     // Pas plus de curieux que de plantes : personne ne repart fâché d'un étal vide.
-    this.queue = stock.length + (stock.length > 3 ? 1 : 0);
+    this.queue = stock.length;
+    this.asked.clear();
     this.build(stock);
     this.active = true;
     this.resize();
@@ -224,23 +226,48 @@ export class Stall {
     root.position.set(dir * 5.5, 0, CLIENT_Z - 0.5);
     finish(root);
     this.world.add(root);
-    const left = this.items.filter((i) => !i.sold).map((i) => i.h);
     const hurry = Math.max(11, 17 - this.count * 0.8);
     // Une description se lit et se réfléchit : on laisse plus de temps.
-    let wish = this.wishOf(left);
-    // Deux clients voisins ne demandent pas la même chose.
-    for (let n = 0; n < 6 && wish && (typeof wish === 'object' ? this.asked.has(wish.id) : this.clients.some((c) => (c.state === 'in' || c.state === 'wait') && c.wish === wish)); n++) wish = this.wishOf(left);
+    const wish = this.newWish(this.spare());
     const max = wish && typeof wish === 'object' ? hurry * 3 : hurry;
-    if (wish && typeof wish === 'object') this.asked.add(wish.id);
     this.clients.push({ seat, wish, patience: max, max, state: 'in', root, x: SEATS[seat], shake: 0, hop: 0, dir });
     this.count++;
     this.queue--;
   }
 
-  /** La plante attendue vient de partir avec un autre : le client change d'envie, plutôt que d'attendre l'impossible. */
-  private rethink(): void {
-    const left = this.items.filter((i) => !i.sold);
-    for (const c of this.clients) if (c.state === 'wait' && c.wish && left.length && !left.some((i) => this.fits(c, i))) { c.wish = this.wishOf(left.map((i) => i.h)); c.patience = c.max; }
+  private newWish(free: Item[]): Family | Wish | null {
+    const left = this.items.filter((i) => !i.sold), wish = this.wishOf(left.map((i) => i.h), free.map((i) => i.h), this.asked);
+    if (wish) this.asked.add(typeof wish === 'object' ? wish.id : wish);
+    return wish;
+  }
+
+  /** Clients présents, servis ou non par une plante encore sur l'étal. */
+  private get present(): Client[] { return this.clients.filter((c) => c.state === 'in' || c.state === 'wait'); }
+
+  /**
+   * Donne à chaque client présent une plante à lui, sans en promettre une deux fois.
+   * Rend les plantes que personne n'attend ; un client qui n'a plus rien à attendre change d'envie.
+   */
+  private spare(): Item[] {
+    const left = this.items.filter((i) => !i.sold), of = new Map<Item, Client>();
+    const seat = (c: Client, seen: Set<Item>): boolean => left.some((i) => {
+      if (seen.has(i) || !this.fits(c, i)) return false;
+      seen.add(i);
+      const other = of.get(i);
+      if (other && !seat(other, seen)) return false;
+      of.set(i, c);
+      return true;
+    });
+    const lost = this.present.filter((c) => !seat(c, new Set()));
+    for (const c of lost) {
+      const free = left.filter((i) => !of.has(i));
+      if (!free.length) break;
+      c.wish = this.newWish(free);
+      c.patience = c.max;
+      const own = free.find((i) => this.fits(c, i));
+      if (own) of.set(own, c);
+    }
+    return left.filter((i) => !of.has(i));
   }
 
   // ---------- lecture pour l'interface ----------
@@ -323,11 +350,12 @@ export class Stall {
       if (this.fits(c, it)) {
         const gain = this.onSale(it.h, c.wish, c.patience / c.max, this.combo);
         it.sold = true;
-        this.rethink();
+        c.state = 'happy';
+        // Les autres peuvent avoir perdu la plante qu'ils attendaient.
+        this.spare();
         this.earned += gain;
         this.served++;
         this.combo++;
-        c.state = 'happy';
         c.hop = 1;
         // Le client repart avec sa plante dans les bras.
         c.root.add(it.root);
@@ -338,7 +366,9 @@ export class Stall {
       } else {
         c.shake = 1;
         c.patience -= c.max * 0.2;
-        this.onEvent('refuse', 0, c.wish, it.h.sp);
+        const had = this.combo;
+        this.combo = 0;
+        this.onEvent('refuse', 0, c.wish, it.h.sp, had);
       }
     }
     this.onChange();
@@ -355,12 +385,12 @@ export class Stall {
 
     if (!this.ended) {
       this.nextIn -= dt;
-      if (this.nextIn <= 0 && this.queue > 0 && this.left > 0 && this.clients.filter((c) => c.state === 'in' || c.state === 'wait').length < 3) {
+      if (this.nextIn <= 0 && this.queue > 0 && this.left > 0 && this.present.length < Math.min(3, this.left)) {
         this.spawn();
         this.nextIn = 1.6 + Math.random() * 2.2;
         this.onEvent('arrive');
       }
-      const busy = this.clients.some((c) => c.state === 'in' || c.state === 'wait');
+      const busy = this.present.length > 0;
       if (this.left === 0 || (!busy && this.queue === 0)) this.ended = 0.01;
     } else {
       // Fermeture : on laisse partir tout le monde, puis on compte la recette.

@@ -44,6 +44,8 @@ export class Pick {
   private leaf: HTMLCanvasElement | null = null;
   private shot: HTMLCanvasElement | null = null;
   private grain = '#c98a3c';
+  /** Sa silhouette : longue et fine, ronde, ou plate comme une pièce. */
+  private size: [number, number] = [9, 13];
   private dust = false;
   private wood = false;
   private level = 0;
@@ -108,6 +110,7 @@ export class Pick {
     const kind = pickOf(id);
     level = Math.max(0, level - ease * 0.6);
     this.leaf = plate(id, 'feuille');
+    this.size = ({ grain: [9, 9], aiguille: [3.5, 15], raye: [8, 15], plate: [13, 11], noyau: [12, 14], croissant: [7, 12] } as Record<string, [number, number]>)[SEEDS[id].shape] ?? [9, 13];
     this.grain = '#' + SEEDS[id].color.toString(16).padStart(6, '0');
     this.dust = ['spore', 'poudre'].includes(SEEDS[id].shape);
     this.wood = SPECIES_BY_ID[id].family === 'arbustes';
@@ -299,7 +302,7 @@ export class Pick {
         if (d.done) continue;
         if (d.bug) drawIcon(c, '🐛', d.x, d.y, 40);
         else if (this.dust) { for (let k = 0; k < 9; k++) { c.beginPath(); c.arc(d.x + Math.sin(k * 2.4 + d.rot) * k * 1.7, d.y + Math.cos(k * 2.4 + d.rot) * k * 1.7, 4, 0, TAU); c.fillStyle = INK; c.fill(); c.beginPath(); c.arc(d.x + Math.sin(k * 2.4 + d.rot) * k * 1.7, d.y + Math.cos(k * 2.4 + d.rot) * k * 1.7, 2.6, 0, TAU); c.fillStyle = this.grain; c.fill(); } }
-        else { this.blob(d.x, d.y, 9, 13, this.grain, d.rot); c.beginPath(); c.ellipse(d.x - 2, d.y - 3, 2, 4, d.rot, 0, TAU); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(); }
+        else { const [rx, ry] = this.size; this.blob(d.x, d.y, rx, ry, this.grain, d.rot); c.beginPath(); c.ellipse(d.x - 2, d.y - 3, 2, 4, d.rot, 0, TAU); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(); }
       }
       const by = h - 62;
       c.drawImage(this.basket, this.bx - 62, by - 74, 124, 124);

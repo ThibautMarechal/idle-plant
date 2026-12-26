@@ -14,7 +14,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.11';
+export const VERSION = '3.12';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -135,9 +135,10 @@ export function marketHtml(ui: UI): string {
       const sp = SPECIES_BY_ID[h.sp], p = s.market[sp.family].p, tr = trend(s.market[sp.family].hist);
       return card(EMOJI[sp.id], esc(vname(sp, h.vr)), `${sim.qualityWord(h.q)}${keep.includes(k) ? ' · <b>gardée pour la clairière</b>' : ''}${LIVE.market ? ` · <b class="${level(p)}">${mult(p)} ${tr.arrow}</b>` : ''}`, `<button class="btn ${p >= 1 && !keep.includes(k) ? 'primary' : ''} small" data-act="sellstock" data-arg="${k}">${fmt(sim.saleValue(s, h))} 🪙</button>`);
     }).join('');
+    const free = s.stock.length - keep.length, need = s.hints?.stalled ? 2 : 1;
     return head(LIVE.market ? '📈 Marché' : '💐 L\'étal') + `<div class="sh-body">${LIVE.market ? t.bar : ''}
-      <button class="btn gold big" data-act="stall-go" ${s.stock.length - keep.length >= 3 ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
-      <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Tes plantes sont gardées pour la clairière. Fais-en fleurir d\'autres pour les vendre ici.' : s.stock.length - keep.length < 3 ? `Un client veut du choix : il faut trois plantes sur l'étal. Encore ${3 - s.stock.length + keep.length}.` : 'Des clients te décrivent ce qu\'ils cherchent. Trouve la bonne plante : ils paient jusqu\'à 70 % de plus.'}</p>
+      <button class="btn gold big" data-act="stall-go" ${free >= need ? '' : 'disabled'}>💐 Ouvrir l'étal</button>
+      <p class="sub center">${s.stock.length && s.stock.length <= keep.length ? 'Ces plantes attendent la prochaine clairière à réveiller. Fais-en fleurir d\'autres pour les vendre ici.' : free < need ? 'Un client veut du choix : il faut au moins deux plantes sur l\'étal.' : 'Des clients te décrivent ce qu\'ils cherchent. Trouve vite la bonne plante : elle se vend moitié plus cher.'}</p>
       <h3>Ta réserve · ${s.stock.length} sur ${s.stockCap}</h3>${stock || '<p class="sub">La réserve est vide. Glisse une plante en fleur sur « Réserve » pour la garder.</p>'}</div>`;
   }
   const f = (FAMILY_IDS.includes(ui.tabs.cours as Family) ? ui.tabs.cours : best) as Family, m = s.market[f], tr = trend(m.hist), fc = extras.forecast(s, f), on = !!s.alerts?.[f];

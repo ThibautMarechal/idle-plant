@@ -9,7 +9,7 @@ import type { LeafSpec, Paint, Sculpt } from './sculpt';
 export type FlowerKind =
   | 'daisy' | 'sun' | 'cup' | 'double' | 'trumpet' | 'gentian' | 'umbel' | 'cross' | 'lips' | 'nasturtium' | 'five' | 'ray' | 'eight' | 'pansy' | 'star' | 'cluster' | 'spike' | 'orchid' | 'slipper' | 'ghost'
   | 'iris' | 'crocus' | 'bells' | 'spathe' | 'bird' | 'claw' | 'jade' | 'wide' | 'passion' | 'poppy' | 'fuchsia' | 'cotton' | 'berry'
-  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'trumpets';
+  | 'bell' | 'thyrse' | 'wildrose' | 'protea' | 'lotus' | 'monkey' | 'dance' | 'bract' | 'edel' | 'pompon' | 'candle' | 'queen' | 'dot' | 'hood' | 'cosmos' | 'dahlia' | 'zinnia' | 'trumpets';
 
 const Y = Math.PI * 2;
 const GREEN = 0x6fa04f;
@@ -96,6 +96,23 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       ring(s, 8, 1.35, petal(z, z * 0.52, pet, { shape: 'spoon' }));
       heart(s, z * 0.24, center, z * 0.05);
       break;
+    case 'cosmos':
+      // Huit languettes larges, au bout carré, presque jointives.
+      ring(s, 8, 1.38, petal(z, z * 0.62, grad(shade(color, -0.25), shade(color, 0.16)), { shape: 'spoon', bend: -0.12, fold: 0.25, seg: 5 }));
+      heart(s, z * 0.22, center, z * 0.06, 0.8);
+      break;
+    case 'dahlia':
+      // Dahlia simple : de larges languettes en deux rangs et un gros cœur jaune.
+      ring(s, 8, 1.45, petal(z, z * 0.66, grad(shade(color, -0.3), shade(color, -0.08)), { shape: 'ovate', bend: -0.15 }), 0, 0, 0.39);
+      ring(s, 8, 1.3, petal(z * 0.96, z * 0.64, grad(shade(color, -0.12), shade(color, 0.14)), { shape: 'ovate', bend: -0.2 }), z * 0.03);
+      heart(s, z * 0.27, center, z * 0.1, 0.8);
+      break;
+    case 'zinnia':
+      // Zinnia : des étages de languettes courtes et raides, et un cône sombre couronné d'étoiles jaunes.
+      for (const [n, t, l, y, q] of [[13, 1.55, 1, 0, 0], [12, 1.4, 0.86, 0.09, 0.24], [11, 1.22, 0.7, 0.18, 0.1], [9, 1.0, 0.52, 0.27, 0.3]] as const) ring(s, n, t, petal(z * l, z * 0.36, grad(shade(color, -0.25 + y), shade(color, -0.02 + y * 0.8)), { shape: 'spoon', bend: 0.05, thick: 0.22, seg: 3 }), z * y, 0, q);
+      heart(s, z * 0.2, 0x8a3a2a, z * 0.36, 1.1);
+      for (let i = 0; i < 8; i++) s.ball(Math.sin(i * 0.785) * z * 0.2, z * 0.44, Math.cos(i * 0.785) * z * 0.2, z * 0.06, z * 0.06, z * 0.06, center, 3);
+      break;
     case 'five':
       ring(s, 5, 1.2, petal(z, z * 0.78, pet, { shape: 'spoon' }));
       heart(s, z * 0.2, center, z * 0.05);
@@ -112,12 +129,15 @@ export function drawFlower(s: Sculpt, kind: FlowerKind, z: number, color: number
       heart(s, z * 0.2, center, z * 0.1, 0.9);
       ring(s, 7, 0.7, { len: z * 0.36, w: z * 0.07, paint: 0xf6c84a, shape: 'spoon', seg: 3 });
       break;
-    case 'pansy':
+    case 'pansy': {
+      // Le masque : une tache presque noire qui couvre la moitié des trois pétales du bas.
+      const ink = new THREE.Color(0x2a1036), plain2 = (c: number) => grad(c, c), mask = (c: number): Paint => { const p = new THREE.Color(c); return (t) => (t < 0.58 ? ink : p); };
       for (const [a, l, c] of [[Math.PI - 0.55, 1, lo], [Math.PI + 0.55, 1, lo], [Math.PI / 2 + 0.1, 0.9, color], [-Math.PI / 2 - 0.1, 0.9, color], [0, 1.05, hi]] as const) {
-        s.place(0, a === 0 ? z * 0.08 : l * z * 0.03, 0, a, 1.35, 0, 1, () => s.leaf(petal(z * l, z * 1.05, grad(a === Math.PI - 0.55 || a === Math.PI + 0.55 ? c : 0x2a1440, c), { shape: 'spoon' })));
+        s.place(0, a === 0 ? z * 0.08 : l * z * 0.03, 0, a, 1.35, 0, 1, () => s.leaf(petal(z * l, z * 1.05, a === Math.PI - 0.55 || a === Math.PI + 0.55 ? plain2(c) : mask(c), { shape: 'spoon', seg: 7 })));
       }
-      heart(s, z * 0.16, center, z * 0.12, 0.8);
+      heart(s, z * 0.14, center, z * 0.12, 0.8);
       break;
+    }
     case 'star':
       ring(s, 9, 1.05, petal(z, z * 0.3, grad(shade(color, 0.3), color), { shape: 'strap', bend: 0.35 }));
       ring(s, 7, 0.6, petal(z * 0.8, z * 0.28, plain, { shape: 'strap', bend: 0.2 }), z * 0.03, 0, 0.3);

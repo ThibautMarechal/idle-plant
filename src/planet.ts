@@ -211,6 +211,8 @@ export class Planet {
   unknown: (id: string) => boolean = () => false;
   /** On s'est éloigné de la serre : pousser sa porte veut maintenant dire rentrer. */
   private out = false;
+  /** Depuis combien de temps on pousse la porte. */
+  private push = 0;
   slowed = false;
   onChange: () => void = () => {};
   /** Le doigt a creusé la butte `k` de la clairière `ring` : à l'interface de dire quelle plante y va (ou null). */
@@ -1090,7 +1092,9 @@ export class Planet {
         }
         // Rentrer, c'est revenir pousser la porte de la serre.
         if (far > 4.4) this.out = true;
-        if (far < 3.05 && this.out && -(this.fx * this.px + this.fz * this.pz) > 0.3 * far) this.finish();
+        // Il faut pousser un instant : frôler le mur en passant ne met pas fin à la sortie.
+        this.push = far < 3.05 && this.out && -(this.fx * this.px + this.fz * this.pz) > 0.6 * far ? this.push + dt : 0;
+        if (this.push > 0.8) this.finish();
         const ring = Math.min(this.reach - 1, this.ringAt(this.px, this.pz));
         if (ring !== this.biome) { this.biome = ring; this.onEvent('region', String(ring)); }
       }

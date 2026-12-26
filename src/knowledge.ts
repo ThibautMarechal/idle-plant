@@ -192,7 +192,7 @@ export function cousin(s: State, id: string, rng: Rng = Math.random): Look | nul
   const f = FAMILY_OF[id], seen = SPECIES.map((sp) => sp.id).filter((x) => x !== id && known(s, x, 'fleur')), kin = seen.filter((x) => FAMILY_OF[x] === f), far = seen.filter((x) => FAMILY_OF[x] !== f);
   if (!SIGN[f] || !kin.length || far.length < 2) return null;
   const nom = (x: string) => SPECIES_BY_ID[x].name;
-  return choose('Laquelle de tes plantes est sa cousine ?', nom(kin[Math.floor(rng() * kin.length)]), far.sort(() => rng() - 0.5).slice(0, 2).map(nom), `Deux ${f}. Leur signe : ${SIGN[f]}.`, rng, 'cousine', f);
+  return choose('Laquelle de tes plantes est sa cousine ?', nom(kin[Math.floor(rng() * kin.length)]), far.map((x) => ({ x, w: unlike(id, x) - 2 * tint(SPECIES_BY_ID[id].flower, SPECIES_BY_ID[x].flower) - (SPECIES_BY_ID[x].family === SPECIES_BY_ID[id].family ? 1.5 : 0) + rng() })).sort((a, b) => a.w - b.w).slice(0, 2).map((f2) => nom(f2.x)), `Deux ${f}. Leur signe : ${SIGN[f]}.`, rng, 'cousine', f);
 }
 const WHERE: Record<string, string> = {
   dents: 'Longe le contour de la feuille, de la tige à la pointe.', paralleles: 'Pars de la tige et suis une ligne : croise-t-elle les autres ?', pennees: 'Pars de la grande ligne du milieu : que font les petites ?', eventail: 'Regarde l\'endroit où la tige touche la feuille : combien de lignes en partent ?',
@@ -217,17 +217,19 @@ const unlike = (a: string, z: string): number => {
 const apart = (a: string, z: string): boolean => { const p = BOTANY[a], q = BOTANY[z]; return p.leaf[0] !== q.leaf[0] || p.flower[0] !== q.flower[0] || p.flower[2] !== q.flower[2]; };
 /** Montrée seule, une feuille ou une fleur doit suffire à trancher. */
 const apartBy = (a: string, z: string, by: 'feuille' | 'fleur'): boolean => { const p = BOTANY[a], q = BOTANY[z]; return by === 'feuille' ? p.leaf[0] !== q.leaf[0] : p.flower[0] !== q.flower[0]; };
+/** De 0 à 1 : deux fleurs de la même couleur se confondent de loin. */
+const tint = (a: number, z: number): number => Math.max(0, 1 - Math.hypot((a >> 16) - (z >> 16), ((a >> 8) & 255) - ((z >> 8) & 255), (a & 255) - (z & 255)) / 160);
 /** Trois noms possibles pour une plante sauvage : des sosies d'abord, et de préférence des plantes déjà croisées, mais toujours assez différents pour que le dessin tranche. */
 export function suspects(id: string, rng: Rng = Math.random, s?: State, by?: 'feuille' | 'fleur'): string[] {
   const split = (a: string, z: string) => (by ? apartBy(a, z, by) : apart(a, z)), sp = SPECIES_BY_ID[id];
-  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
+  const pool = SPECIES.filter((x) => x.id !== id && x.id !== 'semper' && unlike(id, x.id) >= 2 && split(id, x.id)).map((x) => ({ id: x.id, w: unlike(id, x.id) - (x.family === sp.family ? 3.5 : 0) - 1.5 * tint(sp.flower, x.flower) - (s && marks(s, x.id) ? 2.6 : s?.disc[x.id]?.seen ? 1 : 0) + rng() * 2.5 })).sort((a, b) => a.w - b.w);
   const a = pool[0].id, b = pool.find((x) => x.id !== a && split(a, x.id))!.id;
   return [id, a, b].sort(() => rng() - 0.5);
 }
 
 // ---------- ce que demandent les clients ----------
 
-export interface Wish { id: string; say: string; topic: Mark | 'soin'; fits: (sp: Species, b: Botany) => boolean; no: (sp: Species) => string }
+export interface Wish { id: string; say: string; topic: Mark | 'soin'; fits: (sp: Species, b: Botany) => boolean; no: (sp: Species) => string; /** Deux demandes en une. */ parts?: [Wish, Wish] }
 const nm = (sp: Species) => sp.name;
 export const WISHES: Wish[] = [
   { id: 'chat', topic: 'soin', say: 'Mon chat croque tout. Une plante sans danger pour lui ?', fits: (sp) => sp.pets === 'ok', no: (sp) => (sp.pets === 'toxique' ? `${nm(sp)} est toxique pour les chats et les chiens.` : `Rien ne dit que ${nm(sp)} soit sans danger pour un chat.`) },
@@ -259,14 +261,14 @@ export const WISHES: Wish[] = [
   { id: 'marais', topic: 'milieu', say: 'Je veux une plante des tourbières et des marais.', fits: (_sp, b) => /ourbière|arais|Étangs|Eaux calmes/.test(b.wild), no: (sp) => `${nm(sp)} ne vit pas les pieds dans l'eau.` },
   { id: 'cuisine', topic: 'usage', say: 'J\'adore cuisiner. Une plante qui finisse dans l\'assiette ?', fits: (_sp, b) => b.use === 'cuisine', no: (sp) => `${nm(sp)} n'est pas une plante de cuisine.` },
   { id: 'tisane', topic: 'usage', say: 'Le soir, je bois toujours une infusion.', fits: (_sp, b) => b.use === 'tisane', no: (sp) => `Pas de tisane avec ${nm(sp)} !` },
-  { id: 'parfum', topic: 'usage', say: 'Je suis parfumeuse. Qu\'avez-vous pour mon nez ?', fits: (_sp, b) => b.use === 'parfum', no: (sp) => `${nm(sp)} ne sert pas en parfumerie.` },
+  { id: 'parfum', topic: 'usage', say: 'Je compose un parfum. Qu\'avez-vous pour mon nez ?', fits: (_sp, b) => b.use === 'parfum', no: (sp) => `${nm(sp)} ne sert pas en parfumerie.` },
   { id: 'couleur', topic: 'usage', say: 'Je teins mes laines moi-même. Une plante à couleur ?', fits: (_sp, b) => b.use === 'teinture', no: (sp) => `On ne teint pas avec ${nm(sp)}.` },
   { id: 'drapeau', topic: 'usage', say: 'Une plante qui soit l\'emblème d\'un pays ou d\'une ville.', fits: (_sp, b) => /fleurs? nationales?|emblème|drapeau|pièce autrichienne/.test(b.useText), no: (sp) => `${nm(sp)} n'est l'emblème d'aucun pays, que je sache.` },
 ];
 /** Une fois sur deux, un client demande justement l'usage qu'il reste à découvrir d'une plante de l'étal. */
-export function useWish(s: State, ids: string[], rng: Rng = Math.random): Wish | null {
+export function useWish(s: State, ids: string[], rng: Rng = Math.random, asked = new Set<string>()): Wish | null {
   if (rng() < 0.5) return null;
-  const todo = WISHES.filter((w) => w.topic === 'usage' && ids.some((id) => !known(s, id, 'usage') && w.fits(SPECIES_BY_ID[id], BOTANY[id])));
+  const todo = WISHES.filter((w) => w.topic === 'usage' && !asked.has(w.id) && ids.some((id) => !known(s, id, 'usage') && grants(w, id)));
   return todo[Math.floor(rng() * todo.length)] ?? null;
 }
 /** Même le client qui veut « une fougère » la décrit au lieu de la nommer. */
@@ -274,6 +276,16 @@ export const FAMILY_SAY: Record<string, string> = {
   fougeres: 'Une plante sans fleurs, qui sème des spores.', orchidees: 'Une fleur dont un pétale sert de piste aux insectes.', succulentes: 'Une plante qui fait des réserves d\'eau dans son corps.', aromatiques: 'Une plante dont on froisse les feuilles pour les sentir.',
   fleurs: 'Une plante de jardin, qu\'on aime pour ses fleurs.', tropicales: 'Une plante des pays chauds et humides.', carnivores: 'Une plante qui mange des insectes.', arbustes: 'Une plante à tige de bois, qui vivra des années.',
 };
+/** Les mêmes envies en quelques mots, pour les clients qui en ont deux à la fois. */
+const SHORT: Record<string, string> = {
+  chat: 'sans danger pour mon chat', ombre: 'qui aime l\'ombre', soleil: 'qui tienne en plein soleil', oubli: 'qui supporte la soif', buee: 'qui aime l\'air humide', froid: 'qui aime la fraîcheur', arbre: 'avec du vrai bois',
+  doux: 'au feuillage duveteux', decoupee: 'au feuillage découpé', gourde: 'aux feuilles gorgées d\'eau', cent: 'dont chaque fleur en réunit cent', clochette: 'à clochettes', six: 'à fleurs de six pièces', jamais: 'qui ne fleurit jamais',
+  mexique: 'du Mexique', cap: 'd\'Afrique du Sud', japon: 'du Japon', bresil: 'du Brésil', garrigue: 'de Méditerranée', perchee: 'qui vive sur les arbres', marais: 'des marais', cuisine: 'qui se cuisine', tisane: 'bonne en infusion', parfum: 'qui serve en parfumerie', couleur: 'qui donne une teinture',
+};
+/** Deux envies à la fois : chacune convient à plusieurs plantes, les deux ensemble à bien moins. */
+function both(a: Wish, z: Wish): Wish {
+  return { id: `${a.id}+${z.id}`, say: `Je cherche une plante ${SHORT[a.id]}, et ${SHORT[z.id]}.`, topic: a.topic, parts: [a, z], fits: (sp, b) => a.fits(sp, b) && z.fits(sp, b), no: (sp) => (a.fits(sp, BOTANY[sp.id]) ? z : a).no(sp) };
+}
 export const WISH_BY_ID: Record<string, Wish> = Object.fromEntries(WISHES.map((w) => [w.id, w]));
 export const grants = (w: Wish, id: string): boolean => w.fits(SPECIES_BY_ID[id], BOTANY[id]);
 const SURE: Record<string, string> = {
@@ -284,15 +296,26 @@ const SURE: Record<string, string> = {
 /** Pourquoi cette plante répond à la demande, avec ce qui se voit ou se lit sur sa page. */
 export function because(w: Wish, id: string): string {
   const b = BOTANY[id], sp = SPECIES_BY_ID[id];
+  if (w.parts) return w.parts.map((p) => because(p, id)).join(' ');
   if (SURE[w.id]) return SURE[w.id];
   if (w.topic === 'fleur') return b.flowerText;
   if (w.topic === 'milieu') return /^Nulle/.test(b.wild) ? `Son origine : ${sp.origin}.` : b.wild;
   return b.useText;
 }
 /** Le joueur a-t-il déjà lu de quoi répondre ? Alors la bonne plante s'allume dans sa main. */
-export const sure = (s: State, w: Wish, id: string): boolean => (w.topic === 'soin' ? marks(s, id) >= 2 : known(s, id, w.topic));
-/** Une envie que l'une de ces plantes peut combler, mais pas toutes : il faut choisir. */
-export function wishFor(ids: string[], rng: Rng = Math.random): Wish | null {
-  const all = [...new Set(ids)], ok = WISHES.filter((w) => { const n = all.filter((id) => grants(w, id)).length; return n > 0 && (n < all.length || all.length === 1) && (all.length < 4 || n <= all.length * 0.6); });
-  return ok.length ? ok[Math.floor(rng() * ok.length)] : null;
+export const sure = (s: State, w: Wish, id: string): boolean => (w.parts ? w.parts.every((p) => sure(s, p, id)) : w.topic === 'soin' ? marks(s, id) >= 2 : known(s, id, w.topic));
+/**
+ * Une envie que l'une de ces plantes peut combler, mais pas toutes : il faut choisir.
+ * `free` : les plantes qu'aucun autre client n'attend, l'envie en vise une. `asked` : les envies déjà entendues.
+ * `two` : la part des clients qui posent deux conditions.
+ */
+export function wishFor(ids: string[], rng: Rng = Math.random, free: string[] = ids, asked = new Set<string>(), two = 0): Wish | null {
+  const all = [...new Set(ids)], count = (w: Wish) => all.filter((id) => grants(w, id)).length, mine = (w: Wish) => !asked.has(w.id) && free.some((id) => grants(w, id));
+  const any = <T>(l: T[]): T | null => (l.length ? l[Math.floor(rng() * l.length)] : null);
+  if (two && all.length > 3 && rng() < two) {
+    const a = any(WISHES.filter((w) => SHORT[w.id] && mine(w) && count(w) > 1));
+    const pair = a && any(WISHES.filter((z) => z !== a && SHORT[z.id] && count(z) > 1).map((z) => both(a, z)).filter((w) => mine(w) && count(w) < Math.min(count(w.parts![0]), count(w.parts![1]))));
+    if (pair) return pair;
+  }
+  return any(WISHES.filter((w) => { const n = count(w); return mine(w) && (n < all.length || all.length === 1) && (all.length < 4 || n <= all.length * 0.6); }));
 }

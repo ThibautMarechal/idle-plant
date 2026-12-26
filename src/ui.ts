@@ -183,14 +183,15 @@ export class UI {
     });
     $('stall').innerHTML = '<canvas id="slgl"></canvas><div class="tr-top"><div class="tr-row"><span class="pill" id="sl-earn"></span><span class="pill" id="sl-combo"></span><span class="pill" id="sl-queue"></span><button class="btn small" data-act="stall-close">Fermer</button></div></div><div id="sl-bubbles"></div><p id="sl-hint" class="on"></p>';
     this.stall = new Stall($('slgl') as HTMLCanvasElement);
-    this.stall.wishOf = (left) => know.useWish(this.s, left.map((h) => h.sp)) ?? sim.stallWish(left);
+    // Qui connaît déjà beaucoup de plantes reçoit des clients plus exigeants : deux conditions à la fois.
+    this.stall.wishOf = (left, free, asked) => know.useWish(this.s, free.map((h) => h.sp), Math.random, asked) ?? sim.stallWish(left, Math.random, free, asked, Object.keys(this.s.know ?? {}).length >= 10 ? 0.5 : 0);
     this.stall.sureOf = (w, id) => know.sure(this.s, w, id);
     this.stall.onSale = (h, wish, patience, combo) => sim.stallSell(this.s, h, sim.stallMult(!!wish, patience, combo, !!wish && typeof wish === 'object'));
     this.stall.onChange = () => this.stallHud();
-    this.stall.onEvent = (kind, gain, wish, sp) => {
-      const w = wish && typeof wish === 'object' ? wish : null;
+    this.stall.onEvent = (kind, gain, wish, sp, combo = 0) => {
+      const w = wish && typeof wish === 'object' ? wish : null, lost = combo > 1;
       if (w && sp && (kind === 'great' || kind === 'sale')) { play('rare'); this.buzz(30); this.toast(`Oui ! ${know.because(w, sp)} ${this.told(sp, gain ?? 0, true)}`); return; }
-      if (w && sp && kind === 'refuse') { play('tap'); this.buzz(50); this.toast(w.no(SPECIES_BY_ID[sp])); return; }
+      if (w && sp && kind === 'refuse') { play('tap'); this.buzz(50); this.toast(`${w.no(SPECIES_BY_ID[sp])}${lost ? ' La série repart de zéro.' : ''}`); return; }
       if (kind === 'great') { play('rare'); this.buzz(30); this.toast(`Client ravi ! +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'sale') { play('coin'); this.buzz(15); this.toast(`Vendu : +${fmt(gain ?? 0)} 🪙`); }
       else if (kind === 'refuse') { play('tap'); this.buzz(50); this.toast('Ce n\'est pas ce qu\'il cherche.'); }
@@ -571,6 +572,8 @@ export class UI {
     const s = this.s, h = (s.hints ??= {});
     for (const d of DISCOVER) {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
+      // L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose.
+      if (d.id === 'market' && s.stock.length <= journey.promised(s).keep.length) continue;
       h['f_' + d.id] = true;
       if (!d.text) continue;
       this.tipAt = this.foundAt = Date.now();
@@ -809,6 +812,7 @@ export class UI {
         if (keep.length) this.toast(`${keep.length > 1 ? `${keep.length} plantes restent` : 'Une plante reste'} à l'abri pour la clairière.`);
         $('stall').className = 'on';
         this.stall.open(free);
+        (s.hints ??= {}).stalled = true;
         this.stallHud();
         break;
       }
@@ -875,8 +879,8 @@ export class UI {
         const go = q && QUEST_GUIDE[q.id];
         if (!q || q.done(s)) break;
         if (this.guide.show()) break;
-        // La page à compléter : celle qui est déjà la plus avancée.
-        if (q.id === 'page1') { const id = Object.keys(s.know ?? {}).sort((a, b) => know.marks(s, b) - know.marks(s, a))[0]; if (id) { this.act('fiche', id); this.toast(!know.known(s, id, 'milieu') ? `${SPECIES_BY_ID[id].name} pousse aussi dehors : pars la reconnaître.` : !know.known(s, id, 'graine') ? 'Il lui manque sa graine : va la réveiller à la cave.' : !know.known(s, id, 'usage') ? 'Il lui manque son usage : garde-la en réserve et propose-la à l\'étal.' : 'Passe la loupe sur sa feuille et sur sa fleur.'); break; } }
+        const gap = q.id === 'page1' ? this.pageGap() : null;
+        if (gap) { this.act('fiche', gap.id); this.toast(gap.tip); break; }
         if (go?.sheet) this.open(go.sheet);
         this.toast(go?.tip ?? 'Continue à faire fleurir de nouvelles espèces : chaque sachet peut en cacher une.');
         break;
@@ -889,7 +893,7 @@ export class UI {
       case 'closemodal': $('modal').className = ''; break;
       case 'reset':
         // Pas de boîte de dialogue native : deux touches rapprochées valent confirmation.
-        if (this.resetAsked) { this.resetAskedAt = 0; this.onReset(); }
+        if (this.resetAsked) { this.resetAskedAt = 0; this.close(); this.onReset(); }
         else { this.resetAskedAt = Date.now(); play('tap'); }
         break;
     }
@@ -1133,10 +1137,25 @@ export class UI {
     $('st-tools').innerHTML = html;
   }
 
+  /** La page la plus avancée du carnet, ce qui lui manque et où le trouver. */
+  private pageGap(): { id: string; miss: string; tip: string } | null {
+    const s = this.s, id = Object.keys(s.know ?? {}).filter((x) => SPECIES_BY_ID[x] && !know.mastered(s, x)).sort((a, b) => know.marks(s, b) - know.marks(s, a))[0];
+    if (!id) return null;
+    const m = (['feuille', 'fleur', 'usage', 'graine', 'milieu'] as const).find((x) => !know.known(s, id, x))!, name = SPECIES_BY_ID[id].name;
+    return { id, ...{
+      feuille: { miss: 'la feuille, à la loupe', tip: `Fais pousser ${name} et passe la loupe sur sa feuille.` },
+      fleur: { miss: 'la fleur, à la loupe', tip: `Fais fleurir ${name} et passe la loupe sur sa fleur.` },
+      usage: { miss: 'son usage, à l\'étal', tip: 'Garde-la en réserve et propose-la à l\'étal : un client te dira à quoi elle sert.' },
+      graine: { miss: 'la graine, à la cave', tip: 'Va réveiller sa graine à la cave.' },
+      milieu: { miss: 'son milieu, dehors', tip: `${name} pousse aussi dehors : pars la reconnaître.` },
+    }[m] };
+  }
   /** L'objectif du moment. Pour une clairière, d'abord les familles qu'il reste à mettre en réserve. */
   private questText(q: sim.Quest): string {
     const miss = q.id.startsWith('clear') ? journey.promised(this.s).miss : [];
     const list = [...new Set(miss)].map((f) => (miss.filter((x) => x === f).length > 1 ? TWO_OF[f] : ONE_OF[f]));
+    if (q.id === 'page1') { const g = this.pageGap(); if (g) return `${SPECIES_BY_ID[g.id].name} : il manque ${g.miss}`; }
+    if (q.id.startsWith('clear') && !miss.length) return `Tes trois plantes sont prêtes : pars les replanter dans la clairière`;
     return miss.length ? `Pour la clairière, garde en réserve ${list.join(', ').replace(/, ([^,]*)$/, ' et $1')}` : q.text;
   }
 
@@ -1480,7 +1499,7 @@ export class UI {
     m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : 'Voilà tes graines') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
       ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
-      : `<p class="sub">Touche-les une à une.</p>${n - k > 3 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
+      : `<p class="sub">Touche-les une à une.</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
   /** Ouvre toutes les graines restantes, l'une après l'autre. */

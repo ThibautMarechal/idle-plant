@@ -230,4 +230,22 @@ describe('savoir', () => {
     expect(s.seeds[id]).toBeGreaterThan(0);
     expect(sim.fitOf(SPECIES.find((sp) => sp.id === id)!, sim.zoneClimate(s, ZONES[1]))).toBeGreaterThanOrEqual(1);
   });
+  it('à l\'étal, chaque demande vise une plante libre, ne se répète pas, et sa réponse parle bien d\'elle', () => {
+    const rng = seq(11), ids = SPECIES.map((sp) => sp.id);
+    let twice = 0;
+    for (let n = 0; n < 300; n++) {
+      const left = [...ids].sort(() => rng() - 0.5).slice(0, 1 + Math.floor(rng() * 8)), free = left.slice(0, 1 + Math.floor(rng() * 2)), asked = new Set(['chat', 'soleil', 'cent']);
+      const w = k.wishFor(left, rng, free, asked, 0.5);
+      if (!w) continue;
+      const id = free.find((x) => k.grants(w, x))!;
+      expect(id, w.id).toBeTruthy();
+      expect(asked.has(w.id)).toBe(false);
+      if (!w.parts) continue;
+      twice++;
+      expect(w.say).not.toContain('undefined');
+      expect(k.because(w, id)).toBe(w.parts.map((p) => k.because(p, id)).join(' '));
+      for (const x of left) if (!k.grants(w, x)) expect(w.no(SPECIES.find((sp) => sp.id === x)!)).toBeTruthy();
+    }
+    expect(twice).toBeGreaterThan(10);
+  });
 });
