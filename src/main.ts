@@ -9,7 +9,7 @@ import { backText, giftText } from './returns';
 import { UI } from './ui';
 import { installIcons } from './icons';
 import { setNight, setPlace, startMusic } from './music';
-import { listen, pulse } from './watch';
+import { fresh, listen, note, pulse } from './watch';
 import { cut, loadPrefs, prefs, savePrefs } from './prefs';
 import { measure, qualityLevel } from './quality';
 
@@ -44,6 +44,8 @@ const t0 = Date.now();
 const clock = () => t0 + (Date.now() - t0) * speed;
 
 loadPrefs();
+const said = fresh();
+if (said && !cut) setTimeout(() => ui.toast(`Le jeu s'est figé la dernière fois (étape : ${said.stage}).`), 3000);
 listen((f) => { if (!cut) setTimeout(() => ui.toast(`Le jeu s'est figé la dernière fois (étape : ${f.stage}).`), 3000); });
 if (cut) setTimeout(() => ui.toast(cut === 'son' ? 'Le son figeait le jeu sur ce téléphone : il est coupé.' : 'La vibration figeait le jeu sur ce téléphone : elle est coupée.'), 3000);
 let state = sim.load(clock());
@@ -98,8 +100,28 @@ let last = performance.now();
 let uiAcc = 0;
 let lookAcc = 0;
 let saveAcc = 0;
+/**
+ * Sur certains téléphones, l'appli qui héberge le jeu cesse d'afficher quand plus aucune image ne bouge : le jeu tourne, mais l'écran
+ * reste sur la dernière image. Pendant une leçon ou une planche, la serre continue donc de vivre derrière, et ce point clignote.
+ */
+const breath = document.createElement('i');
+breath.id = 'souffle';
+document.getElementById('app')!.append(breath);
+let beat = 0, drawn = performance.now(), stalled = false;
 function frame(nowMs: number): void {
   requestAnimationFrame(frame);
+  drawn = performance.now();
+  stalled = false;
+  step(nowMs);
+}
+// Si l'affichage s'arrête quand même, une minuterie fait avancer le jeu et le réveille.
+setInterval(() => {
+  if (document.hidden || performance.now() - drawn < 1200) return;
+  if (!stalled) { stalled = true; note({ at: Date.now(), stage: 'affichage' }); }
+  step(performance.now());
+}, 400);
+function step(nowMs: number): void {
+  breath.style.opacity = ++beat % 2 ? '0.02' : '0.01';
   const raw = (nowMs - last) / 1000, dt = Math.min(0.1, raw);
   last = nowMs;
   const passed = sim.advance(state, clock());
@@ -117,7 +139,7 @@ function frame(nowMs: number): void {
     pulse('interface');
     ui.layout();
     ui.tick(dt);
-  }
+  } else if (ui.still && beat % 2) scene.render(nowMs / 1000, dt * 2);
   if (measure(raw)) { prefs.auto = qualityLevel(); savePrefs(); }
   uiAcc += dt;
   if (uiAcc > 0.25) {

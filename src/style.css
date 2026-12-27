@@ -647,3 +647,4 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.01s
 .ln-who b { hyphens: auto; }
 /* La sortie de secours d'une fiche : elle ne vient que si le geste tarde. */
 .ln-card { position: relative; } .ln-skip { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); animation: skip-in 0.3s 7s both; } @keyframes skip-in { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+#souffle { position: absolute; left: 0; top: 0; width: 3px; height: 3px; z-index: 99; background: #2b2118; pointer-events: none; }

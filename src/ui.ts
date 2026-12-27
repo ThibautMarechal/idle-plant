@@ -503,6 +503,8 @@ export class UI {
   get away(): boolean {
     return this.out.trek.active || this.stall.active || this.cave.active || !!this.studio.mode || this.comic.active || this.learn.active;
   }
+  /** Un écran immobile est ouvert : rien d'autre que la serre ne bouge à l'image. */
+  get still(): boolean { return this.learn.active || this.comic.active; }
   get busy(): boolean {
     return this.away || this.kind !== 'none' || $('modal').classList.contains('on');
   }

@@ -28,7 +28,16 @@ export function culprit(): Fragile | null {
 export function freezes(): Freeze[] {
   try { const l = JSON.parse(localStorage.getItem(LOG) ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
 }
-function note(f: Freeze): void {
+/** Le dernier blocage noté qu'on n'a pas encore dit au joueur. */
+export function fresh(): Freeze | null {
+  try {
+    const f = freezes()[0];
+    if (!f || f.at <= Number(localStorage.getItem(LOG + '-dit') ?? 0)) return null;
+    localStorage.setItem(LOG + '-dit', String(f.at));
+    return f;
+  } catch { return null; }
+}
+export function note(f: Freeze): void {
   try { localStorage.setItem(LOG, JSON.stringify([f, ...freezes()].slice(0, 5))); } catch { /* stockage indisponible */ }
 }
 
@@ -45,7 +54,7 @@ export function listen(told: (f: Freeze) => void): void {
   try {
     ear = new Worker(URL.createObjectURL(new Blob([EAR], { type: 'text/javascript' })));
     ear.onerror = () => { ear = null; };
-    ear.onmessage = (e: MessageEvent<Freeze[]>) => { for (const f of e.data) note(f); if (e.data.length) told(e.data[e.data.length - 1]); };
+    ear.onmessage = (e: MessageEvent<Freeze[]>) => { for (const f of e.data) note(f); fresh(); if (e.data.length) told(e.data[e.data.length - 1]); };
     ear.postMessage(0);
     document.addEventListener('visibilitychange', () => pulse(document.hidden ? 'caché' : 'retour'));
     window.addEventListener('pagehide', () => pulse('caché'));
