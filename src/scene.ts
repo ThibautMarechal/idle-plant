@@ -122,7 +122,6 @@ export class Scene3D {
       if (u.ruin !== undefined) (this.walls.ruin[u.ruin] ??= []).push(o);
       if (u.junk) this.walls.junk.set((u.junk as number[]).join(':'), o);
       if (u.kiln) this.kiln = o;
-      if (u.desk) this.desk = o;
       if (u.floor) this.walls.floor = o as THREE.Mesh;
       if (u.frame !== undefined) this.walls.frame[u.frame] = o.children.filter((c) => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshToonMaterial).isMeshToonMaterial) as THREE.Mesh[];
     });
@@ -394,7 +393,6 @@ export class Scene3D {
   private walls: { furn: THREE.Object3D[][]; ruin: THREE.Object3D[][]; frame: THREE.Mesh[][]; junk: Map<string, THREE.Object3D>; floor: THREE.Mesh | null } = { furn: [], ruin: [], frame: [], junk: new Map(), floor: null };
   private known: boolean[] = [];
   private kiln: THREE.Object3D | null = null;
-  private desk: THREE.Object3D | null = null;
   /** Ce qui s'envole ou se met en place en ce moment. */
   private flying: { o: THREE.Object3D; t: number; v: THREE.Vector3; spin: number }[] = [];
   private rising: { o: THREE.Object3D; t: number }[] = [];
@@ -402,7 +400,6 @@ export class Scene3D {
   private syncWorks(s: State): void {
     this.last = s;
     if (this.kiln) this.kiln.visible = s.oven > 0;
-    if (this.desk) this.desk.visible = !built(s, 1);
     for (const v of this.shows) v.root.visible = built(s, 7);
     for (let k = 0; k <= ROOF; k++) {
       const ok = built(s, k);

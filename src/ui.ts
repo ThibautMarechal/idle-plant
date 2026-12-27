@@ -638,8 +638,7 @@ export class UI {
     m.className = 'on night place';
       play('rare');
       // La vue se tourne vers le nouveau lieu : on le voit derrière le message, et devant soi une fois refermé.
-      const deg = d.id === 'almanac' && !built(this.s, 1) ? 270 : d.deg;
-      if (deg !== undefined) this.scene.face(deg);
+      if (d.deg !== undefined) this.scene.face(d.deg);
   }
 
   // ---------- chantier ----------
@@ -1785,13 +1784,11 @@ export class UI {
       // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
       const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek') || h.act !== 'door' && !!HOT_FEATURE[h.act] && !!need && !journey.unlocked(s, need) && h.act !== 'water';
       if (need && !journey.unlocked(s, need)) txt = '';
-      // Le carnet n'est qu'à un endroit : sur la première table, puis sur son lutrin à l'atelier.
-      const elsewhere = h.act === 'almanac' && (THEME.fp.hot.findIndex((x) => x.act === 'almanac') === k) !== built(s, 1);
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
       sp.classList.toggle('ready', alert);
       sp.toggleAttribute('hidden', !txt);
-      el.style.display = (txt || quiet) && !elsewhere ? '' : 'none';
+      el.style.display = (txt || quiet) && !(h.act === 'almanac' && !built(s, 1)) ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
       el.hidden = s.zonesOpen[r] || !built(s, 2 * r) || !journey.unlocked(s, 'zones');
@@ -1820,11 +1817,9 @@ export class UI {
     let info = '';
     if (this.crossing >= 0) info = '<div class="ticker"><span>Avec quelle fleur la croiser ?</span><button class="btn small" data-act="cancelmove">Annuler</button></div>';
     else if (this.scene.zoomed) info = '<button class="round zback" data-act="view" data-arg="-1">⤢</button>';
-    const night = sim.isNight(s), rk = know.rank(s), from = know.RANKS.filter((r) => rk.n >= r.at).pop()!.at;
-    // La bourse, l'heure, et le carnet avec ce qu'il reste à découvrir avant le prochain rang.
-    const book = journey.unlocked(s, 'almanac')
-      ? `<button class="hbtn book" data-act="nav" data-arg="almanac" aria-label="Carnet, ${rk.n} découvertes">${pic('book')}<small>${rk.n}${rk.next ? ` / ${rk.next.at}` : ''}</small><i class="ring" style="--p:${rk.next ? Math.round((100 * (rk.n - from)) / (rk.next.at - from)) : 100}%"></i></button>`
-      : `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`;
+    const night = sim.isNight(s), rk = know.rank(s);
+    // La bourse, l'heure et les réglages. Le carnet est dans le menu du bas.
+    const book = `<button class="hbtn" data-act="nav" data-arg="reglages" aria-label="Réglages">${pic('gear')}</button>`;
     const hud = `<div class="hudrow"><span class="purse">${pic('coin')}<b id="amt"></b></span><span class="gap"></span>${journey.unlocked(s, 'season') ? `<button class="hbtn" data-act="nav" data-arg="season" aria-label="Saison">${pic(night ? 'moon' : 'sun')}<small>${Math.floor(sim.hourOf(s))} h</small></button>` : ''}${book}</div>${info}`;
     if (hud !== this.lastHud && (force || !this.lastHud || !this.pointerDown)) { $('hud').innerHTML = hud; fillPics($('hud')); this.lastHud = hud; }
     this.count();
@@ -1840,7 +1835,8 @@ export class UI {
     // Ce qui attend le joueur, posé là où tombe le pouce.
     const o = s.order, who = o ? journey.regularOf(o.who) : null;
     dawn(s, sim.dayOf(s));
-    const al = (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><small>Étiquette</small><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<small>Sachets</small><u>${s.packets}</u></button>` : `<button class="alert dim" data-act="nav" data-arg="packets" aria-label="Prochain sachet">${pic('gift')}<small>${clock(pwait)}</small></button>`)
+    // Le carnet d'abord, toujours à la même place, avec ce qu'il reste à découvrir avant le prochain rang.
+    const al = (journey.unlocked(s, 'almanac') ? `<button class="alert" data-act="nav" data-arg="almanac" aria-label="Carnet, ${rk.n} découvertes">${pic('book')}<small>Carnet</small><u class="calm">${rk.n}</u></button>` : '') + (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><small>Étiquette</small><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<small>Sachets</small><u>${s.packets}</u></button>` : `<button class="alert dim" data-act="nav" data-arg="packets" aria-label="Prochain sachet">${pic('gift')}<small>${clock(pwait)}</small></button>`)
       + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<small>Lettre</small><u>!</u></button>` : '')
       + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<small>Pot cuit</small><u>!</u></button>` : '')
       + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${delay(o.left)}</small></button>` : '');

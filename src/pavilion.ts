@@ -269,16 +269,6 @@ function workshop(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
   wall(45, book, rest, box(0.12, 0.3, 0.12, DARK, 0.95, 1.05, -4.42));
 }
 
-/** Tant que l'atelier est en ruine, le carnet attend sur la première table, entre deux pots, calé contre une brique. */
-function notebook(g: THREE.Group): void {
-  const b = new THREE.Group();
-  b.add(box(0.44, 0.07, 0.54, 0x2f8a5a, 0, 0, 0), box(0.4, 0.05, 0.5, 0xfdf6e0, 0.03, 0, 0.01, false), box(0.24, 0.012, 0.28, 0xfdf0cc, -0.03, 0.04, -0.03, false), box(0.05, 0.085, 0.55, 0xe8892f, 0.15, 0, 0, false),
-    ...[0, 1, 2, 3, 4].map((k) => ball(0.035, 0.012, 0.035, 0x8a6ad0, -0.03 + Math.sin(k * 1.257) * 0.05, 0.05, -0.03 + Math.cos(k * 1.257) * 0.05, false)), ball(0.028, 0.016, 0.028, 0xffd84a, -0.03, 0.054, -0.03, false));
-  b.position.set(0.575, P.bench + 0.2, -P.pots + 0.24);
-  b.rotation.set(0.85, 0.12, 0);
-  g.add(b, box(0.3, 0.16, 0.14, 0xb0583c, 0.575, P.bench + 0.08, -P.pots + 0.02));
-}
-
 /** Le coin réserve : un petit comptoir à graines, et l'ardoise des cours du marché. */
 function shopCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
   const g = new THREE.Group();
@@ -475,7 +465,6 @@ export function buildPavilion(add: Add): void {
   rackCorner(kit, add);
   sunCorner(kit, add, wall);
   workshop(kit);
-  notebook(facing(270, { desk: true }));
   shopCorner(kit);
   showcase(kit);
   const yard = new Map<number, THREE.Group>();

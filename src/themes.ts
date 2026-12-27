@@ -64,8 +64,6 @@ const pavillon: Theme = {
     hot: [
       { act: 'atelier', label: '🏺 Atelier', at: at(45, -0.5, 1.5, 4.4), spot: 0, r: 0.8 },
       { act: 'almanac', label: '', at: at(45, 0.85, 1.3, 4.15), spot: 0, r: 0.45 },
-      // Le même carnet, sur la première table, tant que l'atelier n'est pas réparé.
-      { act: 'almanac', label: '', at: at(270, 0.575, 0.95, 4.05), spot: 0, r: 0.24 },
       { act: 'shop', label: '🛒 Boutique', at: at(225, -0.7, 0.95, 4.4), spot: 0, r: 0.8 },
       { act: 'market', label: '💐 Étal', at: at(225, 1.05, 1.5, 4.5), spot: 0, r: 0.7 },
       { act: 'packets', label: '🎁 Sachets', at: at(135, 1.5, 1.35, 4.7), spot: 0, r: 0.5 },
