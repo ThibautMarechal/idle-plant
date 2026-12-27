@@ -295,9 +295,10 @@ export class Care {
     }
     if (f) {
       f.x = x; f.y = y;
-      if (!f.on && !f.target.startsWith('tap:') && Math.hypot(x - f.sx, y - f.sy) > 12) { f.on = true; this.ui.buzz(18); play('snip'); $('care').classList.add('carrying'); }
+      if (!f.on && !f.target.startsWith('tap:') && Math.hypot(x - f.sx, y - f.sy) > 12) { f.on = true; this.ui.buzz(18); play('card'); $('care').classList.add('carrying'); this.makeTicket(); }
       if (!f.on) return;
-      this.ui.scene.carry(this.slot, x, Math.min(y - 30, $('app').clientHeight - 190));
+      this.ui.scene.lean(this.slot, x);
+      if (this.ticket) { this.ticket.style.left = x + 'px'; this.ticket.style.top = y + 'px'; }
       const el = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest<HTMLElement>('.obj:not(.off)')).find(Boolean), id = el?.dataset.tool ?? '';
       if (id !== f.target) {
         f.target = id;
@@ -333,7 +334,9 @@ export class Care {
       $('care').classList.remove('carrying');
       $('care').querySelectorAll('.aim').forEach((n) => n.classList.remove('aim'));
       const id = f.target.replace('tap:', '');
-      this.ui.scene.uncarry();
+      this.ui.scene.unlean();
+      this.endTicket(f.on ? id : '');
+      if (f.on && id && id !== 'soins') play('snip');
       if (id === 'soins') this.ui.changedAt = Date.now();
       if (id) this.ui.act(id === 'soins' ? 'soins' : id, '');
       else if (!f.on && s.slots[i].plant) { this.ui.scene.pop(i); play('tap'); }
@@ -371,9 +374,30 @@ export class Care {
     this.held = null;
     $('care').querySelectorAll('.held').forEach((n) => n.classList.remove('held'));
   }
+  /** Ce que le doigt emporte : un billet au portrait de la plante. Elle, elle reste en terre tant que rien n'est décidé. */
+  private ticket: HTMLElement | null = null;
+  private makeTicket(): void {
+    const p = this.ui.s.slots[this.slot].plant;
+    if (!p) return;
+    const el = (this.ticket = document.createElement('div')), sp = SPECIES_BY_ID[p.sp];
+    el.className = 'cr-ticket';
+    el.innerHTML = `<span class="e">${EMOJI[p.sp]}</span><b>${esc(sp.name)}</b>`;
+    $('fx').appendChild(el);
+  }
+  /** Lâché sur un objet, le billet y entre ; ailleurs, il revient à la plante. */
+  private endTicket(id: string): void {
+    const el = this.ticket;
+    this.ticket = null;
+    if (!el) return;
+    const app = $('app').getBoundingClientRect(), to = id ? $('care').querySelector(`.obj[data-tool="${id}"]`)?.getBoundingClientRect() : null, r = this.ui.scene.slotRect(this.slot);
+    const x = to ? to.left - app.left + to.width / 2 : r.x, y = to ? to.top - app.top + to.height / 2 + 40 : r.bottom - r.unit * 0.5;
+    const dx = x - parseFloat(el.style.left || String(x)), dy = y - parseFloat(el.style.top || String(y));
+    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${to ? 0.25 : 0.5})`, opacity: to ? 0.6 : 0 }], { duration: to ? 200 : 260, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => el.remove(), 270);
+  }
   private cancel(): void {
     this.drop();
-    if (this.flower) { this.flower = null; this.ui.scene.uncarry(); $('care').classList.remove('carrying'); }
+    if (this.flower) { this.flower = null; this.ui.scene.unlean(); this.endTicket(''); $('care').classList.remove('carrying'); }
     this.swipe = null;
   }
 

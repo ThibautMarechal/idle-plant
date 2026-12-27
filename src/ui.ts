@@ -638,7 +638,8 @@ export class UI {
     m.className = 'on night place';
       play('rare');
       // La vue se tourne vers le nouveau lieu : on le voit derrière le message, et devant soi une fois refermé.
-      if (d.deg !== undefined) this.scene.face(d.deg);
+      const deg = d.id === 'almanac' && !built(this.s, 1) ? 270 : d.deg;
+      if (deg !== undefined) this.scene.face(deg);
   }
 
   // ---------- chantier ----------
@@ -1784,11 +1785,13 @@ export class UI {
       // Un objet sans étiquette se touche quand même : le livre ouvert, la boîte aux lettres.
       const quiet = !txt && (h.act === 'almanac' || h.act === 'packets') && !(need && !journey.unlocked(s, need)) || h.act === 'door' && !!need && !journey.unlocked(s, need) && journey.unlocked(s, 'trek') || h.act !== 'door' && !!HOT_FEATURE[h.act] && !!need && !journey.unlocked(s, need) && h.act !== 'water';
       if (need && !journey.unlocked(s, need)) txt = '';
+      // Le carnet n'est qu'à un endroit : sur la première table, puis sur son lutrin à l'atelier.
+      const elsewhere = h.act === 'almanac' && (THEME.fp.hot.findIndex((x) => x.act === 'almanac') === k) !== built(s, 1);
       const sp = el.firstElementChild!;
       if (sp.textContent !== txt) sp.textContent = txt;
       sp.classList.toggle('ready', alert);
       sp.toggleAttribute('hidden', !txt);
-      el.style.display = txt || quiet ? '' : 'none';
+      el.style.display = (txt || quiet) && !elsewhere ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
       el.hidden = s.zonesOpen[r] || !built(s, 2 * r) || !journey.unlocked(s, 'zones');

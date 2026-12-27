@@ -173,6 +173,8 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .obj.aim .pic { transform: scale(1.4) translateY(-8px); }
 .carrying .obj:not(.off) .pic { animation: beat 1s ease-in-out infinite; }
 .carrying .obj.aim .pic { animation: none; }
+.cr-ticket { position: absolute; width: 104px; margin: -132px 0 0 -52px; padding: 8px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; border: 3px solid var(--ink); border-radius: 6px 13px 7px 12px; background: var(--dots) 0 0 / 7px 7px, linear-gradient(180deg, #fff9e6, #fdebc0); box-shadow: 0 5px 0 rgba(43, 33, 24, 0.55); rotate: -4deg; }
+.cr-ticket .e, .cr-ticket .e .ic, .cr-ticket .e canvas { width: 70px; height: 70px; display: block; } .cr-ticket b { font-family: var(--title); font-weight: 400; font-size: 14px; line-height: 1.05; text-align: center; }
 .cr-held { position: absolute; width: 118px; height: 118px; margin: -92px 0 0 -84px; pointer-events: none; transition: transform 0.16s, opacity 0.1s; filter: drop-shadow(0 10px 6px rgba(40, 30, 10, 0.3)); }
 .cr-held canvas { width: 100%; height: 100%; }
 .cr-held.over { transform: rotate(28deg); }

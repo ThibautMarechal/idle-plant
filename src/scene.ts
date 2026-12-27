@@ -122,6 +122,7 @@ export class Scene3D {
       if (u.ruin !== undefined) (this.walls.ruin[u.ruin] ??= []).push(o);
       if (u.junk) this.walls.junk.set((u.junk as number[]).join(':'), o);
       if (u.kiln) this.kiln = o;
+      if (u.desk) this.desk = o;
       if (u.floor) this.walls.floor = o as THREE.Mesh;
       if (u.frame !== undefined) this.walls.frame[u.frame] = o.children.filter((c) => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshToonMaterial).isMeshToonMaterial) as THREE.Mesh[];
     });
@@ -393,6 +394,7 @@ export class Scene3D {
   private walls: { furn: THREE.Object3D[][]; ruin: THREE.Object3D[][]; frame: THREE.Mesh[][]; junk: Map<string, THREE.Object3D>; floor: THREE.Mesh | null } = { furn: [], ruin: [], frame: [], junk: new Map(), floor: null };
   private known: boolean[] = [];
   private kiln: THREE.Object3D | null = null;
+  private desk: THREE.Object3D | null = null;
   /** Ce qui s'envole ou se met en place en ce moment. */
   private flying: { o: THREE.Object3D; t: number; v: THREE.Vector3; spin: number }[] = [];
   private rising: { o: THREE.Object3D; t: number }[] = [];
@@ -400,6 +402,7 @@ export class Scene3D {
   private syncWorks(s: State): void {
     this.last = s;
     if (this.kiln) this.kiln.visible = s.oven > 0;
+    if (this.desk) this.desk.visible = !built(s, 1);
     for (const v of this.shows) v.root.visible = built(s, 7);
     for (let k = 0; k <= ROOF; k++) {
       const ok = built(s, k);
@@ -561,7 +564,7 @@ export class Scene3D {
     if (i < 0 && this.near0 >= 0) {
       // On recule dans le coin du pot qu'on regardait, pas dans celui d'où l'on venait.
       const b = this.slots[this.near0].base, [sx, , sz] = this.theme.fp.spots[this.spot], yaw = this.near(Math.round(Math.atan2(b.x - sx, -(b.z - sz)) / STEP) * STEP);
-      this.near0 = -1; this.carried = null; this.aim = { ...this.kept, yaw }; this.pannedAt = this.now; }
+      this.near0 = -1; this.leaning = null; this.aim = { ...this.kept, yaw }; this.pannedAt = this.now; }
     else if (i >= 0) { if (this.near0 < 0) this.kept = { ...this.aim, zoom: 1 }; this.near0 = i; }
   }
   get focused(): number { return this.near0; }
@@ -583,14 +586,15 @@ export class Scene3D {
   /** Hauteur de la plante au-dessus de son plateau, mesurée une fois par modèle. */
   private heightOf(i: number): number {
     const v = this.slots[i], p = v.plant ?? null;
-    if (p !== this.sized.of) this.sized = { of: p, h: p && !this.carried ? new THREE.Box3().setFromObject(p).max.y - v.base.y : 0 };
+    if (p !== this.sized.of) this.sized = { of: p, h: p ? new THREE.Box3().setFromObject(p).max.y - v.base.y : 0 };
     return this.sized.h;
   }
 
-  /** Plante cueillie du doigt : elle quitte son pot et suit, à la distance où on la voyait. Null pour la reposer. */
-  carry(i: number, sx: number, sy: number): void { this.carried = { i, x: sx, y: sy }; }
-  uncarry(): void { this.carried = null; }
-  private carried: { i: number; x: number; y: number } | null = null;
+  /** La plante se penche vers le doigt qui la réclame, sans quitter sa terre : rien n'est cueilli avant d'avoir choisi où. */
+  lean(i: number, sx: number): void { this.leaning = { i, x: sx }; }
+  unlean(): void { this.leaning = null; }
+  private leaning: { i: number; x: number } | null = null;
+  private bend = 0;
 
   /** Angle à tourner pour faire face à un point du décor, en radians : positif vers la droite. */
   bearing(p: { slot?: number; hot?: number; wall?: number }): number {
@@ -636,13 +640,13 @@ export class Scene3D {
         sv.plant.scale.setScalar(((sv.plant.userData.base as number) ?? 1.25) * grow);
         sv.plant.rotation.z = Math.sin(t * 1.3 + i * 1.7) * 0.035;
         sv.plant.rotation.x = Math.cos(t * 1.1 + i * 0.9) * 0.025;
-        const held = this.carried?.i === i ? this.carried : null, rest = (sv.plant.userData.rest as number) ?? POT_TOP;
-        if (held) {
-          const o = sv.base, d = new THREE.Vector3((held.x / this.w) * 2 - 1, -(held.y / this.h) * 2 + 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-          const far = this.camera.position.distanceTo(o) * 0.92, q = this.camera.position.clone().addScaledVector(d, far).sub(o).applyAxisAngle(new THREE.Vector3(0, 1, 0), -sv.root.rotation.y);
-          q.y -= 0.35;
-          sv.plant.position.lerp(q, Math.min(1, dt * 18));
-        } else if (Math.abs(sv.plant.position.y - rest) + Math.abs(sv.plant.position.x) + Math.abs(sv.plant.position.z) > 0.002) sv.plant.position.lerp(new THREE.Vector3(0, rest, 0), Math.min(1, dt * 10));
+        if (i === this.near0) {
+          const want = this.leaning?.i === i ? Math.max(-0.3, Math.min(0.3, ((this.leaning.x - this.screen(sv.base).x) / this.w) * 0.7)) : 0;
+          this.bend += (want - this.bend) * Math.min(1, dt * 9);
+          // Le pot est tourné vers le milieu de la serre : on penche du côté où l'œil le voit.
+          const side = Math.sign(new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).dot(new THREE.Vector3(1, 0, 0).applyEuler(sv.root.rotation))) || 1;
+          sv.plant.rotation.z -= this.bend * side;
+        }
       }
       if (sv.marker.visible) sv.marker.scale.setScalar(1 + Math.sin(t * 2.2 + i) * 0.06);
     });

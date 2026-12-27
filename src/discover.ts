@@ -2,7 +2,7 @@
 import type { Feature } from './journey';
 
 export const DISCOVER: { id: Feature; title: string; icon: string; text: string; deg?: number }[] = [
-  { id: 'almanac', title: 'Le carnet', icon: '📖', text: 'Chaque plante y a sa page. Observe-la à la loupe pour la remplir.', deg: 45 },
+  { id: 'almanac', title: 'Le carnet', icon: '📖', text: 'Il t\'attendait sur la table. Chaque plante y a sa page : observe-la à la loupe pour la remplir.', deg: 45 },
   { id: 'trek', title: 'La porte du dehors', icon: '🥾', text: 'Des plantes sans étiquette poussent dehors. Reconnais-les avec ton carnet, et elles sont à toi.', deg: 135 },
   { id: 'market', title: 'L\'étal', icon: '💐', text: 'Des clients te décrivent la plante qu\'ils cherchent. À toi de deviner laquelle.', deg: 225 },
   { id: 'atelier', title: 'L\'atelier', icon: '🏺', text: 'De l\'argile s\'accumule toute seule. Tourne tes propres pots, puis peins-les.', deg: 45 },
