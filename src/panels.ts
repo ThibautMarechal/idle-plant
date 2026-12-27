@@ -15,7 +15,7 @@ import { CLEARINGS, PAGES, PEOPLE, PROLOGUE, REGULARS, REGULAR_IDS } from './sto
 import type { UI } from './ui';
 import { clock, EMOJI, esc, fmt, hex, level, mult, stars, tile, trend, vname } from './uikit';
 
-export const VERSION = '3.18.1';
+export const VERSION = '4.0';
 
 /** Onglets d'un panneau : le choix est gardé par l'interface. */
 function tabs(ui: UI, key: string, list: [string, string, boolean?][]): { bar: string; on: string } {
@@ -210,7 +210,7 @@ export function shopHtml(ui: UI): string {
     ${item('🐞', 'Coccinelles', 'Elles chassent les chenilles à ta place.', sim.PRICES.bugs, 'upgrade', 'bugs', s.upgrades.bugs)}
     ${climate('🌫️', 'Brumisateur', 'Air humide à l\'ombre, pour les fougères.', 'mist')}${climate('💡', 'Lampe horticole', 'Plein soleil près de la porte, pour les tulipes.', 'lamp')}
     ${climate('♨️', 'Radiateur', 'De la douceur près de la porte.', 'heat')}${climate('🌀', 'Ventilateur', 'Plein sud moins chaud, pour la lavande et le thym.', 'fan')}
-    ${item('🔥', 'Four à double foyer', 'Les pots cuisent deux fois plus vite.', sim.PRICES.fastKiln, 'upgrade', 'fastKiln', !!s.upgrades.fastKiln)}${item('🧱', 'Grand bac d\'argile', 'Deux fois plus d\'argile en réserve.', sim.PRICES.bigClay, 'upgrade', 'bigClay', !!s.upgrades.bigClay)}`;
+    ${item('🧱', 'Grand bac d\'argile', 'Deux fois plus d\'argile en réserve.', sim.PRICES.bigClay, 'upgrade', 'bigClay', !!s.upgrades.bigClay)}`;
   else body = `${s.stockCap < sim.STOCK_MAX ? item('📦', 'Réserve agrandie', `Deux places de plus (${s.stockCap} aujourd'hui).`, sim.PRICES.stock, 'upgrade', 'stock') : ''}
     <h3>Gradins · trois pots de plus au pied de l'établi</h3>${ZONES.map((z, r) => item(z.icon, ui.zname(r), s.zonesOpen[r] ? z.desc : 'Aménage d\'abord cette zone.', sim.tierPrice(s) ?? 0, 'tier', String(r), !!s.tiers?.[r], s.zonesOpen[r])).join('')}`;
   return head('🛒 Boutique') + `<div class="sh-body">${t.bar}${body}</div>`;

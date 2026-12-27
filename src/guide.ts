@@ -4,9 +4,10 @@ import * as journey from './journey';
 import * as sim from './sim';
 import { THEME } from './themes';
 import type { UI } from './ui';
+import { cleared, nextWork, ROOF, waits } from './works';
 import { $ } from './uikit';
 
-interface Target { el?: HTMLElement | null; slot?: number; hot?: number }
+interface Target { el?: HTMLElement | null; slot?: number; hot?: number; wall?: number }
 /** Secondes d'hésitation avant que la main n'apparaisse. */
 const IDLE = 3.5;
 
@@ -29,7 +30,7 @@ export class Guide {
     if (!t) return false;
     this.asked = 5;
     const sc = this.ui.scene;
-    if (t.slot !== undefined || t.hot !== undefined) {
+    if (t.slot !== undefined || t.hot !== undefined || t.wall !== undefined) {
       const spot = t.hot !== undefined ? THEME.fp.hot[t.hot].spot : 0;
       if (spot >= 0 && spot !== sc.spot) sc.walk(spot, 0);
       sc.turn(sc.bearing(t));
@@ -48,6 +49,10 @@ export class Guide {
       case 'plant': return slot(this.ui.nextPot());
       case 'bloom1': case 'bloom2': case 'bloom3': return ripe() ?? slot(s.slots.findIndex((sl, i) => sl.plant && (sl.plant.pests > 0 || (sl.plant.water < 0.5 && !sim.dripOn(s, i))))) ?? slot(this.ui.nextPot());
       case 'look': return ripe() ?? slot(s.slots.findIndex((sl) => (sl.plant?.prog ?? 0) >= 0.35));
+      case 'sweep': case 'fix0': case 'fix1': case 'fix2': case 'zone1': case 'fix4': case 'fix5': case 'zone2': {
+        const job = nextWork(s);
+        return !job || job.wall === ROOF || waits(s, job) && cleared(s, job.wall) ? null : { wall: job.wall };
+      }
       case 'store': return ripe();
       case 'wake': return hot('cave');
       case 'trek1': return hot('trek');
@@ -70,9 +75,9 @@ export class Guide {
     const app = $('app').getBoundingClientRect();
     let x = -99, y = -99, side = '';
     if (t?.el) { const r = t.el.getBoundingClientRect(); x = r.left - app.left + r.width / 2; y = r.top - app.top + r.height * 0.3; h.classList.add('down'); }
-    else if (t && (t.slot !== undefined || t.hot !== undefined)) {
+    else if (t && (t.slot !== undefined || t.hot !== undefined || t.wall !== undefined)) {
       h.classList.remove('down');
-      const sc = this.ui.scene, r = t.slot !== undefined ? sc.slotRect(t.slot) : sc.hotRect(t.hot!);
+      const sc = this.ui.scene, r = t.slot !== undefined ? sc.slotRect(t.slot) : t.hot !== undefined ? sc.hotRect(t.hot) : sc.junkRects().find((j) => j.wall === t.wall && j.x > 24 && j.x < app.width - 24) ?? sc.wallRect(t.wall!);
       const by = 'bottom' in r ? r.bottom - r.unit * 0.55 : r.y + 30, b = sc.bearing(t);
       if (r.x > 24 && r.x < app.width - 24) { x = r.x; y = by; }
       else { side = b > 0 ? 'right' : 'left'; x = b > 0 ? app.width - 34 : 34; y = app.height * 0.5; }

@@ -4,6 +4,8 @@ import { POT_SIZES, SPECIES, SPECIES_BY_ID, SLOTS_PER_ZONE } from '../src/data';
 import * as journey from '../src/journey';
 import * as extras from '../src/extras';
 import * as sim from '../src/sim';
+import * as know from '../src/knowledge';
+import * as works from '../src/works';
 import { CLEARINGS } from '../src/story';
 
 // Partie simulée d'un joueur actif, pour régler le rythme : BALANCE=1 npx vitest run tests/balance
@@ -62,7 +64,9 @@ describe.skipIf(!process.env.BALANCE)('rythme de jeu', () => {
       if (journey.openMail(s)) events.push(`lettre à ${Math.round(t / 60)} min`);
       for (const f of journey.FEATURES) if (!known.has(f) && journey.unlocked(s, f)) { known.add(f); events.push(`${f} à ${(t / 60).toFixed(1)} min`); }
       // Sème chaque graine dans le pot libre qui lui convient le mieux.
-      for (const id of Object.keys(s.seeds)) {
+      // Les espèces nouvelles d'abord, comme un joueur ; et chaque plante se regarde deux fois à la loupe.
+      for (const [id, d] of Object.entries(s.disc)) if (d.bloomed) for (const m of ['feuille', 'fleur'] as const) if (!know.known(s, id, m)) { const l = know.learn(s, id, m); s.coins += l.coins; }
+      for (const id of Object.keys(s.seeds).sort((a, b) => Number(!!s.disc[a]?.bloomed) - Number(!!s.disc[b]?.bloomed))) {
         let best = -1, bestFit = 0;
         s.slots.forEach((slot, i) => {
           if (!slot.pot || slot.plant || sim.potSize(slot) < sim.sizeOf(SPECIES_BY_ID[id])) return;
@@ -73,13 +77,14 @@ describe.skipIf(!process.env.BALANCE)('rythme de jeu', () => {
       }
       // Atelier : on défourne, on pose, et on façonne la taille que réclament les graines en attente.
       if (sim.collectKiln(s)) acted = true;
+      if (s.oven < 3 && s.works!.done[1] && s.coins > sim.OVENS[s.oven + 1].price * 1.5 && sim.buyOven(s)) acted = true;
       const spot = s.slots.findIndex((slot, i) => !slot.pot && sim.slotOpen(s, i));
       if (spot >= 0 && s.shelf.length && sim.placePot(s, spot, 0)) acted = true;
       const want = Math.max(1, ...Object.keys(s.seeds).map((id) => sim.sizeOf(SPECIES_BY_ID[id])));
-      const have = Math.max(0, ...s.slots.filter((x) => !x.plant).map(sim.potSize), ...s.shelf.map((x) => x.size), s.kiln?.size ?? 0);
+      const have = Math.max(0, ...s.slots.filter((x) => !x.plant).map(sim.potSize), ...s.shelf.map((x) => x.size), ...s.fires.map((x) => x.size));
       if (want > have) {
-        if (spot < 0 && !s.kiln && s.clay >= POT_SIZES[want - 1].clay) { const e = s.slots.findIndex((x) => x.pot && !x.plant && sim.potSize(x) < want); if (e >= 0) sim.stowPot(s, e); }
-        if (sim.startPot(s, want)) acted = true;
+        if (spot < 0 && s.clay >= POT_SIZES[want - 1].clay) { const e = s.slots.findIndex((x) => x.pot && !x.plant && sim.potSize(x) < want); if (e >= 0) sim.stowPot(s, e); }
+        if (s.works!.done[1] && (sim.startPot(s, want) || sim.startPot(s, want, undefined, true))) acted = true;
       }
       // Croisements : deux plantes en fleur pollinisées donnent une graine plus rare (mini-jeu supposé réussi).
       for (let i = 0; i < s.slots.length; i++) for (let j = i + 1; j < s.slots.length; j++) {
@@ -88,14 +93,19 @@ describe.skipIf(!process.env.BALANCE)('rythme de jeu', () => {
       }
       // Un continent à portée : on met de côté pour le voyage.
       const far = journey.nextClearing(s), saving = far >= 0 && !sim.trekOf(s).open[far] && !sim.biomeBlock(s, far);
-      if (s.coins > 1200) { for (const k of ['fastKiln', 'bigClay'] as const) if (!s.upgrades[k] && sim.buyUpgrade(s, k)) acted = true; if (!saving && sim.buyPrestige(s, rng)) acted = true; }
+      if (s.coins > 1200) { for (const k of ['bigClay'] as const) if (!s.upgrades[k] && sim.buyUpgrade(s, k)) acted = true; if (!saving && sim.buyPrestige(s, rng)) acted = true; }
       const seedsWaiting = Object.values(s.seeds).reduce((a, b) => a + b, 0);
-      const z = s.zonesOpen.findIndex((o) => !o);
-      if (z >= 0 && sim.openZone(s, z)) acted = true;
+      // Chantiers : les décombres un par un, puis la réparation dès qu'on peut la payer.
+      const job = works.nextWork(s);
+      if (job && !works.waits(s, job)) {
+        for (let k = 0; k < works.JUNK && job.wall < 8; k++) if (works.clear(s, job.wall, k)) acted = true;
+        if (works.repair(s, job.id)) { acted = true; events.push(`${job.id} à ${(t / 60).toFixed(1)} min`); }
+      }
+      const z = job ? 0 : -1;
       if (z < 0) for (let k = 0; k < 4; k++) if (sim.buyExtra(s, k)) acted = true;
       while (sim.claimContest(s)) acted = true;
       const free = s.slots.findIndex((slot, i) => !slot.pot && sim.slotOpen(s, i));
-      if (free >= 0 && seedsWaiting > 0 && sim.buyPot(s, free)) acted = true;
+      if (free >= 0 && seedsWaiting > 0 && !(job && !works.waits(s, job)) && sim.buyPot(s, free)) acted = true;
       else if (free < 0 || s.coins > sim.potPrice(s) * 2) {
         for (const k of ['water', 'bugs', 'mist', 'fan', 'heat'] as const) if (!s.upgrades[k] && sim.buyUpgrade(s, k)) { acted = true; break; }
       }

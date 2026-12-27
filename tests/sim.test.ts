@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BIOMES, growsIn, SLOT_COUNT, TIER_FIRST, SPECIES, SPECIES_BY_ID, ZONES } from '../src/data';
 import { LIVE } from '../src/focus';
 import * as sim from '../src/sim';
+import * as works from '../src/works';
 import * as journey from '../src/journey';
 import { learn } from '../src/knowledge';
 import { CLEARINGS } from '../src/story';
@@ -18,6 +19,16 @@ function rngOf(seed: number): sim.Rng {
 // Les systèmes endormis restent testés : on les réveille le temps d'un essai.
 const asleep = { ...LIVE };
 afterEach(() => { Object.assign(LIVE, asleep); });
+
+/** Une serre déjà remise debout, avec la table fraîche, trois pots et un petit four. */
+function whole(): sim.State {
+  const s = sim.newState(0);
+  s.works = { junk: Array<number>(8).fill(15), done: Array<boolean>(9).fill(true) };
+  s.zonesOpen[2] = true;
+  s.slots[7].pot = true;
+  s.oven = 1;
+  return s;
+}
 
 /** Met en terre ce que demande une clairière, puis lève la brume. */
 function revive(s: sim.State, b: number): void {
@@ -112,7 +123,7 @@ describe('simulation', () => {
   });
 
   it('un pot se déplace avec sa plante, et seulement vers une zone aménagée', () => {
-    const s = sim.newState(0);
+    const s = whole();
     s.seeds.menthe = 1;
     sim.plantSeed(s, 10, 'menthe');
     expect(sim.movePot(s, 10, 0)).toBe(false);
@@ -131,11 +142,11 @@ describe('simulation', () => {
   });
 
   it('une zone s\'aménage contre des pièces', () => {
-    const s = sim.newState(0);
+    const s = whole();
     expect(sim.openZone(s, 0)).toBe(false);
-    s.coins = 200;
+    s.coins = 260;
     expect(sim.openZone(s, 0)).toBe(true);
-    expect(s.coins).toBe(50);
+    expect(s.coins).toBe(110);
     expect(sim.buyPot(s, 0)).toBe(true);
   });
 
@@ -147,7 +158,7 @@ describe('simulation', () => {
   });
 
   it('une plante bien placée fleurit, bien notée, sans jamais mourir', () => {
-    const s = sim.newState(0);
+    const s = whole();
     s.seeds.menthe = 1;
     const porte = ZONES.findIndex((z) => z.id === 'porte') * 3 + 1;
     expect(sim.plantSeed(s, porte, 'menthe')).toBe(true);
@@ -245,12 +256,12 @@ describe('simulation', () => {
   });
 
   it('tour et pinceau : la forme et le dessin suivent le pot', () => {
-    const s = sim.newState(0);
+    const s = whole();
     s.clay = 5;
     s.coins = 20;
     expect(sim.startPot(s, 1, [0.05, 0.2, 0.3, 0.4, 0.5, 0.9, 0.3])).toBe(true);
-    expect(s.kiln!.prof).toEqual([0.15, 0.2, 0.3, 0.4, 0.48, 0.48, 0.3]);
-    sim.advance(s, 60_000, () => 0.5);
+    expect(s.fires[0].prof).toEqual([0.15, 0.2, 0.3, 0.4, 0.48, 0.48, 0.3]);
+    sim.advance(s, 121_000, () => 0.5);
     expect(sim.collectKiln(s)).toBe(true);
     expect(s.shelf[0].prof).toHaveLength(7);
     expect(sim.savePaint(s, 'shelf', 0, 8, 'a')).toBe(false); // émail verrouillé
@@ -261,12 +272,12 @@ describe('simulation', () => {
   });
 
   it('atelier : façonner, défourner, poser, peindre', () => {
-    const s = sim.newState(0);
+    const s = whole();
     s.clay = 9;
     expect(sim.startPot(s, 3)).toBe(true);
     expect(sim.startPot(s, 1)).toBe(false);
     expect(sim.collectKiln(s)).toBe(false);
-    sim.advance(s, 301_000, () => 0.5);
+    sim.advance(s, 901_000, () => 0.5);
     expect(sim.collectKiln(s)).toBe(true);
     expect(s.shelf).toEqual([{ size: 3, glaze: 0, pat: 0 }]);
     expect(sim.placePot(s, 0, 0)).toBe(false); // zone fermée
@@ -279,7 +290,7 @@ describe('simulation', () => {
   });
 
   it('un arbuste exige un pot à sa taille', () => {
-    const s = sim.newState(0);
+    const s = whole();
     s.seeds.figuier = 1;
     expect(sim.plantSeed(s, 7, 'figuier', () => 0.5)).toBe(false);
     s.slots[7].pd = { size: 3, glaze: 0, pat: 0 };
@@ -362,7 +373,7 @@ describe('simulation', () => {
   });
 
   it('suspension : un emplacement de plus par zone aménagée', () => {
-    const s = sim.newState(0);
+    const s = whole();
     expect(s.slots.length).toBe(SLOT_COUNT);
     expect(sim.slotOpen(s, 14)).toBe(false);
     s.coins = 1000;
@@ -647,5 +658,72 @@ describe('mode test', () => {
     sim.setTestMode(s, false);
     expect([s.coins, s.clay, s.fert]).toEqual([123, 2, 1]);
     expect(s.test).toBeUndefined();
+  });
+});
+
+describe('la serre à l\'abandon', () => {
+  it('on débarrasse, on fait fleurir, on paie : dans cet ordre', () => {
+    const s = sim.newState(0), job = works.nextWork(s)!;
+    s.coins = 500;
+    expect(job.id).toBe('sud');
+    expect(sim.slotOpen(s, 11)).toBe(false);
+    expect(works.repair(s, 'sud')).toBe(false);
+    for (let k = 0; k < works.JUNK; k++) expect(works.clear(s, job.wall, k)).not.toBeNull();
+    expect(works.clear(s, job.wall, 0)).toBeNull(); // rien à trouver deux fois
+    expect(works.repair(s, 'sud')).toBe(false); // aucune espèce fleurie
+    sim.discOf(s, 'menthe').bloomed = true;
+    const coins = s.coins;
+    expect(works.repair(s, 'sud')).toBe(true);
+    expect(s.coins).toBe(coins - job.cost);
+    expect(sim.slotOpen(s, 11)).toBe(true);
+    expect(s.slots[11].pot).toBe(true);
+    expect(works.nextWork(s)!.id).toBe('porte');
+  });
+
+  it('un lieu n\'existe qu\'une fois son pan réparé', () => {
+    const s = sim.newState(0);
+    for (const sp of SPECIES.slice(0, 20)) sim.discOf(s, sp.id).bloomed = true;
+    expect(journey.unlocked(s, 'trek')).toBe(false);
+    s.works!.done[3] = true;
+    expect(journey.unlocked(s, 'trek')).toBe(true);
+    expect(journey.unlocked(s, 'cave')).toBe(false);
+  });
+
+  it('Odile cuit plusieurs pots à la fois, contre des pièces, puis on s\'équipe', () => {
+    const s = sim.newState(0);
+    s.clay = 50; s.coins = 200;
+    expect(sim.startPot(s, 1)).toBe(false); // pas de four
+    for (let k = 0; k < 3; k++) expect(sim.startPot(s, 1, undefined, true)).toBe(true);
+    expect(s.coins).toBe(200 - 3 * sim.ODILE[0]);
+    expect(s.fires).toHaveLength(3);
+    s.coins = 5000;
+    expect(sim.buyOven(s)).toBe(true);
+    expect(s.oven).toBe(1);
+    expect(sim.startPot(s, 1)).toBe(true);
+    expect(sim.startPot(s, 1)).toBe(false); // une seule place
+    expect(sim.buyOven(s)).toBe(true);
+    expect(sim.startPot(s, 1)).toBe(true);
+  });
+
+  it('une graine semée a soif, et chaque pot s\'arrose à part', () => {
+    const s = sim.newState(0);
+    s.seeds.menthe = 2;
+    sim.plantSeed(s, 9, 'menthe'); sim.plantSeed(s, 10, 'menthe');
+    const dry = s.slots[10].plant!.water;
+    expect(dry).toBeLessThan(0.5);
+    expect(sim.water(s, 9)).toBe(true);
+    expect(s.slots[9].plant!.water).toBe(1);
+    expect(s.slots[10].plant!.water).toBe(dry);
+  });
+
+  it('une partie d\'avant la version 4 garde sa serre entière et son four', () => {
+    const old = JSON.parse(JSON.stringify(sim.newState(0)));
+    delete old.works; delete old.oven; delete old.fires;
+    old.kiln = { size: 2, left: 40 }; old.upgrades.fastKiln = true;
+    const s = sim.importSave(sim.exportSave(old), 0)!;
+    expect(works.allBuilt(s)).toBe(true);
+    expect(s.oven).toBe(3);
+    expect(s.fires).toHaveLength(1);
+    expect(s.zonesOpen[2]).toBe(true);
   });
 });

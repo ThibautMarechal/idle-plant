@@ -4,6 +4,7 @@ import type { Family } from './data';
 import * as sim from './sim';
 import type { Harvest, State } from './sim';
 import { CLEARINGS, PAGES, REGULARS, REGULAR_IDS } from './story';
+import { built } from './works';
 import type { Letter, Regular } from './story';
 
 export interface Journey {
@@ -176,8 +177,12 @@ export function openMail(s: State): { from: Regular; letter: Letter } | null {
 
 export type Feature = 'packets' | 'market' | 'trek' | 'almanac' | 'atelier' | 'shop' | 'vitrine' | 'jardin' | 'water' | 'cave' | 'zones' | 'season' | 'orders';
 /** Nombre d'espèces fleuries à partir duquel chaque coin de la serre se découvre : une seule nouveauté à la fois, et d'abord ce qui fait connaître les plantes. */
-const FROM: Record<Feature, number> = { packets: 0, almanac: 1, trek: 2, market: 3, zones: 4, cave: 5, orders: 6, shop: 7, atelier: 9, season: 10, vitrine: 12, jardin: 14, water: 16 };
+const FROM: Record<Feature, number> = { packets: 0, almanac: 1, trek: 2, market: 3, zones: 4, cave: 5, orders: 8, shop: 7, atelier: 6, season: 10, vitrine: 12, jardin: 14, water: 16 };
+/** Le pan de serre où se trouve chaque lieu : tant qu'il n'est pas réparé, le lieu n'existe pas. */
+const WALL: Partial<Record<Feature, number>> = { trek: 3, jardin: 3, market: 5, shop: 5, cave: 7, vitrine: 7, atelier: 1, water: 2 };
 export function unlocked(s: State, f: Feature): boolean {
+  const wall = WALL[f];
+  if (wall !== undefined && !built(s, wall)) return false;
   if (sim.collection(s).bloomed >= FROM[f] || s.test) return true;
   // Une ancienne partie garde tout ce qu'elle utilisait déjà.
   if (s.hints?.['f_' + f]) return true;

@@ -116,7 +116,7 @@ export class Care {
     if (p.pests > 0) return 'Une chenille me grignote !';
     if (Date.now() - this.wetAt < 9000) return 'Ouh, j\'ai les pieds dans l\'eau !';
     if (p.water <= 0) return 'Ma terre est toute sèche…';
-    if (p.water < 0.5 && !sim.drowns(s, this.slot)) return 'J\'ai soif !';
+    if (p.water < 0.5 && !sim.drowns(s, this.slot) && !sim.dripOn(s, this.slot)) return 'J\'ai soif !';
     if (c.light > sp.light) return 'Trop de soleil pour moi.';
     if (c.light < sp.light) return 'Il me faudrait plus de lumière.';
     if (c.temp > sp.temp) return 'J\'ai trop chaud ici.';

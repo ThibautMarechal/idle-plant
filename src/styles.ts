@@ -132,6 +132,14 @@ export function airy(root: THREE.Group): THREE.Group {
   return root;
 }
 
+const faded = new Map<THREE.Material, THREE.Material>();
+/** La même matière, salie par les années. */
+export function worn(m: THREE.Material): THREE.Material {
+  let w = faded.get(m);
+  if (!w) { w = printed(m.clone()); (w as THREE.MeshToonMaterial).color.multiply(new THREE.Color(0xb09a7c)); w.userData = { ...m.userData }; faded.set(m, w); }
+  return w;
+}
+
 const vertexed: Partial<Record<'flat' | 'soft', THREE.Material>> = {};
 /** Fond tous les objets fixes d'un groupe en deux ou trois modèles : même image, bien moins d'appels de dessin. */
 export function bake(root: THREE.Object3D, far = false): void {

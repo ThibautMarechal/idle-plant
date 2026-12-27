@@ -529,12 +529,14 @@ const SOIL_OF: Record<string, SoilId> = {
 const THIRST_OF: Record<string, number> = { safran: 1, sauge: 1, bougainvillee: 1, iris: 1, osmonde: 3, fuchsia: 3, persil: 3, menthe: 3, basilic: 3, lotus: 3, jacinthe: 3, hortensia: 3, nepenthes: 3, dionee: 3, sarracenia: 3, olivier: 1, lavande: 1, romarin: 1, thym: 1, bonsai: 2 };
 /** La croissance est plus longue qu'au début du jeu : une plante se cultive sur plusieurs journées. */
 export const GROW_SCALE = 1.8;
+/** Les plantes simples prennent dix bonnes minutes : on a le temps d'aller réparer un pan de serre. */
+const PATIENCE: Record<Rarity, number> = { commun: 2, rare: 1.7, exotique: 1.4, legendaire: 1 };
 /** Les plus belles prennent leur temps : on les sème en partant, elles sont ouvertes au retour. Elles se vendent mieux en proportion. */
 const SLOW: Record<Rarity, number> = { commun: 1, rare: 1, exotique: 2.2, legendaire: 3.5 }, WORTH: Record<Rarity, number> = { commun: 1, rare: 1, exotique: 1.6, legendaire: 2.2 };
 for (const sp of SPECIES) {
   sp.soil ??= SOIL_OF[sp.id] ?? FAMILY_SOIL[sp.family];
   sp.thirst ??= THIRST_OF[sp.id] ?? (sp.hum === 1 ? 1 : sp.hum === 3 ? 3 : 2);
-  sp.grow = Math.round(sp.grow * GROW_SCALE * SLOW[sp.rarity]);
+  sp.grow = Math.round(sp.grow * GROW_SCALE * PATIENCE[sp.rarity] * SLOW[sp.rarity]);
   sp.value = Math.round(sp.value * WORTH[sp.rarity]);
 }
 export const SPECIES_BY_ID: Record<string, Species> = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
@@ -600,9 +602,9 @@ export const NEWS: NewsTemplate[] = [
 
 /** Poterie : tailles de pots, émaux et motifs. */
 export const POT_SIZES = [
-  { name: 'Petit pot', short: 'petit', clay: 2, fire: 40, scale: 1 },
-  { name: 'Pot moyen', short: 'moyen', clay: 5, fire: 120, scale: 1.2 },
-  { name: 'Grand pot', short: 'grand', clay: 9, fire: 300, scale: 1.42 },
+  { name: 'Petit pot', short: 'petit', clay: 2, fire: 120, scale: 1 },
+  { name: 'Pot moyen', short: 'moyen', clay: 5, fire: 300, scale: 1.2 },
+  { name: 'Grand pot', short: 'grand', clay: 9, fire: 900, scale: 1.42 },
 ];
 /** `stars` : étoiles d'almanach nécessaires pour débloquer l'émail. */
 export const GLAZES = [

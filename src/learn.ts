@@ -6,7 +6,7 @@ import { BOTANY } from './botany';
 import { SPECIES_BY_ID } from './data';
 import * as know from './knowledge';
 import type { Learned, Mark } from './knowledge';
-import { hit, rubbing, touchOf } from './gaze';
+import { hit, touchOf } from './gaze';
 import type { Touch } from './gaze';
 import { FAMILY_OF } from './families';
 import { fillPlates, plate } from './plate';
@@ -69,37 +69,30 @@ export class Learn {
     f();
   }
 
-  /** La loupe vient de trouver : on fait sortir la feuille au crayon, ou l'on touche la fleur. La question vient après le geste. */
+  /** La loupe vient de trouver : la planche et sa question, ensemble. Seules une fleur à toucher et une feuille à retourner demandent un geste. */
   study(id: string, mark: 'feuille' | 'fleur', done: () => void, vr = 0): void {
     this.id = id; this.mark = mark; this.done = done; this.wild = null; this.skip = null; this.counted.clear();
-    const s = this.host.state(), want = know.fresh(s, id, mark).map((n) => n.id), q = (this.look = (mark === 'fleur' && !want.length ? know.cousin(s, id) : null) ?? know.lookAt(id, mark, Math.random, want)), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null);
+    const s = this.host.state(), want = know.fresh(s, id, mark).map((n) => n.id), q = (this.look = (mark === 'fleur' && !want.length ? know.cousin(s, id) : null) ?? know.lookAt(id, mark, Math.random, want)), sp = SPECIES_BY_ID[id], t = (this.touch = mark === 'fleur' ? touchOf(id, q) : null), turn = mark === 'feuille' && q.flip;
     const opts = `<div class="ln-opts">${q.options.map((o, k) => `<button class="btn" data-learn="opt:${k}">${esc(o)}</button>`).join('')}</div>`;
-    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)} · ${FAMILY_OF[id]}</i>${big(id, mark)}${mark === 'fleur' && ODD[vr] ? `<p class="ln-odd">${ODD[vr]}</p>` : ''}<p class="ln-ask">${esc(t ? t.ask : mark === 'feuille' ? (['raquette', 'cotes', 'sans'].includes(BOTANY[id].leaf[0]) ? 'Frotte le papier : que cache-t-il ?' : 'Frotte le papier : la feuille est dessous.') : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}${t || mark === 'feuille' ? '<button class="btn ln-skip" data-learn="skip">Montre-moi</button>' : ''}`, 'study');
+    this.show(`<h2>${esc(sp.name)}</h2><i class="ln-lat">${esc(sp.latin)} · ${FAMILY_OF[id]}</i>${big(id, mark)}${mark === 'fleur' && ODD[vr] ? `<p class="ln-odd">${ODD[vr]}</p>` : ''}<p class="ln-ask">${esc(t ? t.ask : turn ? 'Pousse-la sur le côté pour voir son dessous.' : q.ask)}</p>${t ? '<div class="ln-opts"><p class="ln-hint"></p></div>' : opts}${t || turn ? '<button class="btn ln-skip" data-learn="skip">Montre-moi</button>' : ''}`, 'study');
     play('page');
     const el = $('learn'), host = el.querySelector<HTMLElement>('.plate')!;
     if (t) { host.classList.add('live'); host.addEventListener('pointerdown', (e) => { if (performance.now() - this.shownAt > 450) this.poke(host, e); }); return; }
-    if (mark !== 'feuille') return;
+    if (!turn) return;
     const card = el.querySelector('.ln-card')!;
-    card.classList.add('rubbing');
+    card.classList.add('turning');
     let asked = false;
     const ask = () => {
       if (asked) return;
       asked = true;
       this.skip = null;
       this.look = q;
-      host.querySelector('.rub')?.remove(); card.querySelector('.ln-skip')?.remove();
-      card.classList.remove('rubbing'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now();
+      card.querySelector('.ln-skip')?.remove();
+      card.classList.remove('turning'); card.querySelector('.ln-ask')!.textContent = q.ask.replace(/ ([?!])/g, '\u00a0$1'); this.shownAt = performance.now();
     };
     this.skip = ask;
-    const rubbed = () => {
-      pulse('feuille frottée');
-      play('good'); this.host.buzz(20);
-      if (!q.flip) { ask(); return; }
-      card.querySelector('.ln-ask')!.textContent = 'Pousse-la sur le côté pour voir son dessous.';
-      flipping(host, plate(id, 'dessous'), () => { play('page'); this.host.buzz(15); ask(); });
-    };
-    // Quoi qu'il arrive au papier, la question finit par venir.
-    try { rubbing(host, (ms) => this.host.buzz(ms), rubbed); } catch { ask(); }
+    // Quoi qu'il arrive au geste, la question finit par venir.
+    try { flipping(host, plate(id, 'dessous'), () => { pulse('feuille retournée'); play('page'); this.host.buzz(15); ask(); }); } catch { ask(); }
   }
   /** Le doigt se pose sur la fleur. */
   private poke(host: HTMLElement, e: PointerEvent): void {

@@ -1,6 +1,5 @@
 /**
- * Regarder avec les mains. La feuille se frotte sur le papier comme au crayon gras, jusqu'à ce que ses nervures sortent ;
- * la fleur se touche : on compte ses pièces une à une, ou l'on pose le doigt sur celle dont parle la question.
+ * Regarder avec les mains. La fleur se touche : on compte ses pièces une à une, ou l'on pose le doigt sur celle dont parle la question.
  */
 import { BOTANY } from './botany';
 import type { Look } from './knowledge';
@@ -71,41 +70,4 @@ export function hit(t: Touch, x: number, y: number): number {
   let best = -1, d = 1.35;
   t.parts.forEach((p, i) => { const q = Math.hypot(p.x - x, p.y - y) / p.r; if (q < d) { d = q; best = i; } });
   return best;
-}
-
-const N = 14;
-/** Le papier posé sur la feuille : chaque passage du doigt fait sortir un peu plus du dessin. */
-export function rubbing(host: HTMLElement, buzz: (ms: number) => void, done: () => void): void {
-  const ink = host.querySelector('canvas')!, paper = document.createElement('canvas'), size = ink.width, c = paper.getContext('2d')!;
-  paper.width = paper.height = size;
-  paper.className = 'rub';
-  c.fillStyle = '#fdf6e2'; c.fillRect(0, 0, size, size);
-  // Le relief se devine sous le papier.
-  c.globalAlpha = 0.13; c.drawImage(ink, 0, 0); c.globalAlpha = 1;
-  c.globalCompositeOperation = 'destination-out'; c.lineCap = 'round'; c.lineJoin = 'round';
-  host.append(paper);
-  // On ne compte que les cases où il y a du dessin : frotter la marge ne sert à rien.
-  const px = ink.getContext('2d')!.getImageData(0, 0, size, size).data, todo = new Set<number>();
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (px[(Math.floor((j + 0.5) * size / N) * size + Math.floor((i + 0.5) * size / N)) * 4 + 3] > 40) todo.add(j * N + i);
-  const all = Math.max(1, todo.size), wide = size * 0.24;
-  let last: [number, number] | null = null, ticks = 0, over = false;
-  const at = (e: PointerEvent): [number, number] => { const r = paper.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * size, ((e.clientY - r.top) / r.height) * size]; };
-  const rub = (x: number, y: number) => {
-    const [a, b] = last ?? [x - 0.1, y], len = Math.hypot(x - a, y - b);
-    // Un trait gras au bord grenu, comme une mine posée à plat.
-    for (const [w, al] of [[wide, 0.55], [wide * 0.72, 1]] as const) { c.globalAlpha = al; c.lineWidth = w; c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); }
-    for (let s = 0; s <= len; s += size / N / 2) { const u = len ? s / len : 0, cx = a + (x - a) * u, cy = b + (y - b) * u; for (const k of todo) if (Math.hypot(((k % N) + 0.5) * size / N - cx, (Math.floor(k / N) + 0.5) * size / N - cy) < wide * 0.5) todo.delete(k); }
-    last = [x, y];
-    if (++ticks % 5 === 0) buzz(5);
-    if (over || todo.size / all > 0.22) return;
-    over = true;
-    paper.classList.add('off');
-    // La suite n'attend pas la fin du fondu : un minuteur en retard laisserait la fiche sans question.
-    paper.style.pointerEvents = 'none';
-    setTimeout(() => paper.remove(), 380);
-    done();
-  };
-  paper.addEventListener('pointerdown', (e) => { try { paper.setPointerCapture(e.pointerId); } catch { /* doigt déjà levé */ } last = null; rub(...at(e)); });
-  paper.addEventListener('pointermove', (e) => { if (last) rub(...at(e)); });
-  for (const k of ['pointerup', 'pointercancel']) paper.addEventListener(k, () => { last = null; });
 }

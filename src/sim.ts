@@ -1,3 +1,5 @@
+import { allBuilt, built, cleared, newWorks, ROOF } from './works';
+import type { Works } from './works';
 import type { Journey } from './journey';
 import type { Nursery, Quiz, Root } from './extras';
 import { grants, known, knowMult, totals, WISH_BY_ID, wishFor } from './knowledge';
@@ -24,6 +26,17 @@ export interface Order { who: string; family: Family; minQ: number; coins: numbe
 export interface Harvest { sp: string; q: number; vr: number }
 export interface MarketLine { p: number; hist: number[]; drift: number; driftLeft: number }
 export interface NewsItem { t: number; family: Family; dir: 1 | -1; text: string }
+export interface Fire { size: number; left: number; prof?: number[]; out?: boolean }
+/** Cuire ses pots : d'abord chez Odile, à la pièce et autant qu'on veut ; puis dans son propre four, de mieux en mieux. */
+export const OVENS = [
+  { name: 'Chez Odile', price: 0, room: 0, speed: 1, text: '' },
+  { name: 'Un petit four', price: 900, room: 1, speed: 1, text: 'Un pot à la fois, mais la cuisson ne coûte plus rien.' },
+  { name: 'Un four à deux étages', price: 2500, room: 2, speed: 1, text: 'Deux pots cuisent ensemble.' },
+  { name: 'Un four à double foyer', price: 6000, room: 3, speed: 2, text: 'Trois pots ensemble, deux fois plus vite.' },
+];
+/** Ce qu'Odile demande pour cuire un pot, selon sa taille. */
+export const ODILE = [30, 80, 180];
+export const ODILE_ROOM = 6;
 export interface Upgrades { water: boolean; bugs: boolean; mist: boolean; lamp: boolean; heat: boolean; fan: boolean; fastKiln?: boolean; bigClay?: boolean }
 export type ClimateGear = 'mist' | 'lamp' | 'heat' | 'fan';
 export interface Disc { seen: boolean; bloomed: boolean; sold: number; bestQ: number; vars: boolean[] }
@@ -58,7 +71,12 @@ export interface State {
   clay: number;
   clayAcc: number;
   /** Pot en cours de cuisson ; `left` à 0 quand il est prêt à défourner. */
-  kiln: { size: number; left: number; prof?: number[] } | null;
+  /** Pots en cuisson, dans son four ou chez Odile. */
+  fires: Fire[];
+  /** Son four : 0 aucun, puis les niveaux d'`OVENS`. */
+  oven: number;
+  /** La serre à remettre debout ; absent d'une ancienne partie, dont la serre est entière. */
+  works?: Works;
   /** Pots façonnés en attente d'être posés. */
   shelf: PotDesign[];
   /** Commande d'un visiteur. */
@@ -214,7 +232,7 @@ export interface Cave { beds: (MushBedState | null)[]; got: Partial<Record<MushI
 
 export function newState(now: number): State {
   const slots: Slot[] = [];
-  for (let i = 0; i < SLOT_COUNT; i++) slots.push({ pot: i === 7 || i === 9 || i === 10, plant: null });
+  for (let i = 0; i < SLOT_COUNT; i++) slots.push({ pot: i === 9 || i === 10, plant: null });
   const market = {} as Record<Family, MarketLine>;
   for (const f of FAMILY_IDS) market[f] = { p: 1, hist: [1, 1], drift: 0, driftLeft: 0 };
   return {
@@ -227,7 +245,7 @@ export function newState(now: number): State {
     stock6: true,
     packets: 2,
     packetIn: PACKET_EVERY,
-    zonesOpen: ZONE_PRICES.map((p) => p === 0),
+    zonesOpen: ZONE_PRICES.map((_, z) => z === 3),
     fresh: [],
     moved: 0,
     market,
@@ -244,7 +262,9 @@ export function newState(now: number): State {
     off: {},
     clay: 4,
     clayAcc: 0,
-    kiln: null,
+    fires: [],
+    oven: 0,
+    works: newWorks(),
     shelf: [],
     order: null,
     orderIn: 150,
@@ -289,7 +309,7 @@ export function soilOf(slot: Slot): SoilId {
 /** Durée (s) pendant laquelle un arrosage tient, selon la soif de la plante. */
 export function waterLast(sp: Species): number {
   // Une plante qui met une heure à fleurir ne réclame pas à boire toutes les trois minutes.
-  return WATER_DURATION * [1.8, 1, 0.65][(sp.thirst ?? 2) - 1] * Math.min(5, Math.max(1, sp.grow / 900));
+  return sp.grow * [1.6, 0.85, 0.55][(sp.thirst ?? 2) - 1];
 }
 /** Allure d'une plante dont la terre est sèche : une plante qui vit de ses réserves le remarque à peine. */
 export const dryPace = (sp: Species): number => (sp.thirst === 1 ? 0.85 : 0.25);
@@ -351,7 +371,7 @@ export function saleValue(s: State, h: Harvest): number {
 
 export function potPrice(s: State): number {
   const n = s.slots.filter((x) => x.pot).length;
-  return Math.round(25 * Math.pow(1.38, Math.max(0, n - 3)));
+  return Math.round(60 * Math.pow(1.3, Math.max(0, n - 3)));
 }
 
 function clamp(x: number, a: number, b: number): number {
@@ -429,7 +449,7 @@ export function growSpeed(s: State, i: number): number {
   if (!p) return 0;
   const sp = SPECIES_BY_ID[p.sp];
   return firstBoost(s) * (1 + 0.08 * root(s, 'seve')) * fitOf(sp, zoneClimate(s, zoneOfSlot(i))) * soilFit(sp, soilOf(slot)) * (p.water > 0 ? 1 : dryPace(sp)) * (p.pests > 0 ? 0.5 : 1) * (harmony(slot) ? HARMONY_SPEED : 1)
-    * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (isNight(s) ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
+    * (s.works?.done[ROOF] ? 1.1 : 1) * (inSeason(s, sp) ? SEASON_SPEED : 1) * (p.cut === 2 ? PRUNE_SPEED : 1) * (isNight(s) ? (sp.night ? NIGHT_BLOOM : NIGHT_SPEED) : 1);
 }
 
 /** Dans combien de secondes la plante s'ouvrira, nuit et soif comprises, si personne n'y touche. Infini au-delà d'une journée. */
@@ -577,7 +597,7 @@ export function advance(s: State, now: number, rng: Rng = Math.random): number {
     s.clayAcc -= n * CLAY_EVERY;
     s.clay = Math.min(clayCap(s), s.clay + n);
   } else s.clayAcc = 0;
-  if (s.kiln) s.kiln.left = Math.max(0, s.kiln.left - total * (s.upgrades.fastKiln ? 2 : 1));
+  for (const f of s.fires) f.left = Math.max(0, f.left - total * (f.out ? 1 : OVENS[s.oven].speed));
   if (s.order) {
     // Un client attend qu'on soit là : une commande ne s'éteint pas pendant l'absence.
     if (!offline) s.order.left -= total;
@@ -755,20 +775,33 @@ export function glazeOpen(s: State, g: number): boolean {
   return collection(s).stars >= GLAZES[g].stars;
 }
 
+export const ovenFree = (s: State): boolean => s.fires.filter((f) => !f.out).length < OVENS[s.oven].room;
+export const odileFree = (s: State): boolean => s.fires.filter((f) => f.out).length < ODILE_ROOM;
+export function buyOven(s: State): boolean {
+  const o = OVENS[s.oven + 1];
+  if (!o || s.coins < o.price) return false;
+  s.coins -= o.price;
+  s.oven++;
+  return true;
+}
 /** Lance la cuisson d'un pot de la taille demandée (1..3). */
-export function startPot(s: State, size: number, prof?: number[]): boolean {
+export function startPot(s: State, size: number, prof?: number[], odile = false): boolean {
   const def = POT_SIZES[size - 1];
-  if (!def || s.kiln || s.clay < def.clay) return false;
+  if (!def || s.clay < def.clay) return false;
+  if (odile ? s.coins < ODILE[size - 1] || !odileFree(s) : !ovenFree(s)) return false;
   s.clay -= def.clay;
-  s.kiln = { size, left: def.fire };
-  if (prof) s.kiln.prof = prof.map((r) => Math.round(clamp(r, PROF_MIN, PROF_MAX) * 1000) / 1000);
+  if (odile) s.coins -= ODILE[size - 1];
+  const f: Fire = { size, left: def.fire, ...(odile ? { out: true } : {}) };
+  s.fires.push(f);
+  if (prof) f.prof = prof.map((r) => Math.round(clamp(r, PROF_MIN, PROF_MAX) * 1000) / 1000);
   return true;
 }
 /** Sort le pot cuit du four et le range sur l'étagère de l'atelier. */
 export function collectKiln(s: State): boolean {
-  if (!s.kiln || s.kiln.left > 0 || s.shelf.length >= SHELF_CAP) return false;
-  s.shelf.push({ size: s.kiln.size, glaze: 0, pat: 0, ...(s.kiln.prof ? { prof: s.kiln.prof } : {}) });
-  s.kiln = null;
+  const k = s.fires.findIndex((f) => f.left <= 0);
+  if (k < 0 || s.shelf.length >= SHELF_CAP) return false;
+  const [f] = s.fires.splice(k, 1);
+  s.shelf.push({ size: f.size, glaze: 0, pat: 0, ...(f.prof ? { prof: f.prof } : {}) });
   s.stats.crafted++;
   gainXp(s, 5);
   return true;
@@ -1243,8 +1276,8 @@ export function plantSeed(s: State, i: number, id: string, rng: Rng = Math.rando
   if (gem) s.gems = s.gems!.filter((x) => x !== id);
   // On sait réveiller cette graine : elle part avec de l'avance, et plus belle.
   const awake = known(s, id, 'graine');
-  // Le tout premier semis a soif tout de suite : c'est là qu'on apprend à verser.
-  slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: s.stats.planted ? 1 : 0.3, pests: 0, q: awake ? 60 : 50, vr };
+  // Une graine qu'on vient de semer a soif, toujours : chaque pot s'arrose à part, et un goutte-à-goutte s'en charge si on l'a.
+  slot.plant = { sp: id, prog: awake ? AWAKE : 0, water: dripOn(s, i) ? 1 : 0.3, pests: 0, q: awake ? 60 : 50, vr };
   s.stats.planted++;
   return true;
 }
@@ -1439,6 +1472,8 @@ export function slotOpen(s: State, i: number): boolean {
   const z = zoneIndexOfSlot(i);
   if (i >= TIER_FIRST) return !!s.zonesOpen[z] && !!s.tiers?.[z];
   if (i >= GARDEN_FIRST) return !!s.zonesOpen[z] && i - GARDEN_FIRST < GARDEN_BASE * (1 + (s.gardenExt ?? 0));
+  // La troisième place de la première table est encombrée tant qu'elle n'est pas réparée.
+  if (i === 11 && !built(s, 6)) return false;
   return !!s.zonesOpen[z] && (i < BASE_SLOTS || !!s.extra?.[z]);
 }
 /** Active ou coupe le mode test. À l'arrêt, on retrouve exactement ses pièces, son argile et son engrais d'avant. */
@@ -1571,16 +1606,22 @@ export interface Quest { id: string; text: string; reward: number; done: (s: Sta
 export const QUESTS: Quest[] = [
   { id: 'open', text: 'Ouvre ton premier sachet de graines', reward: 10, done: (s) => s.stats.opened >= 1 },
   { id: 'plant', text: 'Sème une graine dans un pot', reward: 10, done: (s) => s.stats.planted >= 1 },
+  { id: 'sweep', text: 'Dégage les débris sous ta table', reward: 15, done: (s) => cleared(s, 6) },
   { id: 'bloom1', text: 'Fais fleurir ta première plante', reward: 20, done: (s) => collection(s).bloomed >= 1 },
   { id: 'look', text: 'Observe une plante à la loupe', reward: 20, done: (s) => totals(s).marks >= 1 },
   { id: 'store', text: 'Cueille ta première fleur', reward: 20, done: (s) => s.stock.length > 0 || s.stats.sold > 0 || (s.journey?.beds[0]?.some(Boolean) ?? false) },
+  { id: 'fix0', text: 'Répare la table au soleil', reward: 20, done: (s) => built(s, 6) },
   { id: 'bloom2', text: 'Fais fleurir une deuxième espèce', reward: 20, done: (s) => collection(s).bloomed >= 2 },
+  { id: 'fix1', text: 'Dégage et répare la porte du dehors', reward: 20, done: (s) => built(s, 3) },
   { id: 'trek1', text: 'Reconnais une plante dehors', reward: 30, done: (s) => (s.trek?.done ?? 0) >= 1 || Object.keys(s.know ?? {}).some((id) => known(s, id, 'milieu')) },
   { id: 'bloom3', text: 'Fais fleurir 3 espèces', reward: 50, done: (s) => collection(s).bloomed >= 3 },
+  { id: 'fix2', text: 'Remets l\'étal debout', reward: 30, done: (s) => built(s, 5) },
   { id: 'clear1', text: 'Replante la clairière endormie de la forêt', reward: 120, done: (s) => !!s.journey?.read.w0 },
   { id: 'look8', text: 'Note 8 découvertes dans ton carnet', reward: 80, done: (s) => totals(s).marks >= 8 },
+  { id: 'zone1', text: 'Remets la table fraîche en état', reward: 60, done: (s) => built(s, 4) },
+  { id: 'fix4', text: 'Dégage le coin de la trappe', reward: 40, done: (s) => built(s, 7) },
   { id: 'wake', text: 'Réveille une graine à la cave', reward: 60, done: (s) => Object.keys(s.know ?? {}).some((id) => known(s, id, 'graine')) },
-  { id: 'zone1', text: 'Aménage une nouvelle zone de la serre', reward: 60, done: (s) => s.zonesOpen.filter(Boolean).length >= 3 },
+  { id: 'fix5', text: 'Remets l\'atelier en marche', reward: 60, done: (s) => built(s, 1) },
   { id: 'bloom6', text: 'Fais fleurir 6 espèces', reward: 100, done: (s) => collection(s).bloomed >= 6 },
   { id: 'order', text: 'Livre la commande d\'un client', reward: 80, done: (s) => s.stats.orders >= 1 },
   { id: 'page1', text: 'Complète la page d\'une plante', reward: 150, done: (s) => totals(s).full >= 1 },
@@ -1590,7 +1631,7 @@ export const QUESTS: Quest[] = [
     done: (s) => Object.entries(s.disc).some(([id, d]) => d.bloomed && SPECIES_BY_ID[id].family === 'arbustes') },
   { id: 'clear2', text: 'Ravive l\'île du phare, dans le marais', reward: 250, done: (s) => !!s.journey?.read.w1 },
   { id: 'star3', text: 'Obtiens une plante trois étoiles ⭐⭐⭐', reward: 80, done: (s) => Object.values(s.disc).some((d) => starsOf(d) >= 3) },
-  { id: 'zone2', text: 'Aménage toute la serre', reward: 150, done: (s) => s.zonesOpen.slice(0, ZONES.length).every(Boolean) },
+  { id: 'zone2', text: 'Remets toute la serre debout', reward: 300, done: (s) => allBuilt(s) },
   { id: 'bloom10', text: 'Fais fleurir 10 espèces', reward: 300, done: (s) => collection(s).bloomed >= 10 },
   { id: 'look30', text: 'Note 30 découvertes dans ton carnet', reward: 300, done: (s) => totals(s).marks >= 30 },
   { id: 'bloom20', text: 'Fais fleurir 20 espèces', reward: 600, done: (s) => collection(s).bloomed >= 20 },
@@ -1666,7 +1707,7 @@ export function load(now: number): State {
 /** Remet à niveau une partie enregistrée, quelle que soit sa version. Null si le texte n'en est pas une. */
 export function parse(raw: string, now: number): State | null {
   try {
-    const s = JSON.parse(raw) as State;
+    const s = JSON.parse(raw) as State, whole = s.oven === undefined;
     if (s.v === 1 && Array.isArray(s.slots) && s.slots.length >= BASE_SLOTS) {
       // Sauvegarde de la première version : on garde tout et on ouvre les zones déjà utilisées.
       s.v = 2;
@@ -1700,6 +1741,10 @@ export function parse(raw: string, now: number): State | null {
       while (s.slots.length < SLOT_COUNT) s.slots.push({ pot: false, plant: null });
       // La réserve de départ est passée de 4 à 6 places : les anciennes parties gagnent les deux places.
       if (!s.stock6) { s.stockCap = Math.min(STOCK_MAX, s.stockCap + 2); s.stock6 = true; }
+      // Le four unique d'avant devient le premier niveau ; la serre d'une ancienne partie reste entière.
+      const old = s as unknown as { kiln?: Fire | null };
+      if (whole) { s.oven = s.upgrades?.fastKiln ? 3 : 1; s.fires = old.kiln ? [old.kiln] : []; s.works = { junk: Array<number>(8).fill(15), done: Array<boolean>(9).fill(true) }; if (!s.zonesOpen[2]) s.zonesOpen[2] = true; }
+      delete old.kiln;
       // Une partie recopiée à la main ou venue d'ailleurs : champs absents complétés, espèces inconnues écartées.
       const base = newState(now) as unknown as Record<string, unknown>, mine = s as unknown as Record<string, unknown>;
       for (const k of Object.keys(base)) mine[k] ??= base[k];

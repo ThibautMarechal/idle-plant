@@ -35,6 +35,7 @@ import { Visitor } from './visitor';
 import { DISCOVER } from './discover';
 import { LIVE } from './focus';
 import type { State } from './sim';
+import { built, clear, cleared, JUNK, junkLeft, nextWork, repair, ROOF, waits, WORKS } from './works';
 import { dawn, erase } from './recall';
 import { backText, giftText, night, visit } from './returns';
 
@@ -64,8 +65,14 @@ const QUEST_GUIDE: Record<string, { sheet?: SheetKind; tip: string }> = {
   clear2: { sheet: 'almanac', tip: 'La clairière du marais demande trois plantes de plus.' },
   clear3: { sheet: 'almanac', tip: 'La clairière des dunes demande trois plantes de plus.' },
   wake: { tip: 'Descends à la cave et ouvre un tiroir qui attend sa graine.' },
-  zone1: { tip: 'Touche un cadenas dans la serre pour aménager un coin.' },
-  zone2: { tip: 'Touche chaque cadenas de la serre pour tout aménager.' },
+  sweep: { tip: 'Pousse du doigt les débris qui traînent par terre.' },
+  fix0: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  fix1: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  fix2: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  zone1: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  fix4: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  fix5: { sheet: 'work', tip: 'Débarrasse, puis touche le panneau pour réparer.' },
+  zone2: { sheet: 'work', tip: 'Il reste des coins à remettre debout, puis le toit.' },
   order: { tip: 'Touche le visage du client pour savoir ce qu\'il cherche, puis « Livrer » sur la bonne plante.' },
   page1: { sheet: 'almanac', tip: 'Feuille, fleur, graine, milieu, usage : cinq cases à remplir pour une même plante.' },
   shrub: { sheet: 'atelier', tip: 'Les arbustes demandent un pot moyen ou grand : tourne-en un.' },
@@ -145,6 +152,8 @@ export class UI {
   private edgeAt = 0;
   private showEl!: HTMLButtonElement;
   private hotEls: HTMLButtonElement[] = [];
+  private junkEls: HTMLButtonElement[] = [];
+  private workEl!: HTMLButtonElement;
 
   constructor(public s: State, readonly scene: Scene3D, private onReset: () => void, private onPass: () => void, private onLoad: (s: State) => void) {
     const overlay = $('overlay');
@@ -167,6 +176,23 @@ export class UI {
       overlay.appendChild(b);
       this.slotEls.push(b);
     });
+    for (let k = 0; k < 8 * JUNK; k++) {
+      const b = document.createElement('button'), wall = Math.floor(k / JUNK), n = k % JUNK;
+      let from: { x: number; y: number } | null = null;
+      b.className = 'junk';
+      b.setAttribute('aria-label', 'Débris à enlever');
+      // On l'envoie valser d'un geste, ou d'une simple touche.
+      const go = (dx: number, dy: number) => { from = null; this.holdAt = null; this.sweep(wall, n, dx, dy); };
+      b.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY }; e.stopPropagation(); unlock(); });
+      b.addEventListener('pointermove', (e) => { if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y; if (Math.hypot(dx, dy) > 22) go(Math.max(-1, Math.min(1, dx / 40)), Math.max(-1, Math.min(1, dy / 40))); });
+      b.addEventListener('click', () => { if (from) go(n < 2 ? -0.8 : 0.8, -0.3); });
+      overlay.appendChild(b);
+      this.junkEls.push(b);
+    }
+    this.workEl = document.createElement('button');
+    this.workEl.className = 'worktag';
+    this.workEl.onclick = () => { if (Date.now() - this.swipedAt > 350) this.open('work'); };
+    overlay.appendChild(this.workEl);
     this.showEl = document.createElement('button');
     this.showEl.className = 'showb';
     this.showEl.onclick = () => { if (Date.now() - this.swipedAt > 350) this.open('vitrine'); };
@@ -180,7 +206,7 @@ export class UI {
       toast: (text) => this.toast(text),
       buzz: (ms) => this.buzz(ms),
       refresh: () => this.refresh(true),
-      packet: (got, title) => { this.showPacket(got); const m = $('modal').querySelector('.mtitle'); if (m) m.textContent = title; },
+      packet: (got, title) => this.showPacket(got, title),
       comic: () => this.comic,
       learn: () => this.learn,
     });
@@ -219,7 +245,7 @@ export class UI {
       read: (id) => this.learn.readSeed(id),
       closeSheet: () => this.close(),
     });
-    $('tools').innerHTML = ([['basket', 'basket'], ['can', 'can']] as const).map(([t, k]) => `<button class="tool off" data-tool="${t}" data-pic="${k}"></button>`).join('');
+    $('tools').innerHTML = ([['basket', 'basket'], ['can', 'can']] as const).map(([t, k]) => `<button class="tool" hidden data-tool="${t}"><span data-pic="${k}"></span><small>${t === 'can' ? 'Arrosoir' : 'Panier'}</small></button>`).join('');
     fillPics($('tools'));
     $('tools').querySelectorAll<HTMLElement>('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => {
       this.tool = b.dataset.tool!;
@@ -228,7 +254,7 @@ export class UI {
       this.toolCount = 0;
       this.toolEl = document.createElement('div');
       this.toolEl.className = 'toolghost';
-      this.toolEl.append(objectPic(b.dataset.pic!));
+      this.toolEl.append(objectPic(this.tool));
       $('fx').appendChild(this.toolEl);
       b.classList.add('held');
       // Simple toucher : rien n'est arrosé par mégarde, l'outil sautille et dit comment on s'en sert.
@@ -587,7 +613,7 @@ export class UI {
   /** Le prochain lieu à annoncer. L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose. */
   private nextPlace() {
     const s = this.s;
-    return DISCOVER.find((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id) && (d.id !== 'market' || s.stock.length > journey.aside(s).length + 1));
+    return DISCOVER.find((d) => d.text && !s.hints?.['f_' + d.id] && journey.unlocked(s, d.id) && (d.id !== 'zones' || [0, 1, 2, 3].some((z) => !s.zonesOpen[z] && built(s, 2 * z))) && (d.id !== 'market' || s.stock.length > journey.aside(s).length + 1));
   }
   private discover(): void {
     if (this.busy || this.tool || this.drag >= 0 || Date.now() - this.tipAt < 7000 || Date.now() - this.foundAt < 150000) return;
@@ -596,8 +622,15 @@ export class UI {
       if (h['f_' + d.id] || !journey.unlocked(s, d.id)) continue;
       // L'étal s'annonce le jour où l'on peut vraiment y vendre quelque chose.
       if (d.id === 'market' && s.stock.length < journey.aside(s).length + 2) continue;
-      h['f_' + d.id] = true;
-      if (!d.text) continue;
+      // Un pan encore en ruine s'annonce à sa réparation, pas avant.
+      if (d.id === 'zones' && [0, 1, 2, 3].every((z) => s.zonesOpen[z] || !built(s, 2 * z))) continue;
+      if (!d.text) { h['f_' + d.id] = true; continue; }
+      this.announce(d);
+      return;
+    }
+  }
+  private announce(d: (typeof DISCOVER)[number]): void {
+      (this.s.hints ??= {})['f_' + d.id] = true;
       this.tipAt = this.foundAt = Date.now();
       const m = $('modal');
       m.innerHTML = `<div class="mtitle">${d.title}</div><div class="newspot">${d.icon}</div><p class="paper">${d.text}</p><button class="btn primary" data-act="closemodal">D'accord</button>`;
@@ -606,8 +639,47 @@ export class UI {
       play('rare');
       // La vue se tourne vers le nouveau lieu : on le voit derrière le message, et devant soi une fois refermé.
       if (d.deg !== undefined) this.scene.face(d.deg);
-      return;
+  }
+
+  // ---------- chantier ----------
+  /** Un débris de moins. On ne range qu'un pan à la fois : les autres attendent leur tour. */
+  private sweep(wall: number, k: number, dx: number, dy: number): void {
+    const s = this.s, job = nextWork(s);
+    if (this.busy || !job) return;
+    if (job.wall !== wall) { play('tap'); this.toast(job.wall === ROOF ? 'Il ne reste que le toit.' : `Un coin à la fois. D'abord : ${job.name.toLowerCase()}.`); return; }
+    const at = this.scene.junkRects().find((r) => r.wall === wall && r.k === k), got = clear(s, wall, k);
+    if (!got) return;
+    this.swipedAt = Date.now();
+    this.scene.toss(wall, k, dx, dy);
+    play('plant'); this.buzz(18);
+    if (at) {
+      const el = document.createElement('div');
+      el.className = 'float gold';
+      el.textContent = got.kind === 'coins' ? `+${got.n}` : got.kind === 'clay' ? `+${got.n} argile` : got.kind === 'pot' ? 'Un pot !' : 'Un sachet !';
+      el.style.left = at.x + 'px'; el.style.top = at.y - 30 + 'px';
+      $('fx').appendChild(el);
+      setTimeout(() => el.remove(), 1300);
+      if (got.kind === 'coins') this.flyCoins(at.x, at.y, 3);
     }
+    if (got.kind === 'packet') this.toast('Sous les gravats, un vieux sachet de graines !');
+    else if (got.kind === 'pot') this.toast('Un pot encore bon ! Il t\'attend sur l\'étagère.');
+    else if (cleared(s, wall)) this.toast(waits(s, job) ? `Voilà qui est net. Pour réparer, fais d'abord fleurir ${waits(s, job)} espèce${waits(s, job) > 1 ? 's' : ''} de plus.` : 'Voilà qui est net. Il ne reste plus qu\'à réparer !');
+    this.refresh(true);
+  }
+  /** Le pan est réparé : on se tourne vers lui, il se remet debout, puis on dit ce qu'il apporte. */
+  private rebuild(id: string): void {
+    const s = this.s, job = WORKS.find((w) => w.id === id);
+    if (!job || !repair(s, id)) { this.toast('Pas assez de pièces.'); return; }
+    this.close();
+    if (job.wall < ROOF) this.scene.face(job.wall * 45);
+    play('level'); this.buzz(40); this.bumpCoins();
+    const gift = job.zone !== undefined ? sim.zoneGift(s, job.zone) : null, place = DISCOVER.find((d) => d.text && d.id === ({ porte: 'trek', etal: 'market', trappe: 'cave', atelier: 'atelier' } as Record<string, string>)[id]);
+    sim.save(s);
+    setTimeout(() => {
+      if (place && !this.busy) this.announce(place);
+      else if (gift) this.toast(`${job.name} revit ! Dans un tiroir, une graine qui s'y plaira : ${SPECIES_BY_ID[gift].name}.`);
+      else this.toast(job.wall === ROOF ? 'Le toit est réparé : toute la serre pousse plus vite.' : `${job.name} revit !`);
+    }, 1500);
   }
 
   // ---------- interactions ----------
@@ -737,13 +809,18 @@ export class UI {
         else this.toast('Pas assez de pièces.');
         break;
       }
+      case 'repair': this.rebuild(arg); break;
       case 'openzone':
         if (sim.openZone(s, this.arg)) { const gift = this.arg < ZONES.length ? sim.zoneGift(s, this.arg) : null; this.toast(gift ? `${this.zname(this.arg)} : aménagé ! Dans un tiroir, une graine qui s'y plaira : ${SPECIES_BY_ID[gift].name}.` : `${this.zname(this.arg)} : zone aménagée !`); this.buzz(30); const z = this.arg; this.close(); if (z === GARDEN_INDEX) this.scene.walk(1, 135); else this.goZone(z); }
         else this.toast('Pas assez de pièces.');
         break;
       case 'craft':
         if (sim.startPot(s, n)) { play('craft'); this.toast('Au four ! La cuisson continue même en ton absence.'); this.buzz(15); }
-        else this.toast(s.kiln ? 'Le four est déjà occupé.' : 'Pas assez d\'argile.');
+        else this.toast(sim.ovenFree(s) ? 'Pas assez d\'argile.' : 'Le four est plein.');
+        break;
+      case 'oven':
+        if (sim.buyOven(s)) { play('level'); this.buzz(30); this.toast(`${sim.OVENS[s.oven].name} est installé à l'atelier.`); this.refresh(true); }
+        else this.toast('Pas assez de pièces.');
         break;
       case 'kiln':
         if (sim.collectKiln(s)) { play('craft'); this.toast('Pot défourné : il t\'attend sur l\'étagère.'); this.buzz(25); }
@@ -767,8 +844,7 @@ export class UI {
       case 'st-size': this.studio.size = n; this.studioTools(); break;
       case 'st-reset': this.studio.resetWheel(); break;
       case 'st-fire':
-        if (sim.startPot(s, this.studio.size, this.studio.prof)) { play('craft'); this.closeStudio(); this.toast('Au four ! La cuisson continue même en ton absence.'); this.buzz(15); this.open('atelier'); }
-        else this.toast(s.kiln ? 'Le four est déjà occupé.' : 'Pas assez d\'argile.');
+        if (sim.startPot(s, this.studio.size, this.studio.prof, arg === 'odile')) { play('craft'); this.closeStudio(); this.toast(arg === 'odile' ? 'Odile emporte ton pot. Elle le rapportera cuit.' : 'Au four ! La cuisson continue même en ton absence.'); this.buzz(15); this.open('atelier'); }
         break;
       case 'st-color':
         if (n > 0 && sim.collection(s).stars < PAINTS[n - 1].stars) { this.toast(`Cette couleur se débloque à ${PAINTS[n - 1].stars} ⭐ dans l'almanach.`); break; }
@@ -888,7 +964,7 @@ export class UI {
       case 'free': {
         const chained = $('modal').classList.contains('on');
         const got = sim.openFreePacket(s);
-        if (got) this.showPacket(got, chained);
+        if (got) this.showPacket(got, '', true, chained);
         break;
       }
       case 'buypacket': {
@@ -1141,10 +1217,10 @@ export class UI {
     let html = '';
     if (st.mode === 'wheel') {
       const def = POT_SIZES[st.size - 1];
-      const why = s.kiln ? 'Four occupé' : s.clay < def.clay ? `Il manque ${def.clay - s.clay} 🧱` : '';
+      const fee = sim.ODILE[st.size - 1], short = s.clay < def.clay ? `Il manque ${def.clay - s.clay} 🧱` : '', own = short || (sim.ovenFree(s) ? '' : 'Four plein'), away = short || (!sim.odileFree(s) ? 'Odile est débordée' : s.coins < fee ? `Il manque ${fmt(fee - s.coins)} 🪙` : '');
       html = `<div class="row">${POT_SIZES.map((d, n) => `<button class="btn small ${st.size === n + 1 ? 'primary' : ''}" data-act="st-size" data-arg="${n + 1}">${d.name.replace(/ ?pot ?/i, '').replace(/^./, (c) => c.toUpperCase())} · ${d.clay} 🧱</button>`).join('')}</div>
         <p class="sub center">Tu as ${s.clay} 🧱. La taille décide de ce qui peut y pousser ; la forme, c'est toi.</p>
-        <div class="row"><button class="btn" data-act="st-reset">↺ Recommencer</button><button class="btn gold" data-act="st-fire" ${why ? 'disabled' : ''}>${why || '🔥 Au four'}</button></div>`;
+        <div class="row"><button class="btn" data-act="st-reset">↺ Recommencer</button>${s.oven ? `<button class="btn gold" data-act="st-fire" ${own ? 'disabled' : ''}>${own || '🔥 Au four'}</button>` : ''}${!s.oven || own && !short ? `<button class="btn gold" data-act="st-fire" data-arg="odile" ${away ? 'disabled' : ''}>${away || `Chez Odile<span class="nb">${fee} 🪙</span>`}</button>` : ''}</div>`;
     } else if (st.mode === 'paint') {
       const stars = sim.collection(s).stars;
       const plant = this.paintAt.where === 'slot' ? s.slots[this.paintAt.k].plant : null;
@@ -1452,26 +1528,34 @@ export class UI {
     pump.onpointerup = pump.onpointercancel = up;
   }
 
+  /** Titre d'une cueillette rapportée d'expédition ; vide pour un sachet. */
+  private picked = '';
+  /** Sachet offert par la serre : s'il en reste, on propose le suivant. */
+  private gifted = false;
   /**
    * Un sachet : on le déchire, il se renverse, les graines tombent chacune à sa place, puis on les ouvre une à une.
    * Tout l'écran est posé d'avance (titre, cases, pied) : rien ne bouge quand une graine s'ouvre.
+   * Une cueillette (`picked`) n'est pas un sachet : c'est le panier de l'expédition, qui se renverse tout seul.
    */
-  private showPacket(got: { id: string; isNew: boolean }[], chained = false): void {
+  private showPacket(got: { id: string; isNew: boolean }[], picked = '', gifted = false, chained = false): void {
     this.close();
+    this.picked = picked;
+    this.gifted = gifted;
     this.pack = got;
     this.drawn = [...new Set([...got.map((g) => g.id), ...(chained ? this.drawn : [])])];
     this.flipped = 0;
     const m = $('modal'), n = got.length;
     // Le nombre de colonnes suit le nombre de graines : tout tient à l'écran, même après une grosse cueillette.
     const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
-    m.innerHTML = `<div class="mtitle">Un sachet !</div>
+    m.innerHTML = `<div class="mtitle">${picked || 'Un sachet !'}</div>
       <div class="seeds c${cols}" data-act="flip" style="--cols:${cols}">${got.map((_, k) => this.seedHtml(k)).join('')}</div>
-      <div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div>
-      <div class="mrowb"><p class="sub">Déchire le haut du doigt.</p></div>`;
+      ${picked ? '<div class="pk2 bask" id="pk"><div class="half"></div></div>' : '<div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div>'}
+      <div class="mrowb"><p class="sub">${picked ? 'Voyons ce que tu rapportes…' : 'Déchire le haut du doigt.'}</p></div>`;
     this.saidAt = Date.now();
     m.className = 'on night pack';
-    const pk = $('pk'), shot = bigPic('packet');
+    const pk = $('pk'), shot = bigPic(picked ? 'basket' : 'packet');
     pk.querySelectorAll('.half').forEach((el) => { const c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height; c.getContext('2d')?.drawImage(shot, 0, 0); el.append(c); });
+    if (picked) { setTimeout(() => { if (!m.contains(pk)) return; play('plant'); pk.classList.add('open'); this.pour(pk); }, 650); return; }
     const top = pk.querySelector<HTMLElement>('.top')!;
     let from: number | null = null, k = 0, done = false;
     const show = () => { top.style.transform = `translate(${k * 26}px, ${-k * 34}px) rotate(${k * 24}deg)`; pk.style.setProperty('--cut', k * 100 + '%'); };
@@ -1535,9 +1619,9 @@ export class UI {
     if (k > 0) grid.children[k - 1].outerHTML = this.seedHtml(k - 1);
     grid.children[k]?.classList.add('next');
     const best = done && this.pack.some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
-    m.querySelector('.mtitle')!.textContent = done ? (best ? 'Belle trouvaille !' : n > 1 ? 'Voilà tes graines' : 'Voilà ta graine') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
+    m.querySelector('.mtitle')!.textContent = this.picked ? this.picked : done ? (best ? 'Belle trouvaille !' : n > 1 ? 'Voilà tes graines' : 'Voilà ta graine') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
-      ? `${s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button><button class="linkb" data-act="closemodal">Plus tard</button>' : '<button class="btn primary" data-act="closemodal">Merci !</button>'}`
+      ? `${this.gifted && s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button><button class="linkb" data-act="closemodal">Plus tard</button>' : `<button class="btn primary" data-act="closemodal">${this.picked ? 'Ranger les graines' : 'Merci !'}</button>`}`
       : `<p class="sub">${n > 1 ? 'Touche-les une à une.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
@@ -1603,6 +1687,14 @@ export class UI {
       el.style.top = r.y + 'px';
       el.style.width = el.style.height = r.unit * h.r * 2 + 'px';
     });
+    const heaps = this.scene.junkRects();
+    this.junkEls.forEach((el, k) => {
+      const r = heaps.find((h) => h.wall * JUNK + h.k === k);
+      el.hidden = !r;
+      if (r) { el.style.left = r.x + 'px'; el.style.top = r.y + 'px'; el.style.width = el.style.height = r.r * 2 + 'px'; }
+    });
+    const job = nextWork(this.s);
+    if (job) { const w = this.scene.wallRect(job.wall); this.workEl.style.left = w.x + 'px'; this.workEl.style.top = w.y + 'px'; }
     const sr = this.scene.showRect(1), sr2 = this.scene.showRect(2);
     this.showEl.style.left = (sr.x + sr2.x) / 2 + 'px';
     this.showEl.style.top = sr.y + 'px';
@@ -1620,7 +1712,7 @@ export class UI {
     const count = (f: (p: sim.Plant, i: number) => boolean) => s.slots.filter((sl, i) => sl.plant && f(sl.plant, i)).length;
     const thirsty = count((p, i) => p.prog < 1 && p.water < 0.5 && !sim.dripOn(s, i)), ripe = count((p) => p.prog >= 1);
     const show: Record<string, boolean> = { basket: ripe > 1, can: thirsty > 1 };
-    for (const b of $('tools').children) { const t = (b as HTMLElement).dataset.tool!; b.classList.toggle('off', !show[t] && this.tool !== t); }
+    for (const b of $('tools').children) { const t = (b as HTMLElement).dataset.tool!; const el = b as HTMLElement; el.hidden = !show[t] && !s.hints?.[t]; el.classList.toggle('dim', !show[t] && this.tool !== t); }
     if (!this.tool && this.kind === 'none') {
       // Chaque geste est expliqué une seule fois, au moment où il devient utile.
       const tip = (k: string, on: boolean, text: string) => {
@@ -1666,7 +1758,7 @@ export class UI {
     });
     // Les étiquettes du décor disent ce qui s'y passe : sachet prêt, four en cours, repos avant la prochaine sortie.
     const pwait = Math.max(0, Math.ceil(s.packetIn));
-    const kilnOn = !!s.kiln, kilnDone = kilnOn && s.kiln!.left <= 0;
+    const kilnOn = s.fires.length > 0, kilnDone = s.fires.some((f) => f.left <= 0), nextFire = Math.min(...s.fires.map((f) => f.left / (f.out ? 1 : sim.OVENS[s.oven].speed)));
     const marketHot = LIVE.market && FAMILY_IDS.some((f) => s.market[f].p >= 1.25) && s.stock.length > 0;
     this.hotEls.forEach((el, k) => {
       const h = THEME.fp.hot[k];
@@ -1679,7 +1771,7 @@ export class UI {
         alert = n === got && s.coins >= GARDEN_EXT[n].price;
       }
       else if (h.act === 'packets') { alert = false; txt = s.packets > 0 ? '' : `Sachet dans ${clock(pwait)}`; }
-      else if (h.act === 'atelier') { alert = kilnDone; txt = kilnDone ? '🏺 Pot cuit !' : kilnOn ? `🔥 ${clock(s.kiln!.left)}` : h.label; }
+      else if (h.act === 'atelier') { alert = kilnDone; txt = kilnDone ? '🏺 Pot cuit !' : kilnOn ? `🔥 ${clock(nextFire)}` : h.label; }
       else if (h.act === 'cave') { alert = !s.cave; txt = !s.cave ? 'Une trappe !' : h.label; }
       else if (h.act === 'water' && !LIVE.tank) txt = s.upgrades.water ? '' : h.label;
       else if (h.act === 'water') {
@@ -1699,11 +1791,20 @@ export class UI {
       el.style.display = txt || quiet ? '' : 'none';
     });
     this.lockEls.forEach((el, r) => {
-      el.hidden = s.zonesOpen[r] || !journey.unlocked(s, 'zones');
+      el.hidden = s.zonesOpen[r] || !built(s, 2 * r) || !journey.unlocked(s, 'zones');
       const txt = `🔒 ${fmt(sim.ZONE_PRICES[r])} 🪙`;
       if (el.textContent !== txt) el.textContent = txt;
       el.classList.toggle('can', s.coins >= sim.ZONE_PRICES[r]);
     });
+
+    // Le chantier du moment : un seul panneau, sur le pan dont on s'occupe.
+    const job = nextWork(s), need = job ? waits(s, job) : 0;
+    this.workEl.hidden = !job || s.stats.planted < 1 || this.drag >= 0;
+    if (job) {
+      const txt = !cleared(s, job.wall) ? `À débarrasser · ${junkLeft(s, job.wall)}` : need ? `Encore ${need} espèce${need > 1 ? 's' : ''}` : `Réparer · ${fmt(job.cost)} 🪙`;
+      if (this.workEl.textContent !== txt) this.workEl.textContent = txt;
+      this.workEl.classList.toggle('can', cleared(s, job.wall) && !need && s.coins >= job.cost);
+    }
 
     const tips = Math.floor(s.tips);
     const shown = s.showcase.filter(Boolean).length;
@@ -1736,10 +1837,10 @@ export class UI {
     // Ce qui attend le joueur, posé là où tombe le pouce.
     const o = s.order, who = o ? journey.regularOf(o.who) : null;
     dawn(s, sim.dayOf(s));
-    const al = (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<u>${s.packets}</u></button>` : '')
-      + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<u>!</u></button>` : '')
-      + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<u>!</u></button>` : '')
-      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>encore ${delay(o.left)}</small></button>` : '');
+    const al = (s.blank?.length ? `<button class="alert label" data-act="recall" aria-label="Étiquette effacée"><span class="tagico"></span><small>Étiquette</small><u>${s.blank.length}</u></button>` : '') + (s.packets > 0 ? `<button class="alert" data-act="free" aria-label="Ouvrir un sachet">${pic('gift')}<small>Sachets</small><u>${s.packets}</u></button>` : `<button class="alert dim" data-act="nav" data-arg="packets" aria-label="Prochain sachet">${pic('gift')}<small>${clock(pwait)}</small></button>`)
+      + (journey.mail(s) ? `<button class="alert" data-act="mail" aria-label="Lire la lettre">${pic('mail')}<small>Lettre</small><u>!</u></button>` : '')
+      + (kilnDone ? `<button class="alert" data-act="nav" data-arg="atelier" aria-label="Sortir le pot du four">${pic('pot')}<small>Pot cuit</small><u>!</u></button>` : '')
+      + (o && journey.unlocked(s, 'orders') ? `<button class="alert who${s.slots.some((sl) => sim.orderFits(s, sl.plant)) ? ' ok' : ''}" data-act="orderinfo" aria-label="Commande">${who ? `<img src="${face(who)}" alt="">` : pic('box')}<small>${delay(o.left)}</small></button>` : '');
     if (al !== this.lastAlerts && (force || !this.pointerDown)) { $('alerts').innerHTML = al; fillPics($('alerts')); this.lastAlerts = al; }
 
     // L'objectif, sur un bout de papier. Atteint, il se tamponne puis se paie tout seul.

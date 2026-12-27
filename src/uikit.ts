@@ -10,7 +10,7 @@ import { objectPic, SPECIES_MARK } from './icons';
 /** Le signe d'une espèce dans un texte : un caractère privé, remplacé à l'affichage par son portrait. */
 export const EMOJI: Record<string, string> = SPECIES_MARK;
 
-export type SheetKind = 'quiz' | 'reglages' | 'legs' | 'trek' | 'season' | 'trophies' | 'atelier' | 'paint' | 'vitrine' | 'none' | 'seed' | 'buypot' | 'plant' | 'soins' | 'harvest' | 'packets' | 'market' | 'shop' | 'almanac' | 'fiche' | 'zone' | 'gext' | 'water' | 'soil' | 'cave';
+export type SheetKind = 'work' | 'quiz' | 'reglages' | 'legs' | 'trek' | 'season' | 'trophies' | 'atelier' | 'paint' | 'vitrine' | 'none' | 'seed' | 'buypot' | 'plant' | 'soins' | 'harvest' | 'packets' | 'market' | 'shop' | 'almanac' | 'fiche' | 'zone' | 'gext' | 'water' | 'soil' | 'cave';
 
 export const $ = (id: string) => document.getElementById(id)!;
 /** Change le texte d'un élément seulement s'il diffère : évite de redessiner la page à chaque image. */

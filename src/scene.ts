@@ -5,11 +5,12 @@ import { fitOf, lookOf, slotOpen, zoneIndexOfSlot, stageOf, zoneClimate, zoneOfS
 import type { State } from './sim';
 import type { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { potModel } from './pots';
-import { airy, artStyle, cloudMat, finish } from './styles';
+import { airy, artStyle, cloudMat, finish , worn } from './styles';
 import { box } from './props';
 import { onQuality, quality } from './quality';
 import { inkOutline, setup } from './stage';
 import { P } from './pavilion';
+import { built, cleared, ROOF } from './works';
 import { shade } from './sculpt';
 import { THEME } from './themes';
 import type { V3 } from './themes';
@@ -115,6 +116,15 @@ export class Scene3D {
 
     t.build(add);
     this.world.traverse((o) => { if (o.userData.water) this.waters.push(o); if (o.userData.door) this.doors.push(o); if (o.userData.ext || o.userData.plot) this.beds.push(o); if (o.userData.flutter !== undefined) this.flutters.push(o); if (o.userData.sunray) this.sunrays.push(o as THREE.Mesh); if (o.userData.drift) this.drifts.push(o); if (o.userData.jet) this.jet = o; });
+    this.world.traverse((o) => {
+      const u = o.userData;
+      if (u.furn !== undefined) (this.walls.furn[u.furn] ??= []).push(o);
+      if (u.ruin !== undefined) (this.walls.ruin[u.ruin] ??= []).push(o);
+      if (u.junk) this.walls.junk.set((u.junk as number[]).join(':'), o);
+      if (u.kiln) this.kiln = o;
+      if (u.floor) this.walls.floor = o as THREE.Mesh;
+      if (u.frame !== undefined) this.walls.frame[u.frame] = o.children.filter((c) => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).material as THREE.MeshToonMaterial).isMeshToonMaterial) as THREE.Mesh[];
+    });
     this.buildSky();
 
     const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
@@ -253,7 +263,7 @@ export class Scene3D {
   /** Revient face à un coin : celui d'une zone (0..3), ou le plus proche (-1). La caméra y tourne en douceur. */
   setView(zone: number): void {
     this.aim.zoom = 1;
-    this.aim.pitch = this.theme.fp.pitch;
+    this.aim.pitch = this.gaze();
     this.aim.yaw = zone >= 0 ? this.near(zone * 2 * STEP) : Math.round(this.aim.yaw / STEP) * STEP;
   }
 
@@ -305,13 +315,19 @@ export class Scene3D {
   face(deg: number): void { this.walk(0, deg); }
 
   /** Tourne la vue d'un angle, jusqu'au coin le plus proche. */
-  turn(by: number): void { this.aim.yaw = Math.round((this.look.yaw + by) / STEP) * STEP; this.aim.zoom = 1; this.aim.pitch = this.theme.fp.pitch; this.pannedAt = this.now; }
+  /** Hauteur du regard au repos : devant un pan à débarrasser, on baisse les yeux vers le sol. */
+  private gaze(): number {
+    const k = ((Math.round(this.aim.yaw / STEP) % 8) + 8) % 8;
+    const messy = !this.spot && !!this.last?.works && !built(this.last, k) && !cleared(this.last, k);
+    return messy ? -0.13 : this.theme.fp.pitch;
+  }
+  turn(by: number): void { this.aim.yaw = Math.round((this.look.yaw + by) / STEP) * STEP; this.aim.zoom = 1; this.aim.pitch = this.gaze(); this.pannedAt = this.now; }
 
   /** Passe la porte : on marche jusqu'à l'autre endroit, tourné vers `deg`. */
   walk(spot: number, deg: number): void {
     this.spot = spot;
     this.aim.zoom = 1;
-    this.aim.pitch = this.theme.fp.pitch;
+    this.aim.pitch = this.gaze();
     this.aim.yaw = this.near((deg * Math.PI) / 180);
     this.pannedAt = this.now;
   }
@@ -373,8 +389,80 @@ export class Scene3D {
     c.updateMatrixWorld(true);
   }
 
+  // ---------- chantier ----------
+  private walls: { furn: THREE.Object3D[][]; ruin: THREE.Object3D[][]; frame: THREE.Mesh[][]; junk: Map<string, THREE.Object3D>; floor: THREE.Mesh | null } = { furn: [], ruin: [], frame: [], junk: new Map(), floor: null };
+  private known: boolean[] = [];
+  private kiln: THREE.Object3D | null = null;
+  /** Ce qui s'envole ou se met en place en ce moment. */
+  private flying: { o: THREE.Object3D; t: number; v: THREE.Vector3; spin: number }[] = [];
+  private rising: { o: THREE.Object3D; t: number }[] = [];
+  private last: State | null = null;
+  private syncWorks(s: State): void {
+    this.last = s;
+    if (this.kiln) this.kiln.visible = s.oven > 0;
+    for (const v of this.shows) v.root.visible = built(s, 7);
+    for (let k = 0; k <= ROOF; k++) {
+      const ok = built(s, k);
+      if (this.known[k] !== ok) {
+        const live = this.known[k] !== undefined && ok;
+        this.known[k] = ok;
+        for (const o of this.walls.furn[k] ?? []) { o.visible = ok; if (live) { o.scale.setScalar(0.001); this.rising.push({ o, t: -0.35 }); } }
+        for (const o of this.walls.ruin[k] ?? []) { if (live) this.flying.push({ o, t: 0, v: new THREE.Vector3(0, -1.5, 0), spin: 0 }); else o.visible = !ok; }
+        for (const m of this.walls.frame[k] ?? []) { const clean = (m.userData.clean ??= m.material) as THREE.Material; m.material = ok ? clean : worn(clean); }
+        // Le carrelage s'éclaircit à mesure que la serre revit.
+        const n = this.known.filter(Boolean).length / (ROOF + 1);
+        if (this.walls.floor) (this.walls.floor.material as THREE.MeshToonMaterial).color.setHex(0xb8a68c).lerp(new THREE.Color(0xffffff), n);
+      }
+    }
+    for (const [key, o] of this.walls.junk) { const [w, n] = key.split(':').map(Number); if (!this.flying.some((f) => f.o === o)) o.visible = !built(s, w) && !(s.works!.junk[w] & (1 << n)); }
+  }
+  /** Les tas encore là, à portée du doigt. */
+  junkRects(): { wall: number; k: number; x: number; y: number; r: number }[] {
+    if (this.spot || this.near0 >= 0) return [];
+    const out: { wall: number; k: number; x: number; y: number; r: number }[] = [];
+    for (const [key, o] of this.walls.junk) {
+      if (!o.visible || this.flying.some((f) => f.o === o)) continue;
+      const [wall, k] = key.split(':').map(Number), at = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), p = this.screen(at), q = this.screen(at.clone().setY(at.y + 0.6));
+      if (p.x > -20 && p.x < this.w + 20) out.push({ wall, k, x: p.x, y: p.y, r: Math.max(30, Math.abs(p.y - q.y)) });
+    }
+    return out;
+  }
+  /** Le tas part du côté où le doigt l'a poussé. */
+  toss(wall: number, k: number, dx: number, dy: number): void {
+    const o = this.walls.junk.get(`${wall}:${k}`);
+    if (!o) return;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    this.flying.push({ o, t: 0, v: right.multiplyScalar(dx * 7).add(new THREE.Vector3(0, 3.2 + Math.max(0, -dy) * 3, 0)), spin: dx * 1.5 });
+  }
+  /** Où se trouve le milieu d'un pan à l'écran, à hauteur d'établi. */
+  wallRect(wall: number): { x: number; y: number } {
+    if (this.spot) return { x: -9999, y: -9999 };
+    const a = (wall * Math.PI) / 4, d = 6.6;
+    return this.screen(new THREE.Vector3(Math.sin(a) * d, 4.3, -Math.cos(a) * d));
+  }
+  private stepWorks(dt: number): void {
+    this.flying = this.flying.filter((f) => {
+      f.t += dt;
+      f.v.y -= 11 * dt;
+      f.o.position.addScaledVector(f.v, dt);
+      f.o.rotation.z += f.spin * dt * 0.4;
+      if (f.t < 0.9) return true;
+      f.o.visible = false;
+      f.o.position.set(0, 0, 0);
+      f.o.rotation.z = 0;
+      return false;
+    });
+    this.rising = this.rising.filter((r) => {
+      r.t += dt;
+      const u = Math.min(1, Math.max(0, r.t / 0.6)), k = u < 1 ? 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2 : 1;
+      r.o.scale.set(1, Math.max(0.001, k), 1);
+      return u < 1;
+    });
+  }
+
   /** Aligne le décor sur l'état du jeu. Ne reconstruit un modèle que si son aspect change. */
   sync(s: State): void {
+    this.syncWorks(s);
     this.tiers = s.tiers ?? [];
     ZONES.forEach((_, z) => this.raise(z, !!this.tiers[z] && s.zonesOpen[z]));
     for (const d of this.doors) d.visible = !s.zonesOpen[GARDEN_INDEX];
@@ -395,7 +483,8 @@ export class Scene3D {
     s.slots.forEach((slot, i) => {
       const v = this.slots[i];
       const open = slotOpen(s, i);
-      v.crate.visible = !open && i < BASE_SLOTS;
+      // Le mobilier d'un pan en ruine n'est pas là : ses caisses non plus.
+      v.crate.visible = !open && i < BASE_SLOTS && (built(s, 2 * zoneIndexOfSlot(i)) || i === 11);
       if (v.hanger) v.hanger.visible = open;
       v.marker.visible = !slot.pot && open;
       v.drip.visible = slot.pot && s.upgrades.water;
@@ -504,13 +593,15 @@ export class Scene3D {
   private carried: { i: number; x: number; y: number } | null = null;
 
   /** Angle à tourner pour faire face à un point du décor, en radians : positif vers la droite. */
-  bearing(p: { slot?: number; hot?: number }): number {
+  bearing(p: { slot?: number; hot?: number; wall?: number }): number {
+    if (p.wall !== undefined) { const d = (p.wall * Math.PI) / 4 - this.look.yaw; return d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI; }
     const h = p.hot !== undefined ? this.theme.fp.hot[p.hot] : null, b = h ? v3(h.at) : this.slots[p.slot ?? 0].base, [sx, , sz] = this.theme.fp.spots[this.spot];
     const d = Math.atan2(b.x - sx, -(b.z - sz)) - this.look.yaw;
     return d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
   }
 
   render(t: number, dt: number): void {
+    this.stepWorks(dt);
     const k = Math.min(1, dt * 7);
     this.now = t;
     const l = this.look, a = this.aim;
@@ -518,7 +609,7 @@ export class Scene3D {
     if (this.near0 < 0 && t - this.pannedAt > 0.3 && !this.zoomed && this.lifted < 0) {
       a.yaw = Math.round(a.yaw / STEP) * STEP;
       // Personne ne regarde ses pieds longtemps : la vue se redresse d'elle-même.
-      if (t - this.tilted > 5) a.pitch = this.theme.fp.pitch;
+      if (t - this.tilted > 5) a.pitch = this.gaze();
     }
     // On marche en douceur jusqu'à l'endroit choisi (serre ou jardin).
     let [px, , pz] = this.theme.fp.spots[this.spot], py = this.theme.fp.eye, pace = 3.2;

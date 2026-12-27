@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { arch, ball, box, cloud, crate, css, cyl, jar, lantern, painted, pane, potStack, sack, tree, tuft, vine, wateringCan } from './props';
 import { grad, Sculpt, shade } from './sculpt';
+import { junk, PILES, ruined, tornRoof } from './ruin';
 import { bake, mat, matMap, soft } from './styles';
 
 export type V3 = [number, number, number];
@@ -181,7 +182,7 @@ function pondCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Ad
 }
 
 /** La porte du jardin, le départ en expédition et la boîte aux lettres. */
-function doorCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
+function doorCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, fixed: (deg: number, ...o: THREE.Object3D[]) => void): void {
   const { A } = P, green = 0x3f9a86;
   const door = new THREE.Group();
   door.add(box(1.58, 2.92, 0.12, green, 0, 1.47, -A), box(1.2, 0.95, 0.04, shade(green, -0.18), 0, 0.68, -A + 0.07, false), box(1.0, 0.75, 0.04, shade(green, 0.12), 0, 0.68, -A + 0.09, false),
@@ -196,7 +197,8 @@ function doorCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
   pack.rotation.y = 0.25;
   const staff = cyl(0.025, 0.03, 1.7, 0x9a6a44, -1.9, 0.85, -4.72, 6);
   staff.rotation.z = 0.1;
-  wall(135, door, crate(-1.3, 0, -4.5, 0.86, 0.5, 0.62, 0.05), pack, boot(-1.36, 0.15), boot(-1.08, -0.1), staff,
+  fixed(135, door);
+  wall(135, crate(-1.3, 0, -4.5, 0.86, 0.5, 0.62, 0.05), pack, boot(-1.36, 0.15), boot(-1.08, -0.1), staff,
     box(1.5, 0.03, 0.85, 0xc9604a, 0, 0.015, -A + 0.72, false), box(1.32, 0.035, 0.68, 0xe8a070, 0, 0.018, -A + 0.72, false),
     // Boîte aux lettres : les sachets de graines y arrivent.
     cyl(0.05, 0.06, 1.1, DARK, 1.5, 0.55, -4.7, 8), box(0.54, 0.26, 0.42, 0xe2504a, 1.5, 1.2, -4.7), (() => { const r = cyl(0.21, 0.21, 0.54, 0xe2504a, 1.5, 1.33, -4.7, 16); r.rotation.z = Math.PI / 2; return r; })(),
@@ -216,8 +218,9 @@ function rackCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Ad
   wall(180, vine([V(2.05, 0.7, -A + 0.2), V(2.0, 1.7, -A + 0.18), V(2.06, 2.8, -A + 0.18), V(1.95, 3.7, -A + 0.2)], 0x6fb45c, 0.17, { seed: 31, flower: 0xffffff }));
 }
 
-function sunCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Add): void {
-  wall(270, ...bench(HONEY, 0xc08a50), ...potStack(1.2, 0.23, -4.35, 3), wateringCan(-1.1, 0.23, -4.3, 0.5, 0xe2604f), crate(0.1, 0.23, -4.35, 0.75, 0.3, 0.5));
+function sunCorner(wall: (deg: number, ...o: THREE.Object3D[]) => void, add: Add, fixed: (deg: number, ...o: THREE.Object3D[]) => void): void {
+  fixed(270, ...bench(HONEY, 0xc08a50));
+  wall(270, ...potStack(1.2, 0.23, -4.35, 3), wateringCan(-1.1, 0.23, -4.3, 0.5, 0xe2604f), crate(0.1, 0.23, -4.35, 0.75, 0.3, 0.5));
   // Le soleil dessiné, et ses rayons sur la table.
   const glow = (r: number, color: number, o: number, z: number) => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false }));
@@ -247,6 +250,7 @@ function workshop(wall: (deg: number, ...o: THREE.Object3D[]) => void): void {
     box(0.62, 0.5, 0.05, 0x3a2630, 0, 0.66, 0.42, false), box(0.5, 0.38, 0.06, 0xff9a3a, 0, 0.62, 0.425, false), box(0.34, 0.2, 0.06, 0xffd860, 0, 0.55, 0.435, false), arch(0.31, 0.05, shade(brick, 0.25), 0, 0.86, 0.44), box(1.15, 0.1, 0.95, shade(brick, -0.2), 0, 0.05, 0));
   for (let k = 0; k < 7; k++) kiln.add(box(0.2, 0.09, 0.02, shade(brick, k % 2 ? 0.16 : -0.14), [-0.42, 0.42, -0.42, 0.42, -0.4, 0.4, 0][k], [0.2, 0.28, 0.5, 0.62, 0.78, 0.82, 0.2][k], 0.43, false));
   kiln.position.set(-1.1, 0, -4.4);
+  kiln.userData.kiln = kiln.userData.live = true;
   wall(45, kiln, box(1.75, 0.1, 0.8, WOOD, 0.75, 0.9, -4.42), cyl(0.06, 0.05, 0.86, DARK, 1.5, 0.43, -4.15, 8), cyl(0.06, 0.05, 0.86, DARK, 0.0, 0.43, -4.15, 8), cyl(0.06, 0.05, 0.86, DARK, 1.5, 0.43, -4.7, 8), box(1.6, 0.05, 0.6, DARK, 0.75, 0.25, -4.45),
     // Le tour, avec un pot en cours.
     cyl(0.26, 0.26, 0.05, 0xb0a8b8, 0.18, 0.99, -4.4, 20), cyl(0.06, 0.1, 0.1, 0x7a7280, 0.18, 0.93, -4.4, 10), cyl(0.18, 0.12, 0.26, 0xd89a78, 0.18, 1.14, -4.4, 16), cyl(0.2, 0.2, 0.05, 0xe0a888, 0.18, 1.28, -4.4, 16),
@@ -449,16 +453,31 @@ export function buildPavilion(add: Add): void {
   const plinth = cyl(R + 0.2, R + 0.3, 0.3, 0xcfc6d2, 0, -0.16, 0, 8, false);
   plinth.rotation.y = Math.PI / 8;
   add(f, plinth);
+  f.userData.floor = true;
+  // Le mobilier de chaque pan est à part : il n'apparaît qu'une fois le pan réparé.
+  const sets: THREE.Group[] = [], facing = (deg: number, tag: Record<string, unknown>) => { const g = new THREE.Group(); g.rotation.y = (-deg * Math.PI) / 180; Object.assign(g.userData, tag); sets.push(g); add(g); return g; };
+  const furn = Array.from({ length: 8 }, (_, k) => facing(k * 45, { furn: k })), kit = (deg: number, ...o: THREE.Object3D[]) => { furn[deg / 45].add(...o); };
   frame(wall);
-  shadeCorner(wall);
-  pondCorner(wall, add);
-  doorCorner(wall);
-  rackCorner(wall, add);
-  sunCorner(wall, add);
-  workshop(wall);
-  shopCorner(wall);
-  showcase(wall);
-  garden(wall, add);
+  shadeCorner(kit);
+  // L'eau du bassin est posée dans la pièce : on la ramène face à son pan.
+  pondCorner(kit, (...o) => { for (const m of o) { m.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); m.rotation.y += Math.PI / 2; kit(90, m); } });
+  doorCorner(kit, wall);
+  rackCorner(kit, add);
+  sunCorner(kit, add, wall);
+  workshop(kit);
+  shopCorner(kit);
+  showcase(kit);
+  const yard = new Map<number, THREE.Group>();
+  garden((deg, ...o) => { let g = yard.get(deg); if (!g) yard.set(deg, (g = facing(deg, {}))); g.add(...o); }, add);
   sky(add);
-  for (const g of walls.values()) bake(g);
+  // Et la serre telle qu'on la trouve.
+  for (let k = 0; k < 8; k++) {
+    const g = facing(k * 45, { ruin: k });
+    ruined(k, S, P.A, (...o) => g.add(...o));
+    for (let n = 0; n < PILES; n++) { const p = facing(k * 45, { junk: [k, n] }); p.add(junk(k, n)); }
+  }
+  const roofs = new Map<number, THREE.Group>();
+  tornRoof((deg, ...o) => { let g = roofs.get(deg); if (!g) roofs.set(deg, (g = facing(deg, { ruin: 8 }))); g.add(...o); }, S, P.A, APEX - 3.85);
+  for (const [deg, g] of walls) { bake(g); g.userData.frame = deg / 45; }
+  for (const g of sets) bake(g);
 }

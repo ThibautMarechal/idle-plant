@@ -182,6 +182,9 @@ export function passOn(s: State, now: number): State {
     seasonT: s.seasonT, contest: s.contest, clock: s.clock, quiz: s.quiz, alerts: s.alerts, market: s.market, moved: s.moved, composted: s.composted,
     trek: s.trek, legacy: { n: (old?.n ?? 0) + 1, earned: (old?.earned ?? 0) + gain, left: (old?.left ?? 0) + gain, roots: { ...old?.roots } },
   });
+  // La nouvelle verrière est neuve : on ne débarrasse pas deux fois.
+  n.works = { junk: Array<number>(8).fill(15), done: Array<boolean>(9).fill(true) };
+  n.zonesOpen[2] = true;
   settle(n);
   return n;
 }
@@ -193,6 +196,8 @@ function settle(s: State): void {
   let pots = 3 + (r.terre ?? 0) * 2;
   s.slots.forEach((sl) => { sl.pot = false; });
   for (const i of order) if (pots > 0 && !s.slots[i].pot && sim.slotOpen(s, i)) { s.slots[i].pot = true; pots--; }
+  // Les pots qui n'ont pas encore leur place attendent sur l'étagère.
+  for (; pots > 0; pots--) s.shelf.push({ size: 1, glaze: 0, pat: 0 });
 }
 export function growRoot(s: State, k: Root): boolean {
   const l = s.legacy;
@@ -202,7 +207,7 @@ export function growRoot(s: State, k: Root): boolean {
   // Le jour même de la transmission, les racines de départ profitent encore à la serre vide.
   if ((k === 'terre' || k === 'accueil') && s.slots.every((x) => !x.plant)) {
     if (k === 'accueil') s.coins += 250;
-    else { let n = 2; s.slots.forEach((x, i) => { if (n > 0 && !x.pot && sim.slotOpen(s, i)) { x.pot = true; n--; } }); }
+    else { let n = 2; s.slots.forEach((x, i) => { if (n > 0 && !x.pot && sim.slotOpen(s, i)) { x.pot = true; n--; } }); for (; n > 0; n--) s.shelf.push({ size: 1, glaze: 0, pat: 0 }); }
   }
   return true;
 }

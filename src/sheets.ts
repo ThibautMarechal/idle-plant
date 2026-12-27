@@ -8,6 +8,7 @@ import * as sim from './sim';
 import { pageHtml } from './learn';
 import { almanacHtml, legacyHtml, marketHtml, quizHtml, settingsHtml, shopHtml, trekHtml } from './panels';
 import type { UI } from './ui';
+import { built, junkLeft, nextWork, ROOF, waits, WORKS } from './works';
 import { clock, conditions, EMOJI, esc, fmt, mult, needsChips, potLabel, rarTag, stars, theSoil, tile, vname } from './uikit';
 
 export function head(title: string): string {
@@ -25,6 +26,7 @@ export function sheetHtml(ui: UI): string {
     case 'almanac': return almanacHtml(ui);
     case 'fiche': return ficheHtml(ui, SPECIES_BY_ID[ui.argId]);
     case 'zone': return zoneHtml(ui);
+    case 'work': return workHtml(ui);
     case 'gext': return gardenExtHtml(ui);
     case 'water': return waterHtml(ui);
     case 'soil': return soilHtml(ui);
@@ -112,6 +114,19 @@ export function gardenExtHtml(ui: UI): string {
     ${can || early ? '' : `<p class="sub center">Il te manque ${fmt(e.price - s.coins)} 🪙.</p>`}</div>`;
 }
 
+/** Le chantier du moment : ce qu'il apporte, ce qui manque, ce qu'il coûte. */
+export function workHtml(ui: UI): string {
+  const s = ui.s, job = nextWork(s);
+  if (!job) return head('La serre') + '<div class="sh-body"><p class="sub">Toute la serre est debout.</p></div>';
+  const left = junkLeft(s, job.wall), need = waits(s, job), done = WORKS.filter((w) => built(s, w.wall)).length, step = (ok: boolean, text: string) => `<div class="kv step${ok ? ' ok' : ''}"><span>${text}</span><b>${ok ? 'Fait' : ''}</b></div>`;
+  const why = left ? 'Débarrasse d\'abord les débris' : need ? `Encore ${need} espèce${need > 1 ? 's' : ''} à faire fleurir` : s.coins < job.cost ? `Il te manque ${fmt(job.cost - s.coins)} 🪙` : '';
+  return head(job.name) + `<div class="sh-body">
+    <p class="sub">${job.text}</p>
+    ${job.wall < ROOF ? step(!left, left ? `Débris à enlever du doigt : ${left}` : 'Débarrassé') : ''}${job.from ? step(!need, `${job.from} espèce${job.from > 1 ? 's' : ''} fleurie${job.from > 1 ? 's' : ''} dans ton carnet`) : ''}
+    <button class="btn primary wide" data-act="repair" data-arg="${job.id}" ${why ? 'disabled' : ''}>${why || `Réparer · ${fmt(job.cost)} 🪙`}</button>
+    <p class="sub center">Serre remise debout : ${done} sur ${WORKS.length}</p></div>`;
+}
+
 export function zoneHtml(ui: UI): string {
   const s = ui.s;
   const garden = ui.arg === GARDEN_INDEX;
@@ -150,13 +165,14 @@ export function buyPotHtml(ui: UI): string {
 
 export function atelierHtml(ui: UI): string {
   const s = ui.s;
-  const k = s.kiln;
-  const kiln = !k ? '<p class="sub">Le four est vide. Choisis une taille et passe au tour.</p>'
-    : k.left > 0
-      ? `<div class="kv"><span>${POT_SIZES[k.size - 1].name} en cuisson</span><b>${clock(k.left)}</b></div><div class="kilnbar"><i style="width:${Math.round((1 - k.left / POT_SIZES[k.size - 1].fire) * 100)}%"></i></div>`
-      : `<button class="btn gold wide" data-act="kiln">🔥 Défourner le ${POT_SIZES[k.size - 1].name.toLowerCase()}</button>`;
+  const oven = sim.OVENS[s.oven], up = sim.OVENS[s.oven + 1], speed = oven.speed;
+  const fires = s.fires.map((f) => (f.left > 0
+    ? `<div class="kv"><span>${POT_SIZES[f.size - 1].name}, ${f.out ? 'chez Odile' : 'dans ton four'}</span><b>${clock(f.left / (f.out ? 1 : speed))}</b></div><div class="kilnbar"><i style="width:${Math.round((1 - f.left / POT_SIZES[f.size - 1].fire) * 100)}%"></i></div>`
+    : `<button class="btn gold wide" data-act="kiln">🏺 ${f.out ? 'Odile a rapporté un' : 'Sortir du four le'} ${POT_SIZES[f.size - 1].name.toLowerCase()}</button>`)).join('');
+  const kiln = `<p class="sub">${s.oven ? `${oven.name} : ${oven.text}` : 'Tu n\'as pas de four. Odile, la potière, cuit tes pots chez elle : elle se fait payer, mais elle en prend jusqu\'à six à la fois.'}</p>${fires}
+    ${up ? `<div class="card"><div class="mid"><div class="nm">${up.name}</div><div class="ds">${up.text}</div></div><button class="btn small ${s.coins >= up.price ? 'primary' : ''}" data-act="oven" ${s.coins >= up.price ? '' : 'disabled'}>${fmt(up.price)} 🪙</button></div>` : ''}`;
   const sizes = POT_SIZES.map((d, n) => {
-    const ok = !k && s.clay >= d.clay;
+    const ok = s.clay >= d.clay && (sim.ovenFree(s) || sim.odileFree(s) && s.coins >= sim.ODILE[n]);
     const what = n === 0 ? 'Pour la plupart des plantes.' : n === 1 ? 'Pour les grandes plantes et les petits arbustes.' : 'Pour les arbres : figuier, olivier, citronnier, érable.';
     return `<button class="card" data-act="wheel" data-arg="${n + 1}" ${ok ? '' : 'style="opacity:.6"'}><div class="ico" style="font-size:${18 + n * 7}px">🏺</div><div class="mid"><div class="nm">${d.name} · ${d.clay} 🧱</div><div class="ds">${what} Cuisson ${d.fire < 60 ? d.fire + ' s' : Math.round(d.fire / 60) + ' min'}.</div></div><div class="end">Tourner</div></button>`;
   }).join('');
@@ -164,7 +180,7 @@ export function atelierHtml(ui: UI): string {
   const next = sim.CLAY_EVERY - s.clayAcc;
   return head('🏺 Atelier de poterie') + `<div class="sh-body">
     <div class="kv"><span>🧱 Argile</span><b>${s.clay}${s.clay > sim.clayCap(s) ? '' : ` / ${sim.clayCap(s)}`}${s.clay < sim.clayCap(s) ? ` · +1 dans ${clock(next)}` : ' · bac plein'}</b></div>
-    <h3>Four</h3>${kiln}
+    <h3>Cuisson</h3>${kiln}
     <h3>Tour de potier</h3>${sizes}
     <h3>Étagère (${s.shelf.length}/${sim.SHELF_CAP})</h3>${shelf || '<p class="sub">Aucun pot en attente.</p>'}
     <p class="sub">Un fond accordé à la famille de la plante la fait pousser ${Math.round((sim.HARMONY_SPEED - 1) * 100)} % plus vite.</p></div>`;
