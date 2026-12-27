@@ -400,6 +400,8 @@ export class Scene3D {
   private syncWorks(s: State): void {
     this.last = s;
     if (this.kiln) this.kiln.visible = s.oven > 0;
+    // La buée monte de l'eau du bassin : pas de bassin, pas de buée.
+    for (const m of this.mist) m.visible = built(s, 2);
     for (const v of this.shows) v.root.visible = built(s, 7);
     for (let k = 0; k <= ROOF; k++) {
       const ok = built(s, k);
@@ -467,7 +469,9 @@ export class Scene3D {
     ZONES.forEach((_, z) => this.raise(z, !!this.tiers[z] && s.zonesOpen[z]));
     for (const d of this.doors) d.visible = !s.zonesOpen[GARDEN_INDEX];
     for (const b of this.beds) b.visible = b.userData.ext ? (s.gardenExt ?? 0) >= b.userData.ext : (s.gardenExt ?? 0) < b.userData.plot;
-    for (const k of Object.keys(this.gear)) this.gear[k].visible = !!s.upgrades[k as keyof State['upgrades']];
+    // Un appareil attend que son coin soit réparé pour y prendre place.
+    const wallOf: Record<string, number> = { mist: 2, lamp: 4, heat: 4, fan: 6 };
+    for (const k of Object.keys(this.gear)) this.gear[k].visible = !!s.upgrades[k as keyof State['upgrades']] && built(s, wallOf[k] ?? 2);
     s.showcase.forEach((h, k) => {
       const v = this.shows[k];
       const key = h ? `${h.sp}|${h.vr}` : '';
