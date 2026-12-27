@@ -35,6 +35,14 @@ const scenarios = {
     await readComic(page);
     await page.evaluate(() => grainier.ui.act('free', ''));
     await until(page, () => grainier.state.stats.opened === 1);
+    const box = await page.evaluate(() => { const b = document.querySelector('#pk').getBoundingClientRect(); return [b.x + b.width / 2, b.y + 60]; });
+    await page.touchscreen.tap(...box);
+    await until(page, () => document.querySelector('#modal.ready'));
+    // La graine touchée est celle qui s'ouvre, pas la première.
+    const last = await page.evaluate(() => { const b = [...document.querySelectorAll('.seeds > .sd')].pop().getBoundingClientRect(); return [b.x + b.width / 2, b.y + 35]; });
+    await page.touchscreen.tap(...last);
+    await until(page, () => document.querySelector('.sd.open'));
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.seeds > .sd')].map((x) => x.classList.contains('open'))), [false, false, true]);
     await page.evaluate(() => { document.querySelector('#modal').className = ''; grainier.ui.close(); });
     await page.evaluate(() => { const g = grainier, i = g.state.slots.findIndex((x) => x.pot); g.sim.plantSeed(g.state, i, Object.keys(g.state.seeds)[0]); g.state.slots[i].plant.prog = 0.999; });
     await until(page, () => grainier.sim.collection(grainier.state).bloomed === 1);

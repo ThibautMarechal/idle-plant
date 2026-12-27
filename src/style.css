@@ -412,7 +412,7 @@ button.card:active, .sp:active, .tile:active, .land:active { transform: scale(0.
 .seeds { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: var(--row, 158px); gap: 6px; width: min(100%, calc(var(--cols, 3) * 122px)); padding: 14px 10px 6px; justify-items: center; align-items: start; }
 /* L'écran du sachet est posé une fois pour toutes : titre en haut, cases au milieu, boutons en bas. Rien ne se recentre. */
 #modal.pack > .mtitle { position: absolute; top: calc(64px + var(--safe-t)); left: 50%; width: max-content; max-width: calc(100% - 28px); white-space: nowrap; translate: -50% 0; }
-#modal.pack > .seeds { position: absolute; left: 50%; translate: -50% 0; top: calc(150px + var(--safe-t)); bottom: calc(158px + var(--safe-b)); align-content: center; align-content: safe center; overflow-y: auto; scrollbar-width: none; }
+#modal.pack > .seeds { position: absolute; left: 50%; translate: -50% 0; top: calc(130px + var(--safe-t)); bottom: calc(150px + var(--safe-b)); align-content: center; align-content: safe center; overflow-y: auto; scrollbar-width: none; }
 #modal.pack:not(.ready) > .seeds { overflow: visible; }
 #modal.pack > .pk2 { position: absolute; left: 50%; top: 50%; margin: calc(min(300px, 74vw) / -2) 0 0 calc(min(300px, 74vw) / -2); z-index: 2; }
 #modal.pack > .mrowb { position: absolute; left: 20px; right: 20px; bottom: calc(34px + var(--safe-b)); height: 112px; align-content: center; }
@@ -420,7 +420,7 @@ button.card:active, .sp:active, .tile:active, .land:active { transform: scale(0.
 .sd > svg { width: min(78px, 82%); height: auto; filter: drop-shadow(0 4px 0 rgba(60, 40, 10, 0.25)); }
 .pack:not(.ready) .sd > svg { opacity: 0; }
 /* La graine s'agite dans sa case ; l'animation de chute, elle, vient de ui.ts. */
-.sd.next { animation: wobble 1s ease-in-out infinite; transform-origin: 50% 40px; }
+.ready button.sd { animation: wobble 1.6s ease-in-out infinite; transform-origin: 50% 40px; } .ready button.sd:nth-child(2n) { animation-delay: -0.7s; } .ready button.sd:nth-child(3n) { animation-delay: -1.1s; }
 .sd b { max-width: 100%; overflow-wrap: break-word; }
 .sd .disc { position: relative; width: min(96px, 94%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #fff, #ffe9b5); border: 3px solid var(--ink); display: flex; align-items: center; justify-content: center; font-size: 30px; flex: none; }
 .sd.glow .disc { border-color: var(--glow); box-shadow: 0 0 0 3px color-mix(in srgb, var(--glow) 35%, transparent), 0 0 18px var(--glow); }

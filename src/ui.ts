@@ -746,7 +746,7 @@ export class UI {
       case 'cut-cancel': this.cutGame?.stop(); this.endCard(); break;
       case 'valve': sim.toggleValve(s, Number(arg)); play('tap'); break;
       case 'buytank': if (sim.buyTank(s)) { this.toast('Cuve agrandie et remplie !'); this.buzz(25); play('coin'); } break;
-      case 'flip': this.flipNext(); break;
+      case 'flip': this.flip(n); break;
       case 'flipall': this.flipAll(); break;
       case 'buygext': if (sim.buyGardenExt(s)) { this.toast(`${GARDEN_EXT[(s.gardenExt ?? 1) - 1].name} : parcelle aménagée, trois emplacements de plus !`); this.buzz(30); play('coin'); this.close(); this.scene.walk(1, (s.gardenExt ?? 1) === 1 ? 45 : 225); } break;
       case 'trophy': {
@@ -1407,7 +1407,8 @@ export class UI {
   }
 
   private pack: { id: string; isNew: boolean }[] = [];
-  private flipped = 0;
+  /** Graines déjà ouvertes, par leur place dans le sachet. */
+  private flipped = new Set<number>();
 
   /** Ouverture façon paquet de cartes : on déchire, puis on retourne les graines une à une. */
   /** Ouvre un mini-jeu dessiné dans une carte, au centre de l'écran. `make` reçoit le canevas et rend le jeu. */
@@ -1543,12 +1544,12 @@ export class UI {
     this.gifted = gifted;
     this.pack = got;
     this.drawn = [...new Set([...got.map((g) => g.id), ...(chained ? this.drawn : [])])];
-    this.flipped = 0;
+    this.flipped.clear();
     const m = $('modal'), n = got.length;
     // Le nombre de colonnes suit le nombre de graines : tout tient à l'écran, même après une grosse cueillette.
     const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
     m.innerHTML = `<div class="mtitle">${picked || 'Un sachet !'}</div>
-      <div class="seeds c${cols}" data-act="flip" style="--cols:${cols}">${got.map((_, k) => this.seedHtml(k)).join('')}</div>
+      <div class="seeds c${cols}" style="--cols:${cols}">${got.map((_, k) => this.seedHtml(k)).join('')}</div>
       ${picked ? '<div class="pk2 bask" id="pk"><div class="half"></div></div>' : '<div class="pk2" id="pk"><div class="half top"></div><div class="half low"></div><i class="cutline"></i></div>'}
       <div class="mrowb"><p class="sub">${picked ? 'Voyons ce que tu rapportes…' : 'Déchire le haut du doigt.'}</p></div>`;
     this.saidAt = Date.now();
@@ -1608,38 +1609,39 @@ export class UI {
 
   private seedHtml(k: number): string {
     const g = this.pack[k], sp = SPECIES_BY_ID[g.id];
-    if (k >= this.flipped) return `<button class="sd" data-act="flip" aria-label="Graine à ouvrir">${SEED_SVG}</button>`;
+    if (!this.flipped.has(k)) return `<button class="sd" data-act="flip" data-arg="${k}" aria-label="Graine à ouvrir">${SEED_SVG}</button>`;
     return `<div class="sd open pop${sp.rarity !== 'commun' ? ' glow' : ''}" style="--glow:${RARITIES[sp.rarity].color}"><i class="half l"></i><i class="half r"></i><span class="disc">${g.isNew ? '<span class="new">NOUVEAU</span>' : ''}<span class="e">${EMOJI[sp.id]}</span></span><b>${esc(sp.name)}</b>${rarTag(sp)}</div>`;
   }
 
   /** Met à jour l'écran après une graine ouverte. Elle ne touche qu'à sa case : les autres ne bougent pas. */
-  private renderPack(): void {
-    const s = this.s, m = $('modal'), n = this.pack.length, k = this.flipped, done = k >= n, grid = m.querySelector('.seeds');
+  private renderPack(just = -1): void {
+    const s = this.s, m = $('modal'), n = this.pack.length, k = this.flipped.size, done = k >= n, grid = m.querySelector('.seeds');
     if (!grid) return;
-    if (k > 0) grid.children[k - 1].outerHTML = this.seedHtml(k - 1);
-    grid.children[k]?.classList.add('next');
+    if (just >= 0) grid.children[just].outerHTML = this.seedHtml(just);
     const best = done && this.pack.some((g) => SPECIES_BY_ID[g.id].rarity !== 'commun');
     m.querySelector('.mtitle')!.textContent = this.picked ? this.picked : done ? (best ? 'Belle trouvaille !' : n > 1 ? 'Voilà tes graines' : 'Voilà ta graine') : n > 1 ? `Ouvre tes ${n} graines` : 'Ouvre ta graine';
     m.querySelector('.mrowb')!.innerHTML = done
       ? `${this.gifted && s.packets > 0 ? `<button class="btn gold" data-act="free">Encore un ! (${s.packets})</button>` : ''}${this.nextPot() >= 0 ? '<button class="btn primary" data-act="sowgo">Semer</button><button class="linkb" data-act="closemodal">Plus tard</button>' : `<button class="btn primary" data-act="closemodal">${this.picked ? 'Ranger les graines' : 'Merci !'}</button>`}`
-      : `<p class="sub">${n > 1 ? 'Touche-les une à une.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
+      : `<p class="sub">${n > 1 ? 'Touche celle que tu veux ouvrir.' : 'Touche-la.'}</p>${n - k > 1 ? '<button class="btn small" data-act="flipall">Tout ouvrir</button>' : ''}`;
   }
 
   /** Ouvre toutes les graines restantes, l'une après l'autre. */
   private flipAll(): void {
-    if (this.flipped >= this.pack.length) return;
-    this.flipNext();
+    const k = this.pack.findIndex((_, i) => !this.flipped.has(i));
+    if (k < 0) return;
+    this.flip(k);
     setTimeout(() => { if ($('modal').classList.contains('on') && $('modal').querySelector('.seeds')) this.flipAll(); }, 170);
   }
 
-  private flipNext(): void {
+  /** Ouvre la graine touchée, et elle seule. */
+  private flip(k: number): void {
     // Tant que les graines tombent, on regarde.
-    if (this.flipped >= this.pack.length || !$('modal').classList.contains('ready')) return;
-    const sp = SPECIES_BY_ID[this.pack[this.flipped].id];
-    this.flipped++;
+    if (!this.pack[k] || this.flipped.has(k) || !$('modal').classList.contains('ready')) return;
+    const sp = SPECIES_BY_ID[this.pack[k].id];
+    this.flipped.add(k);
     this.buzz(sp.rarity === 'commun' ? 12 : 60);
     play(sp.rarity === 'commun' ? 'card' : 'rare');
-    this.renderPack();
+    this.renderPack(k);
   }
 
   /** Une grande nouvelle : des rayons tournent derrière, un titre en ruban, et un seul geste pour continuer. */
